@@ -133,6 +133,7 @@
 		"createTime": "Erstellt",
 		"size": "Größe",
 		"calculating": "Wird berechnet...",
+		"remoteSizeUnavailable": "(Bei Remoteprojekten nicht berechnet)",
 		"showInBrowser": "Im Datei-Explorer anzeigen",
 		"delete": "Projekt löschen",
 		"deleteConfirm": "Yayin Story Studio unterstützt derzeit kein sicheres Löschen von Projekten in den Papierkorb.\nAus Sicherheitsgründen wird durch Klicken auf OK das Projekt nur aus der Liste entfernt.\nSie können das Projekt später manuell im Datei-Explorer löschen.\n\nFortfahren?",

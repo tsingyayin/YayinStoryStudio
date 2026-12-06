@@ -1,5 +1,5 @@
 #include <QtCore/qdatetime.h>
-#include <QtCore/qdir.h>
+#include <QtCore/qpointer.h>
 #include <QtWidgets/qApplication.h>
 #include <QtWidgets/qgridlayout.h>
 #include <QtWidgets/qlabel.h>
@@ -9,6 +9,7 @@
 #include <General/TranslationHost.h>
 #include <General/YSSLogger.h>
 #include <General/YSSProject.h>
+#include <General/YSSUnifiedFileSystem.h>
 #include <Utility/AsyncFunction.h>
 #include <Utility/FileUtility.h>
 #include "Editor/ProjectPage/ProjectInfoWidget.h"
@@ -51,10 +52,13 @@ namespace YSS::ProjectPage {
 
 	void ProjectInfoWidget::initWidget() {
 		SizeRequestId++;
+		CoverRequestId++;
 		Project = nullptr;
 		CurrentUri = YSSCore::General::YSSURI();
+		CoverSource = QPixmap();
+		CoverLabel->clear();
+		CoverLabel->setStyleSheet(QString());
 		CoverLabel->setText(VITRL("YSS::project.noCover"));
-		CoverLabel->setStyleSheet("QLabel{border-image:url()}");
 		TitleLabel->setText(VITRL("YSS::project.selectToShow"));
 		CreateTimeLabel->setText(VITRL("YSS::project.createTime") + ": ");
 		LastModifiedTimeLabel->setText(VITRL("YSS::project.lastModifiedTime") + ": ");
@@ -74,8 +78,8 @@ namespace YSS::ProjectPage {
 		CurrentUri = uri;
 		const QString unavailable = VITRL("YSS::project.remoteInfoUnavailable");
 		TitleLabel->setText(name.isEmpty() ? unavailable : name);
-		// 项目没有真正加载，体积无从得知，也不该显示成“计算中”。
-		SizeLabel->setText(VITRL("YSS::project.size") + ": " + unavailable);
+		// 远端项目不在本地统计体积。
+		SizeLabel->setText(VITRL("YSS::project.size") + ": " + VITRL("YSS::project.remoteSizeUnavailable"));
 		CreateTimeLabel->setText(VITRL("YSS::project.createTime") + ": "
 			+ (createTime.isValid() ? createTime.toString("yyyy-MM-dd hh:mm:ss") : unavailable));
 		LastModifiedTimeLabel->setText(VITRL("YSS::project.lastModifiedTime") + ": "
@@ -97,9 +101,10 @@ namespace YSS::ProjectPage {
 		DeleteButton->setEnabled(true);
 		ShowInBrowserButton->setEnabled(project->getProjectFolder().isNotRemote());
 		QString path = project->getProjectFolder().getLocalPath();
-		int requestId = ++SizeRequestId;
+		int sizeRequestId = ++SizeRequestId;
 		if (path.isEmpty()) {
-			SizeLabel->setText(VITRL("YSS::project.size") + ": " + VITRL("YSS::project.calculating"));
+			// 远端项目不在本地统计体积，避免永远停在“计算中”。
+			SizeLabel->setText(VITRL("YSS::project.size") + ": " + VITRL("YSS::project.remoteSizeUnavailable"));
 		}
 		else {
 			YSSAsync<qint64, QString>(
@@ -108,8 +113,8 @@ namespace YSS::ProjectPage {
 					return Visindigo::Utility::FileUtility::sizeBytes(path);
 				},
 				// 传入this作为上下文：本控件在求值完成前被销毁时，这段回调不会再执行。
-				[this, requestId](qint64 size) {
-					if (requestId != SizeRequestId) {
+				[this, sizeRequestId](qint64 size) {
+					if (sizeRequestId != SizeRequestId) {
 						// 用户已经切到别的项目，这个结果是过期的。
 						return;
 					}
@@ -120,16 +125,34 @@ namespace YSS::ProjectPage {
 			);
 			SizeLabel->setText(VITRL("YSS::project.size") + ": " + VITRL("YSS::project.calculating"));
 		}
-		CoverLabel->setText("");
 		const YSSCore::General::YSSURI coverUri = project->getProjectIconPath();
-		const QString coverPath = coverUri.getLocalPath();
-		if (coverPath.isEmpty()) {
-			CoverLabel->setStyleSheet("");
-			CoverLabel->setText(VITRL("YSS::project.noCover"));
-		}
-		else {
-			CoverLabel->setStyleSheet(QStringLiteral("QLabel{border-image:url(\"%1\")}")
-				.arg(QDir::fromNativeSeparators(coverPath)));
+		const int coverRequestId = ++CoverRequestId;
+		applyCoverPixmap(QPixmap());
+		if (coverUri.isValid()) {
+			if (coverUri.isRemote()) {
+				YSSCore::General::YSSUnifiedFileSystem* fs = YSSCore::General::YSSUnifiedFileSystem::getInstance();
+				if (YSSCore::General::YSSFileSystemReply* reply = fs->read(coverUri)) {
+					QPointer<ProjectInfoWidget> self(this);
+					reply->then([self, coverRequestId](const YSSCore::General::YSSFileSystemResult& result) {
+						if (self == nullptr or coverRequestId != self->CoverRequestId) {
+							return;
+						}
+						QPixmap pixmap;
+						if (not result.Data.isEmpty()) {
+							pixmap.loadFromData(result.Data);
+						}
+						self->applyCoverPixmap(pixmap);
+					}).onError([self, coverRequestId](const YSSCore::General::YSSFileError&) {
+						if (self == nullptr or coverRequestId != self->CoverRequestId) {
+							return;
+						}
+						self->applyCoverPixmap(QPixmap());
+					});
+				}
+			}
+			else {
+				applyCoverPixmap(QPixmap(coverUri.getLocalPath()));
+			}
 		}
 		TitleLabel->setText(project->getProjectName());
 		CreateTimeLabel->setText(VITRL("YSS::project.createTime") + ": " + project->getProjectCreateTime().toString("yyyy-MM-dd hh:mm:ss"));
@@ -175,17 +198,45 @@ namespace YSS::ProjectPage {
 	}
 
 	void ProjectInfoWidget::onShowInBrowserButtonClicked() {
-		if (Project != nullptr) {
-			QString dir = Project->getProjectFolder().getLocalPath();
-			//yDebugF << dir;
-			Visindigo::Utility::FileUtility::openExplorer(dir);
+		if (Project != nullptr and Project->getProjectFolder().isNotRemote()) {
+			const QString dir = Project->getProjectFolder().getLocalPath();
+			if (not dir.isEmpty()) {
+				Visindigo::Utility::FileUtility::openExplorer(dir);
+			}
 		}
+	}
+
+	void ProjectInfoWidget::applyCoverPixmap(const QPixmap& pixmap) {
+		CoverSource = pixmap;
+		CoverLabel->setStyleSheet(QString());
+		if (CoverSource.isNull()) {
+			CoverLabel->clear();
+			CoverLabel->setText(VITRL("YSS::project.noCover"));
+			return;
+		}
+		updateCoverPixmap();
+	}
+
+	void ProjectInfoWidget::updateCoverPixmap() {
+		if (CoverSource.isNull() or CoverLabel->width() <= 0 or CoverLabel->height() <= 0) {
+			return;
+		}
+		const qreal dpr = devicePixelRatioF();
+		const QSize target(qMax(1, qRound(CoverLabel->width() * dpr)),
+			qMax(1, qRound(CoverLabel->height() * dpr)));
+		const QPixmap scaled = CoverSource.scaled(target, Qt::KeepAspectRatioByExpanding, Qt::SmoothTransformation);
+		const QRect crop((scaled.width() - target.width()) / 2, (scaled.height() - target.height()) / 2,
+			target.width(), target.height());
+		QPixmap pixmap = scaled.copy(crop);
+		pixmap.setDevicePixelRatio(dpr);
+		CoverLabel->setPixmap(pixmap);
 	}
 
 	void ProjectInfoWidget::resizeEvent(QResizeEvent* event) {
 		QFrame::resizeEvent(event);
 		//this->CoverLabel->setFixedHeight((float)this->CoverLabel->width() / 16 * 9); // 16:9 aspect ratio
 		this->CoverLabel->setFixedWidth(this->CoverLabel->height() / 9 * 16);
+		updateCoverPixmap();
 	}
 
 	void ProjectInfoWidget::onThemeChanged() {

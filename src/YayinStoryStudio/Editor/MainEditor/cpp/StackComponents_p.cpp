@@ -161,7 +161,9 @@ namespace YSS::Editor {
 			emit saveAsRequested(Uri);
 			});
 		connect(ActionShowInExplorer, &QAction::triggered, this, [this]() {
-			Visindigo::Utility::FileUtility::openExplorer(Uri.getLocalPath());
+			if (Uri.isNotRemote()) {
+				Visindigo::Utility::FileUtility::openExplorer(Uri.getLocalPath());
+			}
 			});
 		connect(ActionCloseSaved, &QAction::triggered, this, [this]() {
 			emit closeSavedRequested();
@@ -270,7 +272,8 @@ namespace YSS::Editor {
 		const bool virtualFile = uri.isVirtual();
 		ActionRename->setEnabled(!virtualFile);
 		ActionSaveAs->setEnabled(!virtualFile);
-		ActionShowInExplorer->setEnabled(!virtualFile);
+		// 远端文件没有本机路径，无法在资源管理器中定位。
+		ActionShowInExplorer->setEnabled(!virtualFile and uri.isNotRemote());
 		// 比较只对真实文件有意义，虚拟文档（设置页、资源浏览器等）没有可比对的实体。
 		// 菜单由 Qt::ActionsContextMenu 直接按 actions() 生成，不会经过 contextMenuEvent()，
 		// 因此可见性必须在这里定好：QMenu 会跳过不可见的 action。

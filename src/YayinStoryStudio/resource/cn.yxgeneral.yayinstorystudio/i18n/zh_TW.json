@@ -133,6 +133,7 @@
 		"createTime":"建立時間",
 		"size":"大小",
 		"calculating":"計算中...",
+		"remoteSizeUnavailable":"（遠端專案不統計大小）",
 		"showInBrowser":"在檔案總管中顯示",
 		"delete":"刪除專案",
 		"deleteConfirm": "Yayin Story Studio 目前不支援安全刪除專案到資源回收筒。\n因此安全起見，按下確定後，只會將專案從清單中移除。\n您稍後可以在檔案總管中自行刪除專案。\n\n是否繼續？",

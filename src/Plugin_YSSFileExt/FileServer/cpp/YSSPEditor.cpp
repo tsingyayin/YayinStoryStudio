@@ -1,3 +1,4 @@
+#include <QtCore/qpointer.h>
 #include <QtWidgets/qboxlayout.h>
 #include <QtWidgets/qcombobox.h>
 #include <QtWidgets/qframe.h>
@@ -8,6 +9,7 @@
 #include <Editor/DebugServerManager.h>
 #include <General/TranslationHost.h>
 #include <General/YSSProject.h>
+#include <General/YSSUnifiedFileSystem.h>
 #include <Utility/FileUtility.h>
 #include <Utility/JsonConfig.h>
 #include "FileServer/YSSPEditor.h"
@@ -27,6 +29,19 @@ namespace YSSFileExt {
 		QComboBox* DebugServerComboBox;
 		QHBoxLayout* ContentLayout;
 		QPushButton* SaveButton;
+		QPixmap CoverSource;
+		int CoverRequestId = 0;
+
+		void applyCover(const QPixmap& pixmap) {
+			CoverSource = pixmap;
+			if (CoverSource.isNull()) {
+				CoverLabel->clear();
+				CoverLabel->setText(VITRL("YSS::project.noCover"));
+				return;
+			}
+			CoverLabel->setPixmap(CoverSource.scaled(CoverLabel->size(),
+				Qt::KeepAspectRatio, Qt::SmoothTransformation));
+		}
 	};
 
 	YSSPEditor::YSSPEditor(QWidget* parent) : YSSCore::Editor::FileEditWidget(parent) {
@@ -70,13 +85,35 @@ namespace YSSFileExt {
 		Q_UNUSED(uri);
 		Q_UNUSED(data);
 		auto project = YSSCore::General::YSSProject::getCurrentProject();
-		QString iconPath = project->getProjectIconPath().getLocalPath();
-		if (not iconPath.isEmpty()) {
-			QPixmap pixmap(iconPath);
-			d->CoverLabel->setPixmap(pixmap.scaled(d->CoverLabel->size(), Qt::KeepAspectRatio, Qt::SmoothTransformation));
+		if (project == nullptr) {
+			return false;
 		}
-		else {
-			d->CoverLabel->setText(VITRL("YSS::project.noCover"));
+		const int coverRequestId = ++d->CoverRequestId;
+		d->applyCover(QPixmap());
+		const YSSCore::General::YSSURI coverUri = project->getProjectIconPath();
+		if (coverUri.isRemote()) {
+			YSSCore::General::YSSUnifiedFileSystem* fs = YSSCore::General::YSSUnifiedFileSystem::getInstance();
+			if (YSSCore::General::YSSFileSystemReply* reply = fs->read(coverUri)) {
+				QPointer<YSSPEditor> self(this);
+				reply->then([self, coverRequestId](const YSSCore::General::YSSFileSystemResult& result) {
+					if (self == nullptr or coverRequestId != self->d->CoverRequestId) {
+						return;
+					}
+					QPixmap pixmap;
+					if (not result.Data.isEmpty()) {
+						pixmap.loadFromData(result.Data);
+					}
+					self->d->applyCover(pixmap);
+				}).onError([self, coverRequestId](const YSSCore::General::YSSFileError&) {
+					if (self == nullptr or coverRequestId != self->d->CoverRequestId) {
+						return;
+					}
+					self->d->applyCover(QPixmap());
+				});
+			}
+		}
+		else if (coverUri.isValid()) {
+			d->applyCover(QPixmap(coverUri.getLocalPath()));
 		}
 		d->ProjectNameLabel->setText(project->getProjectName());
 		d->AuthorLineEdit->setText(project->getProjectAuthor());

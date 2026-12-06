@@ -1,6 +1,7 @@
 #ifndef YayinStoryStudio_Editor_ProjectPage_ProjectInfoWidget_h
 #define YayinStoryStudio_Editor_ProjectPage_ProjectInfoWidget_h
 #include <General/YSSURI.h>
+#include <QtGui/qpixmap.h>
 #include <QtWidgets/qframe.h>
 #include <Widgets/ThemeManager.h>
 #include <Widgets/BorderFrame.h>
@@ -29,7 +30,12 @@ namespace YSS::ProjectPage {
 		QGridLayout* Layout;
 		YSSCore::General::YSSProject* Project = nullptr;
 		YSSCore::General::YSSURI CurrentUri;
+		QPixmap CoverSource;
 		int SizeRequestId = 0;
+		int CoverRequestId = 0;
+	private:
+		void applyCoverPixmap(const QPixmap& pixmap);
+		void updateCoverPixmap();
 	public:
 		ProjectInfoWidget(QWidget* parent);
 		void showProject(YSSCore::General::YSSProject* project);

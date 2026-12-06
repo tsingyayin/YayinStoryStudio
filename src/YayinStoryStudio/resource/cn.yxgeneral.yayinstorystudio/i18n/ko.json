@@ -133,6 +133,7 @@
 		"createTime": "만든 시간",
 		"size": "크기",
 		"calculating": "계산 중...",
+		"remoteSizeUnavailable": "(원격 프로젝트에서는 계산하지 않음)",
 		"showInBrowser": "파일 탐색기에 표시",
 		"delete": "프로젝트 삭제",
 		"deleteConfirm": "Yayin Story Studio는 현재 프로젝트를 휴지통으로 안전하게 삭제하는 기능을 지원하지 않습니다.\n따라서 안전을 위해 확인을 누르면 프로젝트가 목록에서만 제거됩니다.\n나중에 파일 탐색기에서 프로젝트를 직접 삭제할 수 있습니다.\n\n계속하시겠습니까?",

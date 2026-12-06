@@ -133,6 +133,7 @@
 		"createTime": "作成日時",
 		"size": "サイズ",
 		"calculating": "計算中...",
+		"remoteSizeUnavailable": "（リモートプロジェクトでは計算されません）",
 		"showInBrowser": "エクスプローラーで表示",
 		"delete": "プロジェクトを削除",
 		"deleteConfirm": "Yayin Story Studioは現在、プロジェクトをゴミ箱へ安全に削除する機能をサポートしていません。\nそのため、安全のため、OKを押してもプロジェクトはリストから削除されるだけです。\n後でエクスプローラーでプロジェクトを手動で削除できます。\n\n続行しますか？",

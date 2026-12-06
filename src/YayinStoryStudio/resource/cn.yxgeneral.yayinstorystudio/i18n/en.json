@@ -133,6 +133,7 @@
 		"createTime": "Created",
 		"size": "Size",
 		"calculating": "Calculating...",
+		"remoteSizeUnavailable": "(Not calculated for remote projects)",
 		"showInBrowser": "Show in File Explorer",
 		"delete": "Delete Project",
 		"deleteConfirm": "Yayin Story Studio currently does not support safe deletion of projects to the Recycle Bin.\nTherefore, for safety, pressing OK will only remove the project from the list.\nYou may later delete the project manually in the file explorer.\n\nContinue?",

@@ -133,6 +133,7 @@
 		"createTime": "Date de création",
 		"size": "Taille",
 		"calculating": "Calcul en cours...",
+		"remoteSizeUnavailable": "(Non calculé pour les projets distants)",
 		"showInBrowser": "Afficher dans l'Explorateur",
 		"delete": "Supprimer le projet",
 		"deleteConfirm": "Yayin Story Studio ne prend actuellement pas en charge la suppression sécurisée des projets vers la corbeille.\nPar conséquent, pour des raisons de sécurité, appuyer sur OK ne fera que retirer le projet de la liste.\nVous pourrez supprimer le projet manuellement dans l'explorateur de fichiers ultérieurement.\n\nContinuer ?",

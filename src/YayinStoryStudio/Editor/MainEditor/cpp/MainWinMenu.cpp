@@ -159,6 +159,13 @@ namespace YSS::Editor {
 			QObject::connect(File_File_SaveAs, &QAction::triggered, q, &MainWinMenu::file_file_saveAs);
 			QObject::connect(File_File_ProjectConfig, &QAction::triggered, q, &MainWinMenu::file_file_projectConfig);
 			QObject::connect(File_File_ShowInExplorer, &QAction::triggered, q, &MainWinMenu::file_file_showInExplorer);
+			QObject::connect(FileMenu, &QMenu::aboutToShow, q, [this]() {
+				YSSCore::General::YSSProject* project = YSSCore::General::YSSProject::getCurrentProject();
+				const bool hasProject = project != nullptr;
+				File_File_ProjectConfig->setEnabled(hasProject);
+				// 远端项目没有本机文件夹可在资源管理器中打开。
+				File_File_ShowInExplorer->setEnabled(hasProject and project->getProjectFolder().isNotRemote());
+				});
 			QObject::connect(File_Program_BackToHome, &QAction::triggered, q, &MainWinMenu::file_program_backToHome);
 			QObject::connect(File_Program_PluginAndPreferences, &QAction::triggered, q, &MainWinMenu::file_program_pluginAndPreferences);
 			QObject::connect(File_Program_ColorThemeSettings, &QAction::triggered, q, &MainWinMenu::file_program_colorThemeSettings);
@@ -380,14 +387,23 @@ namespace YSS::Editor {
 	}
 
 	void MainWinMenu::file_file_projectConfig() {
-		QString ysspFilePath = YSSCore::General::YSSProject::getCurrentProject()->getProjectPath().getLocalPath();
-		QDir projectDir(ysspFilePath);
-		YSSFSM->openFile(projectDir.absoluteFilePath(""));
+		YSSCore::General::YSSProject* project = YSSCore::General::YSSProject::getCurrentProject();
+		if (project == nullptr) {
+			return;
+		}
+		// 直接按 URI 打开，本地与远端项目走同一套 UFS 读取。
+		YSSFSM->openFile(project->getProjectPath());
 	}
 
 	void MainWinMenu::file_file_showInExplorer() {
-		QString projectFolder = YSSCore::General::YSSProject::getCurrentProject()->getProjectFolder().getLocalPath();
-		Visindigo::Utility::FileUtility::openExplorer(projectFolder);
+		YSSCore::General::YSSProject* project = YSSCore::General::YSSProject::getCurrentProject();
+		if (project == nullptr or project->getProjectFolder().isRemote()) {
+			return;
+		}
+		const QString projectFolder = project->getProjectFolder().getLocalPath();
+		if (not projectFolder.isEmpty()) {
+			Visindigo::Utility::FileUtility::openExplorer(projectFolder);
+		}
 	}
 
 	void MainWinMenu::file_program_backToHome() {
