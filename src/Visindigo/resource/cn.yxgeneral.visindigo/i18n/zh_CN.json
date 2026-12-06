@@ -86,6 +86,7 @@
 			"nothing": "（这个区域没有要显示的内容）"
 		},
 		"configWidget":{
+			"freeInput": "自由填写",
 			"restartRequired": "需要重启",
 			"restartRequiredDesc": "此设置页面部分设置项目需要完全重启程序才能生效。请您稍后手动重启程序以应用这些设置。"
 		},

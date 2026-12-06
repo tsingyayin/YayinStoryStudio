@@ -86,6 +86,7 @@
 			"nothing": "(이 영역에 표시할 내용이 없습니다)"
 		},
 		"configWidget":{
+			"freeInput": "직접 입력",
 			"restartRequired": "다시 시작 필요",
 			"restartRequiredDesc": "이 설정 페이지의 일부 항목은 완전히 다시 시작한 후에만 적용됩니다. 이러한 설정을 적용하려면 나중에 수동으로 프로그램을 다시 시작하세요."
 		},

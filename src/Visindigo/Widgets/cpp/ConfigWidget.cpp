@@ -50,7 +50,9 @@ namespace Visindigo::__Private__ {
 	}
 
 	ConfigWidgetPrivate::~ConfigWidgetPrivate() {
-		saveConfig();
+		// 不要在这里自动保存：控件里的配置是加载时的快照，退出时写回去会把其他代码
+		// 在这之后写进同一份配置的内容（例如插件运行时写入的节点）覆盖掉。
+		// 落盘只由保存按钮（以及显式调用 ConfigWidget::saveConfig）触发。
 	}
 
 	void ConfigWidgetPrivate::loadCWJson(const QString& json) {
@@ -161,43 +163,26 @@ namespace Visindigo::__Private__ {
 	void ConfigWidgetPrivate::resetConfig() {
 		Config.clear();
 		spawnConfig();
+		syncConfig();
 	}
 
 	void ConfigWidgetPrivate::spawnConfig() {
 		for (QComboBox* obj : ComboBoxDefault.keys()) {
-			QString data = ComboBoxDefault[obj];
-			for (int i = 0; i < obj->count(); i++) {
-				if (obj->itemData(i) == data) {
-					obj->setCurrentIndex(i);
-					break;
-				}
-			}
 			if (not Config.contains(obj->objectName())) {
-				Config.setString(obj->objectName(), data);
+				Config.setString(obj->objectName(), ComboBoxDefault[obj]);
 			}
 		}
 		for (QRadioButton* obj : RadioButtonDefault.keys()) {
-			bool selected = RadioButtonDefault[obj];
-			if (obj->isChecked() == selected) {
-				continue;
-			}
-			else {
-				obj->toggle();
-			}
 			if (not Config.contains(obj->objectName())) {
 				Config.setBool(obj->objectName(), RadioButtonDefault[obj]);
 			}
 		}
 		for (QLineEdit* obj : LineEditDefault.keys()) {
-			QString data = LineEditDefault[obj];
-			obj->setText(data);
 			if (not Config.contains(obj->objectName())) {
 				Config.setString(obj->objectName(), LineEditDefault[obj]);
 			}
 		}
 		for (QTextEdit* obj : TextEditDefault.keys()) {
-			QString data = TextEditDefault[obj];
-			obj->setText(data);
 			if (not Config.contains(obj->objectName())) {
 				Config.setString(obj->objectName(), TextEditDefault[obj]);
 			}
@@ -208,42 +193,53 @@ namespace Visindigo::__Private__ {
 		if (TargetConfigPath.isEmpty()) {
 			return;
 		}
-		if (TargetConfigNode.isEmpty()) {
-			QString config = Config.toString();
-			if (config.isEmpty()) {
+		Visindigo::Utility::JsonConfig onDisk;
+		Visindigo::Utility::FileOperation::Errorable<QString> rawResult = Visindigo::Utility::FileOperation::readAll(TargetConfigPath);
+		if (not rawResult) {
+			// 文件不存在时视为空配置继续写入，其余情况为了不覆盖读取失败的文件而直接返回
+			if (rawResult.error() != Visindigo::Utility::FileOperation::FileNotFound) {
+				vgErrorF << "Failed to read config: " << TargetConfigPath
+					<< ", error: " << Visindigo::Utility::FileOperation::errorCodeName(rawResult.error());
 				return;
 			}
-			Visindigo::Utility::FileOperation::ErrorCode saveResult = Visindigo::Utility::FileOperation::saveAll(TargetConfigPath, config);
-			if (saveResult != Visindigo::Utility::FileOperation::Success) {
-				vgErrorF << "Failed to save config: " << TargetConfigPath
-					<< ", error: " << Visindigo::Utility::FileOperation::errorCodeName(saveResult);
+		}
+		else if (not rawResult.value().isEmpty()) {
+			onDisk.parse(rawResult.value());
+		}
+
+		auto writeManagedNodes = [this](Visindigo::Utility::JsonConfig& target) {
+			for (QComboBox* obj : ComboBoxDefault.keys()) {
+				target.setString(obj->objectName(), Config.getString(obj->objectName()));
 			}
+			for (QRadioButton* obj : RadioButtonDefault.keys()) {
+				target.setBool(obj->objectName(), Config.getBool(obj->objectName()));
+			}
+			for (QLineEdit* obj : LineEditDefault.keys()) {
+				target.setString(obj->objectName(), Config.getString(obj->objectName()));
+			}
+			for (QTextEdit* obj : TextEditDefault.keys()) {
+				target.setString(obj->objectName(), Config.getString(obj->objectName()));
+			}
+			};
+
+		if (TargetConfigNode.isEmpty()) {
+			writeManagedNodes(onDisk);
 		}
 		else {
 			vgDebugF << "Saving config to" << TargetConfigPath << "node:" << TargetConfigNode;
-			Visindigo::Utility::JsonConfig rawConfig;
-			Visindigo::Utility::FileOperation::Errorable<QString> rawResult = Visindigo::Utility::FileOperation::readAll(TargetConfigPath);
-			if (not rawResult) {
-				// 文件不存在时视为空配置继续写入，其余情况为了不覆盖读取失败的文件而直接返回
-				if (rawResult.error() != Visindigo::Utility::FileOperation::FileNotFound) {
-					vgErrorF << "Failed to read config: " << TargetConfigPath
-						<< ", error: " << Visindigo::Utility::FileOperation::errorCodeName(rawResult.error());
-					return;
-				}
-			}
-			else {
-				rawConfig.parse(rawResult.value());
-			}
-			rawConfig.setObject(TargetConfigNode, Config);
-			QString config = rawConfig.toString();
-			if (config.isEmpty()) {
-				return;
-			}
-			Visindigo::Utility::FileOperation::ErrorCode saveResult = Visindigo::Utility::FileOperation::saveAll(TargetConfigPath, config);
-			if (saveResult != Visindigo::Utility::FileOperation::Success) {
-				vgErrorF << "Failed to save config: " << TargetConfigPath
-					<< ", error: " << Visindigo::Utility::FileOperation::errorCodeName(saveResult);
-			}
+			Visindigo::Utility::JsonConfig nodeConfig = onDisk.getObject(TargetConfigNode);
+			writeManagedNodes(nodeConfig);
+			onDisk.setObject(TargetConfigNode, nodeConfig);
+		}
+
+		QString config = onDisk.toString();
+		if (config.isEmpty()) {
+			return;
+		}
+		Visindigo::Utility::FileOperation::ErrorCode saveResult = Visindigo::Utility::FileOperation::saveAll(TargetConfigPath, config);
+		if (saveResult != Visindigo::Utility::FileOperation::Success) {
+			vgErrorF << "Failed to save config: " << TargetConfigPath
+				<< ", error: " << Visindigo::Utility::FileOperation::errorCodeName(saveResult);
 		}
 	}
 
@@ -405,8 +401,9 @@ namespace Visindigo::__Private__ {
 		layout->addWidget(selectButton, 0, 1);
 
 		QComboBox* comboBox = new QComboBox(container);
-		layout->addWidget(comboBox, 1, 0);
-		comboBox->addItem("(fill in freely)");
+		// 横跨两列：没有选择按钮时也能占满整行宽度，减少预置项文字被裁掉
+		layout->addWidget(comboBox, 1, 0, 1, 2);
+		comboBox->addItem(VITRL("Visindigo::widgets.configWidget.freeInput"), QString());
 		auto items = config.getArray("prefabricated");
 		if (items.size() != 0) {
 			for (Visindigo::Utility::JsonConfig item : items) {
@@ -421,6 +418,8 @@ namespace Visindigo::__Private__ {
 		LineEditPrefabricatedComboBox.insert(LineEdit, comboBox);
 		connect(comboBox, &QComboBox::currentIndexChanged, [=](int index) {
 			vgDebug << "ComboBox index changed:" << index << comboBox->itemData(index).toString();
+			// 选项文字可能被省略，悬停时给出完整取值
+			comboBox->setToolTip(comboBox->itemData(index).toString());
 			if (index <= 0) {
 				return;
 			}
@@ -810,11 +809,15 @@ namespace Visindigo::Widgets {
 				QComboBox* comboBox = d->LineEditPrefabricatedComboBox.value(obj, nullptr);
 				if (comboBox) {
 					comboBox->clear();
-					comboBox->addItem("(fill in freely)", "");
+					comboBox->addItem(VITRL("Visindigo::widgets.configWidget.freeInput"), QString());
 					for (const QPair<QString, QString>& item : items) {
 						comboBox->addItem(VI18N(item.first), item.second);
 					}
-					comboBox->setCurrentIndex(0);
+					// 下拉框要反映输入框当前的值，否则已经等于某个预置项时还会停在"自由填写"上。
+					// 这里 setCurrentIndex 触发的是同一个 setText(相同文本不会发信号)，不会反向改坏输入框。
+					const int index = comboBox->findData(obj->text());
+					comboBox->setCurrentIndex(index < 0 ? 0 : index);
+					comboBox->setToolTip(comboBox->itemData(comboBox->currentIndex()).toString());
 					comboBox->setVisible(not items.isEmpty());
 				}
 				return;

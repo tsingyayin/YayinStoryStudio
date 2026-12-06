@@ -86,6 +86,7 @@
 			"nothing": "(Nothing to display in this area)"
 		},
 		"configWidget":{
+			"freeInput": "Fill in freely",
 			"restartRequired": "Restart Required",
 			"restartRequiredDesc": "Some settings on this page require a full program restart to take effect. Please manually restart the program later to apply these settings."
 		},

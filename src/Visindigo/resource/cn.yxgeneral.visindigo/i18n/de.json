@@ -86,6 +86,7 @@
 			"nothing": "(In diesem Bereich ist nichts anzuzeigen)"
 		},
 		"configWidget":{
+			"freeInput": "Frei eingeben",
 			"restartRequired": "Neustart erforderlich",
 			"restartRequiredDesc": "Einige Einstellungen auf dieser Seite werden erst nach einem vollständigen Neustart des Programms wirksam. Bitte starten Sie das Programm später manuell neu, um diese Einstellungen anzuwenden."
 		},
