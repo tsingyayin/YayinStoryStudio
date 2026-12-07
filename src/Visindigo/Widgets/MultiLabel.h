@@ -25,6 +25,11 @@ namespace Visindigo::Widgets {
 		QString getPixmapPath();
 		void setContentsMargins(int left, int top, int right, int bottom);
 		void setSpacing(int spaceing);
+		void setContentSpacing(int horizontal, int vertical);
+		void setCustomWidgetPreferredWidth(int width);
+		void setTextColumnMinimumWidth(int width);
+		void setAdaptiveLayout(bool enabled);
+		void updateCustomWidgetGeometry();
 		void setAlignment(Qt::Alignment alignment);
 		void setPixmapFixedWidth(int width);
 		void addCustomWidget(QWidget* widget);

@@ -24,6 +24,27 @@
 #include "Widgets/ThemeManager.h"
 
 namespace Visindigo::__Private__ {
+	namespace {
+		// 设置卡片的度量，参照 Windows 11 设置页（WinUI3 SettingsCard）
+		const int CardHorizontalPadding = 16;   // 卡片左右内边距
+		const int CardVerticalPadding = 12;     // 卡片上下内边距
+		const int CardColumnSpacing = 24;       // 左栏文字与右栏控件之间的空隙
+		const int CardTextSpacing = 4;          // 标题与描述之间
+		const int CardTextMinimumWidth = 220;   // 文字列至少保留的宽度
+
+		// 右栏控件的宽度区间：既不会缩成一小条，也不会平铺满整行
+		const int ComboBoxMinWidth = 240;
+		const int ComboBoxMaxWidth = 360;
+		const int LineEditMinWidth = 300;
+		const int LineEditMaxWidth = 460;
+		const int TextEditMinWidth = 320;
+		const int TextEditMaxWidth = 560;
+		// 下拉框按"可见字符数"估算宽度，避免长条目把控件撑满整行
+		const int PrefabricatedContentsLength = 26;
+		// 输入框右侧选择按钮的宽度加上内部留白
+		const int LineEditButtonPadding = 40;
+	}
+
 	ConfigWidgetPrivate::ConfigWidgetPrivate(Visindigo::Widgets::ConfigWidget* self) {
 		this->self = self;
 		self->installEventFilter(this);
@@ -85,6 +106,19 @@ namespace Visindigo::__Private__ {
 		}
 
 		Layout->addWidget(ButtonWidget);
+		// 按内容给窗口一个舒服的初始宽度（左栏文字 + 两栏间距 + 右栏控件 + 卡片留白）。
+		// 最小宽度留得更小：面板缩窄时卡片会自动从左右布局切换成上下布局（见 MultiLabel）。
+		int widestControl = 0;
+		for (int width : ControlPreferredWidth) {
+			widestControl = qMax(widestControl, width);
+		}
+		if (widestControl > 0) {
+			const int comfortable = widestControl + CardColumnSpacing + CardTextMinimumWidth + CardHorizontalPadding * 2 + 24;
+			self->setMinimumWidth(qBound(360, comfortable * 3 / 5, 900));
+			if (self->width() < comfortable) {
+				self->resize(comfortable, qMax(self->height(), 480));
+			}
+		}
 		IndependentMode = cwJson.getBool("independent");
 		saveNeedRestart = cwJson.getBool("saveNeedRestart");
 		if (not IndependentMode) {
@@ -281,13 +315,18 @@ namespace Visindigo::__Private__ {
 				MultiLabel->setPixmapPath(iconPath);
 			}
 			MultiLabel->setAlignment(Qt::AlignLeft);
+			// 卡片留白与两栏间距：右侧控件靠右、与文字之间留出明显的空隙
+			MultiLabel->setContentsMargins(CardHorizontalPadding, CardVerticalPadding, CardHorizontalPadding, CardVerticalPadding);
+			MultiLabel->setContentSpacing(CardColumnSpacing, CardTextSpacing);
+			MultiLabel->setTextColumnMinimumWidth(CardTextMinimumWidth);
 			//MultiLabel->setFixedHeight(80);
 			if (config.contains("data")) {
 				Visindigo::Utility::JsonConfig selfConfig = config.getObject("data");
 				QWidget* target = widgetRouter(type, node, selfConfig, config.getBool("readOnly"));
 				if (target != nullptr) {
-					target->setFixedWidth(200);
+					// 宽度交给 MultiLabel 按首选宽度与可用空间协商，不再写死
 					target->setParent(MultiLabel);
+					MultiLabel->setCustomWidgetPreferredWidth(controlPreferredWidth(target));
 					MultiLabel->addCustomWidget(target);
 				}
 				else {
@@ -348,6 +387,30 @@ namespace Visindigo::__Private__ {
 		return nullptr;
 	}
 
+	int ConfigWidgetPrivate::controlPreferredWidth(QWidget* widget) const {
+		if (widget == nullptr) {
+			return 0;
+		}
+		const int recorded = ControlPreferredWidth.value(widget, 0);
+		if (recorded > 0) {
+			return recorded;
+		}
+		if (auto radio = qobject_cast<QRadioButton*>(widget)) {
+			// 单选按钮的文字本身就是它的全部内容，按内容给宽，不额外放大
+			return radio->sizeHint().width();
+		}
+		return qBound(ComboBoxMinWidth, widget->sizeHint().width(), LineEditMaxWidth);
+	}
+
+	int ConfigWidgetPrivate::lineEditContainerPreferredWidth(QLineEdit* lineEdit, QComboBox* comboBox) const {
+		if (lineEdit == nullptr) {
+			return LineEditMinWidth;
+		}
+		const int comboWidth = comboBox != nullptr ? comboBox->sizeHint().width() : 0;
+		const int contentWidth = qMax(lineEdit->sizeHint().width(), comboWidth);
+		return qBound(LineEditMinWidth, contentWidth + LineEditButtonPadding, LineEditMaxWidth);
+	}
+
 	QWidget* ConfigWidgetPrivate::widget_ComboBox(const QString& node, Visindigo::Utility::JsonConfig& config, bool readOnly) {
 		QComboBox* ComboBox = new QComboBox();
 		ComboBox->setObjectName(node);
@@ -363,6 +426,8 @@ namespace Visindigo::__Private__ {
 		if (readOnly) {
 			ComboBox->setEnabled(false);
 		}
+		// 按最长条目给宽，但限制在一个像样的区间里
+		ControlPreferredWidth.insert(ComboBox, qBound(ComboBoxMinWidth, ComboBox->sizeHint().width() + 24, ComboBoxMaxWidth));
 		return ComboBox;
 	}
 
@@ -375,6 +440,8 @@ namespace Visindigo::__Private__ {
 		if (readOnly) {
 			RadioButton->setEnabled(false);
 		}
+		// 单选按钮不需要占满右栏，留出文字所需的宽度即可
+		ControlPreferredWidth.insert(RadioButton, RadioButton->sizeHint().width());
 		return RadioButton;
 	}
 
@@ -403,6 +470,9 @@ namespace Visindigo::__Private__ {
 		QComboBox* comboBox = new QComboBox(container);
 		// 横跨两列：没有选择按钮时也能占满整行宽度，减少预置项文字被裁掉
 		layout->addWidget(comboBox, 1, 0, 1, 2);
+		// 预置项可能是很长的路径，这里按可见字符数估算宽度，避免把整行撑开
+		comboBox->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+		comboBox->setMinimumContentsLength(PrefabricatedContentsLength);
 		comboBox->addItem(VITRL("Visindigo::widgets.configWidget.freeInput"), QString());
 		auto items = config.getArray("prefabricated");
 		if (items.size() != 0) {
@@ -460,6 +530,8 @@ namespace Visindigo::__Private__ {
 					});
 			}
 		}
+		// 宽度取"输入框"与"预置下拉"里更宽的那个，再留出选择按钮的位置
+		ControlPreferredWidth.insert(container, lineEditContainerPreferredWidth(LineEdit, comboBox));
 		return container;
 	}
 
@@ -473,6 +545,9 @@ namespace Visindigo::__Private__ {
 		if (readOnly) {
 			TextEdit->setEnabled(false);
 		}
+		// 多行文本按三行左右的高度与较宽的栏位呈现，太小就不好用了
+		TextEdit->setMinimumHeight(TextEdit->fontMetrics().lineSpacing() * 3 + 16);
+		ControlPreferredWidth.insert(TextEdit, qBound(TextEditMinWidth, TextEdit->sizeHint().width(), TextEditMaxWidth));
 		return TextEdit;
 	}
 
@@ -819,6 +894,15 @@ namespace Visindigo::Widgets {
 					comboBox->setCurrentIndex(index < 0 ? 0 : index);
 					comboBox->setToolTip(comboBox->itemData(comboBox->currentIndex()).toString());
 					comboBox->setVisible(not items.isEmpty());
+					// 选项在运行时才确定，宽度也要跟着重算
+					QWidget* container = obj->parentWidget();
+					if (container != nullptr) {
+						const int preferred = d->lineEditContainerPreferredWidth(obj, comboBox);
+						d->ControlPreferredWidth[container] = preferred;
+						if (auto label = dynamic_cast<Visindigo::Widgets::MultiLabel*>(container->parentWidget())) {
+							label->setCustomWidgetPreferredWidth(preferred);
+						}
+					}
 				}
 				return;
 			}

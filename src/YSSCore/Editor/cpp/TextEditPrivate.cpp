@@ -454,6 +454,8 @@ namespace YSSCore::__Private__ {
 
 	void TextEditPrivate::onTabClicked_TabCompleter(QKeyEvent* event) {
 		TabCompleterWidget->doComplete();
+		// 补全内容由外部光标插入，QPlainTextEdit不会自行滚动，长行补全后要把光标带回视口。
+		Text->ensureCursorVisible();
 	}
 
 	void TextEditPrivate::onTabClicked_NormalInput(QKeyEvent* event) {
@@ -593,6 +595,8 @@ namespace YSSCore::__Private__ {
 				cursor.endEditBlock();
 			}
 		}
+		// 缩进也走外部光标插入，长行上光标被顶出视口时视图不会自己跟，这里补一次。
+		Text->ensureCursorVisible();
 	}
 
 	void TextEditPrivate::onEnterClicked(QKeyEvent* event) {
@@ -613,6 +617,10 @@ namespace YSSCore::__Private__ {
 		}
 		cursor = Text->textCursor();
 		cursor.insertText("\n" + newSpace);
+		// QPlainTextEdit只在它自己处理按键时才把视图滚动到光标处。这里回车被拦下来、
+		// 用外部光标插入文本，文档变长后滚动条只是变长，视图不会跟着走，
+		// 因此连续回车时光标会一路跑到视口外，必须手动让视图跟上。
+		Text->ensureCursorVisible();
 	}
 
 	void TextEditPrivate::onEscapeClicked(QKeyEvent* event) {

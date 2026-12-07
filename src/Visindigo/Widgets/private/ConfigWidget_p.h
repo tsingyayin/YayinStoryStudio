@@ -35,6 +35,8 @@ namespace Visindigo::__Private__ {
 		QMap<QLineEdit*, QComboBox*> LineEditPrefabricatedComboBox;
 		QMap<QTextEdit*, QString> TextEditDefault;
 		QMap<QLabel*, QString> ColorDialogDefault;
+		// 每个右侧控件的首选宽度，由对应的 widget_XXX 在构造时算好
+		QMap<QWidget*, int> ControlPreferredWidth;
 		QList<QWidget*> SettingsWidget;
 		QList<QToolButton*> FileButtons;
 		QWidget* ButtonWidget = nullptr;
@@ -62,6 +64,10 @@ namespace Visindigo::__Private__ {
 		QWidget* widget_LineEdit(const QString& node, Visindigo::Utility::JsonConfig& config, bool readOnly);
 		QWidget* widget_TextEdit(const QString& node, Visindigo::Utility::JsonConfig& config, bool readOnly);
 		QWidget* widget_ColorDialog(const QString& node, Visindigo::Utility::JsonConfig& config, bool readOnly);
+		// 右栏控件的首选宽度：优先取构造时算好的值，否则退回 sizeHint
+		int controlPreferredWidth(QWidget* widget) const;
+		// 输入框容器（输入框 + 可选的选择按钮 + 预置下拉）的首选宽度
+		int lineEditContainerPreferredWidth(QLineEdit* lineEdit, QComboBox* comboBox) const;
 	private slots:
 		void onPaletteChanged();
 		void onComboBoxIndexChanged(int index);
