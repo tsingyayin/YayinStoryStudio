@@ -58,6 +58,49 @@ namespace Visindigo::Utility {
 			}
 			return FileOperation::Success;
 		}
+
+		// 覆盖已有目标文件时的复制：内容先写进目标同目录的临时文件（QSaveFile），
+		// 提交时再整体替换目标。这样复制/写入中途失败（源文件读不动、磁盘满、
+		// 目标被其它进程占住）只会丢掉临时文件，目标仍然是原来的完整内容，不会
+		// 出现"目标已被删除、新内容只写了一半"的状态。
+		//
+		// \a rinse 为假时与 QFile::copy() 保持一致，额外把源文件的权限位复制过去；
+		// 为真时只传内容，目标保留它原有的权限。
+		static FileOperation::ErrorCode replaceFileByCopy(const QString& srcPath, const QString& dstPath, bool rinse) {
+			QFile srcFile(srcPath);
+			if (!srcFile.open(QIODevice::ReadOnly)) {
+				return mapFileError(srcFile.error());
+			}
+			QSaveFile out(dstPath);
+			if (!out.open(QIODevice::WriteOnly)) {
+				return mapFileError(out.error());
+			}
+			QByteArray buffer;
+			buffer.resize(64 * 1024);
+			for (;;) {
+				const qint64 got = srcFile.read(buffer.data(), buffer.size());
+				if (got < 0) {
+					out.cancelWriting();
+					return mapFileError(srcFile.error());
+				}
+				if (got == 0) {
+					break;
+				}
+				if (out.write(buffer.constData(), got) != got) {
+					out.cancelWriting();
+					return mapFileError(out.error() != QFileDevice::NoError
+						? out.error() : QFileDevice::WriteError);
+				}
+			}
+			if (!out.commit()) {
+				return mapFileError(out.error() != QFileDevice::NoError
+					? out.error() : QFileDevice::WriteError);
+			}
+			if (not rinse) {
+				QFile::setPermissions(dstPath, srcFile.permissions());
+			}
+			return FileOperation::Success;
+		}
 	};
 
 	/*!
@@ -299,6 +342,10 @@ namespace Visindigo::Utility {
 		复制文件。如果rinse为true，则使用漂洗的方式复制文件，否则使用QFile::copy()，
 		如果overwrite为true，则覆盖已存在的目标文件，否则不进行复制。
 
+		覆盖是原子的：内容先写到目标同目录的临时文件，成功后再整体替换目标。
+		复制中途失败（源文件读取失败、磁盘满、目标被占用）时目标保持原来的内容，
+		不会出现"目标已被删掉、只剩半截新文件"的情况。
+
 		漂洗模式只忠实传递文件本体的二进制数据，不从源文件读取任何元数据，也不写入任何元数据到目标文件，
 		因此在某些特殊情况下可能会得到一个与源文件不同的目标文件，例如当源文件具有特殊权限时，目标文件可能会得到默认权限；
 		当源文件具有特殊属性时，目标文件可能不会继承这些属性；当源文件具有特殊时间戳时，目标文件可能会得到当前时间戳。
@@ -316,17 +363,17 @@ namespace Visindigo::Utility {
 		}
 		QFile dstFile(dstPath);
 		const QFileInfo dstFileInfo(dstFile);
-		if (dstFile.exists()) {
-			if (not overwrite) {
-				return NameConflict;
-			}
-			if (not dstFile.remove()) {
-				return FileOperationPrivate::mapFileError(dstFile.error());
-			}
+		const bool dstExists = dstFile.exists();
+		if (dstExists && not overwrite) {
+			return NameConflict;
 		}
 		const QDir dstDir = dstFileInfo.absoluteDir();
 		if (not dstDir.exists() && not dstDir.mkpath(".")) {
 			return DirNotFound;
+		}
+		if (dstExists) {
+			// 覆盖已有目标必须走原子替换，绝不能先删目标再复制。
+			return FileOperationPrivate::replaceFileByCopy(srcPath, dstPath, rinse);
 		}
 		if (not rinse) {
 			if (srcFile.copy(dstPath)) {
@@ -365,8 +412,13 @@ namespace Visindigo::Utility {
 		\a rinse 是否使用漂洗的方式移动文件
 		\a overwrite 是否覆盖已存在的目标文件
 
-		移动文件。当rinse为false时，使用QFile::rename()直接重命名移动；当rinse为true时，
-		先漂洗复制再删除源文件，适用于跨卷移动或需要剥离元数据的场景。
+		移动文件。当rinse为false时，优先使用QFile::rename()直接重命名移动；重命名不成（跨卷、
+		目标已存在等）或rinse为true时，改为"先复制到目标、成功后再删除源文件"。
+
+		覆盖是安全的：目标已存在时不会先把它删掉。走复制路径时内容先写进目标同目录的临时文件
+		再整体替换目标，因此移动中途失败（源文件读不动、磁盘满、目标被占用）只会保留原来的目标内容，
+		源文件也还在，不会两边都丢。若目标已经写好但源文件删不掉，函数返回错误并留下两份完整副本，
+		而不是丢数据。
 
 		return 操作结果。如果源文件不存在则返回FileNotFound，如果目标已存在且overwrite为false则返回NameConflict，
 		如果目标路径的上级目录不存在则返回DirNotFound，其余失败返回对应的ErrorCode。
@@ -377,43 +429,24 @@ namespace Visindigo::Utility {
 			return FileNotFound;
 		}
 		QFile dstFile(dstPath);
-		if (dstFile.exists()) {
-			if (not overwrite) {
-				return NameConflict;
-			}
-			if (not dstFile.remove()) {
-				return FileOperationPrivate::mapFileError(dstFile.error());
-			}
+		const bool dstExists = dstFile.exists();
+		if (dstExists && not overwrite) {
+			return NameConflict;
 		}
 		if (not QFileInfo(dstPath).absoluteDir().exists()) {
 			return DirNotFound;
 		}
 		if (not rinse) {
-			if (srcFile.rename(dstPath)) {
+			// 目标不存在时直接重命名；目标已存在时 QFile::rename 会拒绝覆盖，走下面的复制路径。
+			if (not dstExists && srcFile.rename(dstPath)) {
 				return Success;
 			}
-			return FileOperationPrivate::mapFileError(srcFile.error());
 		}
-		if (not srcFile.open(QIODevice::ReadOnly)) {
-			return FileOperationPrivate::mapFileError(srcFile.error());
-		}
-		const QByteArray data = srcFile.readAll();
-		const QFileDevice::FileError readError = srcFile.error();
-		srcFile.close();
-		if (readError != QFileDevice::NoError) {
-			return FileOperationPrivate::mapFileError(readError);
-		}
-		if (not dstFile.open(QIODevice::WriteOnly)) {
-			return FileOperationPrivate::mapFileError(dstFile.error());
-		}
-		const qint64 written = dstFile.write(data);
-		QFileDevice::FileError writeError = dstFile.error();
-		if (writeError == QFileDevice::NoError && written != data.size()) {
-			writeError = QFileDevice::WriteError;
-		}
-		dstFile.close();
-		if (writeError != QFileDevice::NoError) {
-			return FileOperationPrivate::mapFileError(writeError);
+		// 目标内容先写进临时文件再整体替换：写目标失败时源文件原封不动，
+		// 只有目标确认写好之后才去删源文件。
+		const ErrorCode copyResult = FileOperationPrivate::replaceFileByCopy(srcPath, dstPath, rinse);
+		if (copyResult != Success) {
+			return copyResult;
 		}
 		if (not srcFile.remove()) {
 			return FileOperationPrivate::mapFileError(srcFile.error());

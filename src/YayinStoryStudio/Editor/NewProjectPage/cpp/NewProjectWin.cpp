@@ -49,7 +49,7 @@ namespace YSS::NewProjectPage {
 					fail(TargetUri.toString(), false);
 					return;
 				}
-				connect(reply, &YSSCore::General::YSSFileSystemReply::finished, this, [this, reply]() {
+				auto handleListed = [this, reply]() {
 					const YSSCore::General::YSSFileError error = reply->getError();
 					if (!error.isError() and !reply->getEntries().isEmpty()) {
 						fail(TargetUri.toString(), true);
@@ -57,7 +57,13 @@ namespace YSS::NewProjectPage {
 					}
 					collectDirectories();
 					nextMkdir();
-					});
+					};
+				connect(reply, &YSSCore::General::YSSFileSystemReply::finished, this, handleListed);
+				// 未连接的 SSH 会让 list() 在返回前就结束：信号已经发过，上面的连接
+				// 收不到，创建流程会永远停在第一步，必须直接补一次。
+				if (reply->isFinished()) {
+					handleListed();
+				}
 			}
 			void collectDirectories() {
 				QSet<QString> dirs;
@@ -99,7 +105,7 @@ namespace YSS::NewProjectPage {
 					fail(uri.toString(), false);
 					return;
 				}
-				connect(reply, &YSSCore::General::YSSFileSystemReply::finished, this, [this, reply, uri]() {
+				auto handleMkdir = [this, reply, uri]() {
 					const YSSCore::General::YSSFileError error = reply->getError();
 					if (error.isError()
 						and error.getType() != YSSCore::General::YSSFileError::ErrorType::AlreadyExists) {
@@ -107,7 +113,11 @@ namespace YSS::NewProjectPage {
 						return;
 					}
 					nextMkdir();
-					});
+					};
+				connect(reply, &YSSCore::General::YSSFileSystemReply::finished, this, handleMkdir);
+				if (reply->isFinished()) {
+					handleMkdir();
+				}
 			}
 			void nextWrite() {
 				if (FileQueue.isEmpty()) {
@@ -122,14 +132,18 @@ namespace YSS::NewProjectPage {
 					fail(uri.toString(), false);
 					return;
 				}
-				connect(reply, &YSSCore::General::YSSFileSystemReply::finished, this, [this, reply, uri]() {
+				auto handleWritten = [this, reply, uri]() {
 					const YSSCore::General::YSSFileError error = reply->getError();
 					if (error.isError()) {
 						fail(uri.toString(), false);
 						return;
 					}
 					nextWrite();
-					});
+					};
+				connect(reply, &YSSCore::General::YSSFileSystemReply::finished, this, handleWritten);
+				if (reply->isFinished()) {
+					handleWritten();
+				}
 			}
 			void saveProjectConfig() {
 				YSSCore::General::YSSProject* project = new YSSCore::General::YSSProject();

@@ -330,53 +330,68 @@ protected:
 			yWarningF << "Failed to submit write request for" << targetUri.toString();
 			return false;
 		}
-		++d->pendingSaves;
-		QObject::connect(reply, &YSSCore::General::YSSFileSystemReply::succeeded, this,
-			[this, oldUri, targetUri, deleteWhenSaveAs, serial]() {
-				if (d->pendingSaves > 0) {
-					--d->pendingSaves;
+		auto handleSaved = [this, oldUri, targetUri, deleteWhenSaveAs, serial]() {
+			if (d->pendingSaves > 0) {
+				--d->pendingSaves;
+			}
+			// 写入是异步的：期间内容可能又被改过。只有内容没变时才清除修改状态，
+			// 否则保留脏标记，避免把新编辑当成已保存。
+			const bool stillClean = d->changeSerial == serial;
+			d->Uri = targetUri;
+			if (stillClean) {
+				d->fileChanged = false;
+			}
+			if (oldUri != targetUri) {
+				if (deleteWhenSaveAs) {
+					if (auto* removal = YSSCore::General::YSSUnifiedFileSystem::getInstance()->remove(oldUri)) {
+						QObject::connect(removal, &YSSCore::General::YSSFileSystemReply::failed, this,
+							[oldUri](const YSSCore::General::YSSFileError& error) {
+								yWarningF << "Failed to remove old file" << oldUri.toString() << error.toString();
+							});
+					}
 				}
-				// 写入是异步的：期间内容可能又被改过。只有内容没变时才清除修改状态，
-				// 否则保留脏标记，避免把新编辑当成已保存。
-				const bool stillClean = d->changeSerial == serial;
-				d->Uri = targetUri;
 				if (stillClean) {
-					d->fileChanged = false;
+					emit fileChangeCanceled(oldUri);
 				}
-				if (oldUri != targetUri) {
-					if (deleteWhenSaveAs) {
-						if (auto* removal = YSSCore::General::YSSUnifiedFileSystem::getInstance()->remove(oldUri)) {
-							QObject::connect(removal, &YSSCore::General::YSSFileSystemReply::failed, this,
-								[oldUri](const YSSCore::General::YSSFileError& error) {
-									yWarningF << "Failed to remove old file" << oldUri.toString() << error.toString();
-								});
-						}
-					}
-					if (stillClean) {
-						emit fileChangeCanceled(oldUri);
-					}
-					emit fileSaved(targetUri);
-					emit fileRenamed(oldUri, targetUri);
+				emit fileSaved(targetUri);
+				emit fileRenamed(oldUri, targetUri);
+			}
+			else {
+				if (stillClean) {
+					emit fileChangeCanceled(targetUri);
+				}
+				emit fileSaved(targetUri);
+			}
+			this->finishClose();
+		};
+		auto handleSaveFailed = [this, targetUri](const YSSCore::General::YSSFileError& error) {
+			if (d->pendingSaves > 0) {
+				--d->pendingSaves;
+			}
+			yWarningF << "Failed to write file" << targetUri.toString() << error.toString();
+			if (d->closeStatus == FileEditWidgetPrivate::CloseStatus::WaitingSave) {
+				d->closeStatus = FileEditWidgetPrivate::CloseStatus::Default;
+			}
+			emit fileSaveFailed(targetUri);
+		};
+		++d->pendingSaves;
+		QObject::connect(reply, &YSSCore::General::YSSFileSystemReply::succeeded, this, handleSaved);
+		QObject::connect(reply, &YSSCore::General::YSSFileSystemReply::failed, this, handleSaveFailed);
+		// 只读后端、未连接的 SSH 会让 write() 在返回之前就失败，此时 finished 已经
+		// 发过，上面的连接收不到任何信号。排队补一次收尾：不补的话 pendingSaves
+		// 永远减不掉，关闭窗口会一直等这笔写盘。
+		if (reply->isFinished()) {
+			const YSSCore::General::YSSFileError error = reply->getError();
+			const bool failed = error.isError();
+			QMetaObject::invokeMethod(this, [handleSaved, handleSaveFailed, failed, error]() {
+				if (failed) {
+					handleSaveFailed(error);
 				}
 				else {
-					if (stillClean) {
-						emit fileChangeCanceled(targetUri);
-					}
-					emit fileSaved(targetUri);
+					handleSaved();
 				}
-				this->finishClose();
-			});
-		QObject::connect(reply, &YSSCore::General::YSSFileSystemReply::failed, this,
-			[this, targetUri](const YSSCore::General::YSSFileError& error) {
-				if (d->pendingSaves > 0) {
-					--d->pendingSaves;
-				}
-				yWarningF << "Failed to write file" << targetUri.toString() << error.toString();
-				if (d->closeStatus == FileEditWidgetPrivate::CloseStatus::WaitingSave) {
-					d->closeStatus = FileEditWidgetPrivate::CloseStatus::Default;
-				}
-				emit fileSaveFailed(targetUri);
-			});
+			}, Qt::QueuedConnection);
+		}
 		return true;
 	}
 
@@ -459,25 +474,36 @@ protected:
 		}
 		d->reloading = true;
 		d->reloadUri = uri;
-		QObject::connect(reply, &YSSCore::General::YSSFileSystemReply::succeeded, this,
-			[this, reply, uri]() {
-				if (d->reloadUri != uri) {
-					// 加载期间文件被改名或换成了别的文件，丢弃这次结果。
-					d->reloading = false;
-					return;
-				}
+		auto handleReloaded = [this, reply, uri]() {
+			if (d->reloadUri != uri) {
+				// 加载期间文件被改名或换成了别的文件，丢弃这次结果。
 				d->reloading = false;
-				if (not onReload(reply->getData())) {
-					yWarningF << "Editor rejected reloaded content for" << uri.toString();
-				}
-			});
-		QObject::connect(reply, &YSSCore::General::YSSFileSystemReply::failed, this,
-			[this, uri](const YSSCore::General::YSSFileError& error) {
-				if (d->reloadUri == uri) {
-					d->reloading = false;
-				}
-				yWarningF << "Failed to reload" << uri.toString() << error.toString();
-			});
+				return;
+			}
+			d->reloading = false;
+			if (not onReload(reply->getData())) {
+				yWarningF << "Editor rejected reloaded content for" << uri.toString();
+			}
+		};
+		auto handleReloadFailed = [this, uri](const YSSCore::General::YSSFileError& error) {
+			if (d->reloadUri == uri) {
+				d->reloading = false;
+			}
+			yWarningF << "Failed to reload" << uri.toString() << error.toString();
+		};
+		QObject::connect(reply, &YSSCore::General::YSSFileSystemReply::succeeded, this, handleReloaded);
+		QObject::connect(reply, &YSSCore::General::YSSFileSystemReply::failed, this, handleReloadFailed);
+		// 未连接的 SSH 会让 read() 在返回前就失败：信号已经发过，上面的连接收不到。
+		// 不补这一次的话 reloading 永远为 true，之后再也重载不了这个文件。
+		if (reply->isFinished()) {
+			const YSSCore::General::YSSFileError error = reply->getError();
+			if (error.isError()) {
+				handleReloadFailed(error);
+			}
+			else {
+				handleReloaded();
+			}
+		}
 		return true;
 	}
 

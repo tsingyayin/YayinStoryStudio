@@ -160,41 +160,52 @@ namespace YSS::Editor {
 			emit q->directoryFailed(dirUri, error);
 			return;
 		}
-		QObject::connect(reply, &YSSCore::General::YSSFileSystemReply::succeeded, q,
-			[this, reply, dirUri, token]() {
-				UfsTreeNode* self = this->findNode(dirUri);
-				if (self == nullptr || self->ListingToken != token) {
-					return;
+		auto handleListed = [this, reply, dirUri, token]() {
+			UfsTreeNode* self = this->findNode(dirUri);
+			if (self == nullptr || self->ListingToken != token) {
+				return;
+			}
+			self->Loading = false;
+			self->ChildrenLoaded = true;
+			this->applyEntries(self, reply->getEntries());
+			// 本机后端支持监听时顺手挂上，外部改动也能自动刷新（QFileSystemModel 以前白送的能力）。
+			if (!self->Watching) {
+				YSSCore::General::YSSFileError watchError;
+				self->Watching = YSSCore::General::YSSUnifiedFileSystem::getInstance()->watchDirectory(dirUri, &watchError);
+				if (self->Watching) {
+					this->WatchedDirectories.insert(dirUri.toString(), dirUri);
 				}
-				self->Loading = false;
-				self->ChildrenLoaded = true;
-				this->applyEntries(self, reply->getEntries());
-				// 本机后端支持监听时顺手挂上，外部改动也能自动刷新（QFileSystemModel 以前白送的能力）。
-				if (!self->Watching) {
-					YSSCore::General::YSSFileError watchError;
-					self->Watching = YSSCore::General::YSSUnifiedFileSystem::getInstance()->watchDirectory(dirUri, &watchError);
-					if (self->Watching) {
-						this->WatchedDirectories.insert(dirUri.toString(), dirUri);
-					}
-				}
-				this->processReveals();
-				if (self->ReloadPending) {
-					self->ReloadPending = false;
-					this->requestListing(self, true);
-				}
-			});
-		QObject::connect(reply, &YSSCore::General::YSSFileSystemReply::failed, q,
-			[this, dirUri, token](const YSSCore::General::YSSFileError& error) {
-				UfsTreeNode* self = this->findNode(dirUri);
-				if (self == nullptr || self->ListingToken != token) {
-					return;
-				}
-				self->Loading = false;
-				// 列目录失败也标记为已加载，避免视图反复触发重试；手动刷新可以再来一次。
-				self->ChildrenLoaded = true;
-				emit q->directoryFailed(dirUri, error);
-				this->processReveals();
-			});
+			}
+			this->processReveals();
+			if (self->ReloadPending) {
+				self->ReloadPending = false;
+				this->requestListing(self, true);
+			}
+		};
+		auto handleListFailed = [this, dirUri, token](const YSSCore::General::YSSFileError& error) {
+			UfsTreeNode* self = this->findNode(dirUri);
+			if (self == nullptr || self->ListingToken != token) {
+				return;
+			}
+			self->Loading = false;
+			// 列目录失败也标记为已加载，避免视图反复触发重试；手动刷新可以再来一次。
+			self->ChildrenLoaded = true;
+			emit q->directoryFailed(dirUri, error);
+			this->processReveals();
+		};
+		QObject::connect(reply, &YSSCore::General::YSSFileSystemReply::succeeded, q, handleListed);
+		QObject::connect(reply, &YSSCore::General::YSSFileSystemReply::failed, q, handleListFailed);
+		// 未连接的 SSH 会让 list() 在返回前就失败：信号已经发过，上面的连接收不到。
+		// 不补这一次的话节点会永远停在 Loading 状态，展开箭头点了也没反应。
+		if (reply->isFinished()) {
+			const YSSCore::General::YSSFileError error = reply->getError();
+			if (error.isError()) {
+				handleListFailed(error);
+			}
+			else {
+				handleListed();
+			}
+		}
 	}
 
 	void UfsTreeModelPrivate::applyEntries(UfsTreeNode* node,

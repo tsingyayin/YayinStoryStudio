@@ -398,6 +398,16 @@ namespace YSS::Editor {
 				[this, target](const YSSCore::General::YSSFileError& error) {
 					showOperationError(target, error);
 				});
+			// 同步失败（只读位置、未连接的 SSH）时信号已经发过，补一次收尾。
+			if (reply->isFinished()) {
+				const YSSCore::General::YSSFileError error = reply->getError();
+				if (error.isError()) {
+					showOperationError(target, error);
+				}
+				else {
+					FileModel->refreshDirectory(dir);
+				}
+			}
 			});
 		dialog->show();
 	}
@@ -436,6 +446,17 @@ namespace YSS::Editor {
 			[this, uri](const YSSCore::General::YSSFileError& error) {
 				showOperationError(uri, error);
 			});
+		// 只读位置、未连接的 SSH 会让请求在返回前就结束：信号已经发过，上面的
+		// 连接收不到，这里直接补一次收尾，避免删除失败却毫无提示。
+		if (reply->isFinished()) {
+			const YSSCore::General::YSSFileError error = reply->getError();
+			if (error.isError()) {
+				showOperationError(uri, error);
+			}
+			else {
+				refreshParentOf(uri);
+			}
+		}
 	}
 
 	void ResourceBrowser::onCopyTriggered(bool cut) {
@@ -539,6 +560,18 @@ namespace YSS::Editor {
 					showOperationError(target, error);
 					finishOne(true);
 				});
+			// 同步失败（只读位置、未连接的 SSH）时信号已经发过，补一次收尾，
+			// 否则 remaining 永远减不到 0，这个目录不会刷新。
+			if (reply->isFinished()) {
+				const YSSCore::General::YSSFileError error = reply->getError();
+				if (error.isError()) {
+					showOperationError(target, error);
+					finishOne(true);
+				}
+				else {
+					finishOne(false);
+				}
+			}
 		}
 	}
 

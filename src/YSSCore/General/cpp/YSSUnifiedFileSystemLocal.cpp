@@ -79,6 +79,17 @@ namespace {
 	#endif
 	}
 
+	// 监听表里使用的路径键。Windows 上路径不区分大小写，统一折叠成小写，否则
+	// 同一目录用不同大小写登记会出现两条记录：既白占监听名额，解除时也只能解掉
+	// 其中一条，另一条永远留着。
+	QString watchPathKey(const QString& path) {
+		QString key = QDir::cleanPath(path);
+		if (not localPathIsCaseSensitive()) {
+			key = key.toCaseFolded();
+		}
+		return key;
+	}
+
 	// 该位置能否进回收站。
 	// 能力位只能按 URI 判定，而回收站是卷级别的特性：Windows 上网络映射盘没有回收站，
 	// moveToTrash 会直接失败（甚至退化成永久删除），因此按卷类型先拒掉。
@@ -972,7 +983,8 @@ namespace YSSCore::General {
 			return failWatch(error, YSSFileError::ErrorType::NotADirectory,
 				QStringLiteral("Not a directory"), path);
 		}
-		if (this->d->WatchedByPath.contains(path)) {
+		const QString key = watchPathKey(path);
+		if (this->d->WatchedByPath.contains(key)) {
 			return true;
 		}
 		if (this->d->WatchedByPath.size() >= LocalWatchMaxDirectories) {
@@ -985,7 +997,7 @@ namespace YSSCore::General {
 			return failWatch(error, YSSFileError::ErrorType::PermissionDenied,
 				QStringLiteral("Cannot watch the directory"), path);
 		}
-		this->d->WatchedByPath.insert(path, uri);
+		this->d->WatchedByPath.insert(key, uri);
 		return true;
 	}
 
@@ -999,14 +1011,20 @@ namespace YSSCore::General {
 		return 确实取消了一条登记时返回 true。
 	*/
 	bool YSSLocalFileSystemProvider::unwatchDirectory(const YSSURI& uri) {
-		const QString path = QDir::cleanPath(uri.getLocalPath());
-		if (path.isEmpty() || !this->d->WatchedByPath.contains(path)) {
+		if (uri.getLocalPath().isEmpty()) {
 			return false;
 		}
-		this->d->WatchedByPath.remove(path);
-		this->d->PendingPaths.remove(path);
+		const QString key = watchPathKey(uri.getLocalPath());
+		const auto it = this->d->WatchedByPath.constFind(key);
+		if (it == this->d->WatchedByPath.constEnd()) {
+			return false;
+		}
+		// removePath 必须用登记时那条字符串，大小写不同在 Windows 上会被当成另一项。
+		const QString registeredPath = QDir::cleanPath(it.value().getLocalPath());
+		this->d->WatchedByPath.remove(key);
+		this->d->PendingPaths.remove(key);
 		if (this->d->Watcher != nullptr) {
-			this->d->Watcher->removePath(path);
+			this->d->Watcher->removePath(registeredPath);
 		}
 		return true;
 	}
@@ -1042,7 +1060,8 @@ namespace YSSCore::General {
 			return failWatch(error, YSSFileError::ErrorType::InvalidConfiguration,
 				QStringLiteral("Not a file"), path);
 		}
-		if (this->d->WatchedFilesByPath.contains(path)) {
+		const QString key = watchPathKey(path);
+		if (this->d->WatchedFilesByPath.contains(key)) {
 			return true;
 		}
 		if (this->d->WatchedFilesByPath.size() >= LocalWatchMaxFiles) {
@@ -1055,7 +1074,7 @@ namespace YSSCore::General {
 			return failWatch(error, YSSFileError::ErrorType::PermissionDenied,
 				QStringLiteral("Cannot watch the file"), path);
 		}
-		this->d->WatchedFilesByPath.insert(path, uri);
+		this->d->WatchedFilesByPath.insert(key, uri);
 		return true;
 	}
 
@@ -1065,14 +1084,19 @@ namespace YSSCore::General {
 		return 确实取消了一条登记时返回 true。
 	*/
 	bool YSSLocalFileSystemProvider::unwatchFile(const YSSURI& uri) {
-		const QString path = QDir::cleanPath(uri.getLocalPath());
-		if (path.isEmpty() || !this->d->WatchedFilesByPath.contains(path)) {
+		if (uri.getLocalPath().isEmpty()) {
 			return false;
 		}
-		this->d->WatchedFilesByPath.remove(path);
-		this->d->PendingFilePaths.remove(path);
+		const QString key = watchPathKey(uri.getLocalPath());
+		const auto it = this->d->WatchedFilesByPath.constFind(key);
+		if (it == this->d->WatchedFilesByPath.constEnd()) {
+			return false;
+		}
+		const QString registeredPath = QDir::cleanPath(it.value().getLocalPath());
+		this->d->WatchedFilesByPath.remove(key);
+		this->d->PendingFilePaths.remove(key);
 		if (this->d->Watcher != nullptr) {
-			this->d->Watcher->removePath(path);
+			this->d->Watcher->removePath(registeredPath);
 		}
 		return true;
 	}
@@ -1083,20 +1107,22 @@ namespace YSSCore::General {
 
 	// QFileSystemWatcher 的原始回调：只登记路径，由去抖定时器统一发信号。
 	void YSSLocalFileSystemProvider::onWatchedDirectoryChanged(const QString& path) {
-		if (!this->d->WatchedByPath.contains(path)) {
+		const QString key = watchPathKey(path);
+		if (!this->d->WatchedByPath.contains(key)) {
 			return;
 		}
-		this->d->PendingPaths.insert(path);
+		this->d->PendingPaths.insert(key);
 		if (this->d->DebounceTimer != nullptr) {
 			this->d->DebounceTimer->start();
 		}
 	}
 
 	void YSSLocalFileSystemProvider::onWatchedFileChanged(const QString& path) {
-		if (!this->d->WatchedFilesByPath.contains(path)) {
+		const QString key = watchPathKey(path);
+		if (!this->d->WatchedFilesByPath.contains(key)) {
 			return;
 		}
-		this->d->PendingFilePaths.insert(path);
+		this->d->PendingFilePaths.insert(key);
 		if (this->d->DebounceTimer != nullptr) {
 			this->d->DebounceTimer->start();
 		}
@@ -1106,12 +1132,13 @@ namespace YSSCore::General {
 	void YSSLocalFileSystemProvider::flushWatchedPaths() {
 		const QSet<QString> pendingDirectories = this->d->PendingPaths;
 		this->d->PendingPaths.clear();
-		for (const QString& path : pendingDirectories) {
-			const auto it = this->d->WatchedByPath.constFind(path);
+		for (const QString& key : pendingDirectories) {
+			const auto it = this->d->WatchedByPath.constFind(key);
 			if (it == this->d->WatchedByPath.constEnd()) {
 				continue;
 			}
 			const YSSURI uri = it.value();
+			const QString path = QDir::cleanPath(uri.getLocalPath());
 			if (!QFileInfo::exists(path)) {
 				this->unwatchDirectory(uri);
 			}
@@ -1119,12 +1146,13 @@ namespace YSSCore::General {
 		}
 		const QSet<QString> pendingFiles = this->d->PendingFilePaths;
 		this->d->PendingFilePaths.clear();
-		for (const QString& path : pendingFiles) {
-			const auto it = this->d->WatchedFilesByPath.constFind(path);
+		for (const QString& key : pendingFiles) {
+			const auto it = this->d->WatchedFilesByPath.constFind(key);
 			if (it == this->d->WatchedFilesByPath.constEnd()) {
 				continue;
 			}
 			const YSSURI uri = it.value();
+			const QString path = QDir::cleanPath(uri.getLocalPath());
 			if (!QFileInfo::exists(path)) {
 				// 文件被删除或改名后 QFileSystemWatcher 会自己丢掉这条路径，这里同步登记表，
 				// 并仍然通知一次，让上层有机会把编辑器标成缺失。

@@ -149,6 +149,15 @@ namespace {
 		QStringList taskKeysOf(const YSSURI& uri, const YSSURI& targetUri) const;
 		// 把一个 URI 的身份键追加到 \a keys；后端不区分大小写时折叠成小写并去重。
 		void appendTaskKey(QStringList& keys, const YSSURI& value) const;
+		// 监听登记表的键：与 URI 的比较规则一致，后端不区分大小写时折叠成小写。
+		QString watchKeyOf(const YSSURI& uri) const {
+			QString key = uri.toString();
+			if (!this->Owner->getCapabilities(uri).testFlag(
+				YSSUnifiedFileSystem::Capability::PathCaseSensitive)) {
+				key = key.toCaseFolded();
+			}
+			return key;
+		}
 		void schedulePending();
 		// 开始一条门面中继的复制/移动。
 		void startTransfer(quint64 id);
@@ -348,6 +357,12 @@ namespace {
 		QHash<QString, qint64> ConnectionRequiredAt;
 		// 本进程经本类发起、尚未结束的写入计数；计数为正时该 URI 的变更不算外部改动。
 		QHash<QString, int> SelfWriteCounts;
+		// 监听登记的引用计数，键由 watchKeyOf() 生成。多个调用方可以同时监听同一
+		// 路径：只有最后一个登记被解除时才通知后端，否则先解除的一方会把别人的
+		// 监听一起停掉。后端自己丢掉登记（例如被监听的目录被删除）时这里不跟着
+		// 减，下一次 watch 会重新登记并把计数补回来。
+		QHash<QString, int> WatchedDirectoryRefs;
+		QHash<QString, int> WatchedFileRefs;
 		// 写入结束之后的抑制窗口。文件系统通知往往晚于写入返回，用一个短窗口收尾。
 		QHash<QString, qint64> SelfWriteGraceUntil;
 		// 还需要解除抑制窗口的结果对象编号。finished 与 destroyed 都可能触发解除，
@@ -1805,8 +1820,10 @@ namespace {
 
 		开始监听一个目录。
 
-		只监听该目录自身的直接内容变化，不递归；重复调用无副作用。目录树应当随展开/
-		折叠成对调用，避免累积无用监听。
+		只监听该目录自身的直接内容变化，不递归。登记按调用方计数：多个组件可以
+		同时监听同一个目录，任何一方调用 unwatchDirectory() 只解除自己那一份，
+		不会让其它组件失去通知，只有最后一份登记被解除时才真正停止监听。
+		目录树仍应当随展开/折叠成对调用，避免累积无用监听。
 
 		不支持监听的位置（getCapabilities() 里没有 CanWatchDirectory）返回
 		false，并以 YSSFileError::ErrorType::NotSupported 填充 error。登记是纯本地
@@ -1829,24 +1846,45 @@ namespace {
 			}
 			return false;
 		}
-		return provider->watchDirectory(uri, error);
+		// 每次都往下转发：后端自己会处理重复登记；如果它曾因为目录被删除而丢掉
+		// 这条监听，这次调用正好把它补回来。计数只在这里加。
+		if (!provider->watchDirectory(uri, error)) {
+			return false;
+		}
+		this->d->WatchedDirectoryRefs[this->d->watchKeyOf(uri)] += 1;
+		return true;
 	}
 
 	/*!
 		\since YSS 0.18.0
 
-		停止监听一个目录。没有登记过的目录返回 false，不报错。
+		解除自己的一份目录监听登记。没有登记过的目录返回 false，不报错。
+
+		与 watchDirectory() 一样按调用方计数：只要还有别的调用方在监听同一个
+		目录，本次调用就不会停掉底层监听。
 
 		\a uri 目录身份。
 
-		return 确实取消了一条登记时返回 true。
+		return 确实消掉了一条登记时返回 true。
 	*/
 	bool YSSUnifiedFileSystem::unwatchDirectory(const YSSURI& uri) {
-		YSSUnifiedFileSystemProvider* provider = this->d->providerFor(uri);
-		if (provider == nullptr || !provider->supportsDirectoryWatch()) {
+		const QString key = this->d->watchKeyOf(uri);
+		auto it = this->d->WatchedDirectoryRefs.find(key);
+		if (it == this->d->WatchedDirectoryRefs.end()) {
+			// 没在本层登记过的路径不往下转发：那可能是别的调用方的登记，
+			// 直接 unwatch 会把它的监听一起关掉。
 			return false;
 		}
-		return provider->unwatchDirectory(uri);
+		if (it.value() > 1) {
+			*it -= 1;
+			return true;
+		}
+		this->d->WatchedDirectoryRefs.erase(it);
+		YSSUnifiedFileSystemProvider* provider = this->d->providerFor(uri);
+		if (provider != nullptr && provider->supportsDirectoryWatch()) {
+			provider->unwatchDirectory(uri);
+		}
+		return true;
 	}
 
 	/*!
@@ -1870,7 +1908,10 @@ namespace {
 
 		开始监听一个文件。
 
-		只在该文件内容被改动时通知，不看它所在目录的其它变化；重复调用无副作用。
+		只在该文件内容被改动时通知，不看它所在目录的其它变化。登记按调用方计数：
+		多个组件可以同时监听同一个文件，任何一方调用 unwatchFile() 只解除自己
+		那一份，只有最后一份登记被解除时才真正停止监听。
+
 		由本进程自己经本类发起的写入（保存、删除、改名、复制、移动等）不会触发通知，
 		因此 fileChanged() 报的都是外部改动。
 
@@ -1894,24 +1935,42 @@ namespace {
 			}
 			return false;
 		}
-		return provider->watchFile(uri, error);
+		// 与目录监听相同：转发给后端以保证丢失的登记能被补回来，计数在这里加。
+		if (!provider->watchFile(uri, error)) {
+			return false;
+		}
+		this->d->WatchedFileRefs[this->d->watchKeyOf(uri)] += 1;
+		return true;
 	}
 
 	/*!
 		\since YSS 0.18.0
 
-		停止监听一个文件。没有登记过的文件返回 false，不报错。
+		解除自己的一份文件监听登记。没有登记过的文件返回 false，不报错。
+
+		与 watchFile() 一样按调用方计数：只要还有别的调用方在监听同一个文件，
+		本次调用就不会停掉底层监听。
 
 		\a uri 文件身份。
 
-		return 确实取消了一条登记时返回 true。
+		return 确实消掉了一条登记时返回 true。
 	*/
 	bool YSSUnifiedFileSystem::unwatchFile(const YSSURI& uri) {
-		YSSUnifiedFileSystemProvider* provider = this->d->providerFor(uri);
-		if (provider == nullptr || !provider->supportsFileWatch()) {
+		const QString key = this->d->watchKeyOf(uri);
+		auto it = this->d->WatchedFileRefs.find(key);
+		if (it == this->d->WatchedFileRefs.end()) {
 			return false;
 		}
-		return provider->unwatchFile(uri);
+		if (it.value() > 1) {
+			*it -= 1;
+			return true;
+		}
+		this->d->WatchedFileRefs.erase(it);
+		YSSUnifiedFileSystemProvider* provider = this->d->providerFor(uri);
+		if (provider != nullptr && provider->supportsFileWatch()) {
+			provider->unwatchFile(uri);
+		}
+		return true;
 	}
 
 	/*!

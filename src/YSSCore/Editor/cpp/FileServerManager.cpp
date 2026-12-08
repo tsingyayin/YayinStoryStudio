@@ -1,4 +1,5 @@
 #include <QtCore/qfileinfo.h>
+#include <QtCore/qmetaobject.h>
 #include <QtCore/qset.h>
 #include <QtCore/qstring.h>
 #include <QtWidgets/qmessagebox.h>
@@ -110,37 +111,56 @@ namespace YSSCore::Editor {
 				vgErrorF << "Failed to submit read request for" << uri.toString();
 				return false;
 			}
-			QObject::connect(reply, &YSSFileSystemReply::succeeded, Instance,
-				[this, uri, key, candidates, reply, useFallback, epoch]() {
-					if (epoch != PendingOpenEpoch) {
-						// 提交这次打开的项目已经关闭：不能再建编辑器，否则没人会接管这个控件。
+			auto handleOpened = [this, uri, key, candidates, useFallback, epoch](const QByteArray& data) {
+				if (epoch != PendingOpenEpoch) {
+					// 提交这次打开的项目已经关闭：不能再建编辑器，否则没人会接管这个控件。
+					PendingOpens.remove(key);
+					vgDebugF << "Discard stale open request for" << uri.toString();
+					return;
+				}
+				for (FileServer* server : candidates) {
+					if (this->openWithServer(uri, data, server)) {
 						PendingOpens.remove(key);
-						vgDebugF << "Discard stale open request for" << uri.toString();
 						return;
 					}
+				}
+				if (useFallback) {
+					const int ret = QMessageBox::warning(nullptr,
+						VITRL("YSS::editor.textEdit.notSuitable.title"),
+						VITRL("YSS::editor.textEdit.notSuitable.message").arg(uri.getFileExt()),
+						QMessageBox::Yes | QMessageBox::No);
+					if (ret == QMessageBox::Yes) {
+						this->openWithServer(uri, data, FallBackFileServer::Instance);
+					}
+				}
+				PendingOpens.remove(key);
+			};
+			auto handleOpenFailed = [this, uri, key](const YSSFileError& error) {
+				PendingOpens.remove(key);
+				vgErrorF << "Failed to read file" << uri.toString() << error.toString();
+			};
+			QObject::connect(reply, &YSSFileSystemReply::succeeded, Instance,
+				[handleOpened, reply]() {
+					handleOpened(reply->getData());
+				});
+			QObject::connect(reply, &YSSFileSystemReply::failed, Instance, handleOpenFailed);
+			// 未连接的 SSH 会让 read() 在返回之前就失败：finished 已经发过，上面的
+			// 连接收不到任何信号。排队补一次收尾，否则这个 URI 会一直留在
+			// PendingOpens 里，之后再也打不开同一个文件。
+			if (reply->isFinished()) {
+				const YSSFileError error = reply->getError();
+				if (error.isError()) {
+					QMetaObject::invokeMethod(Instance, [handleOpenFailed, error]() {
+						handleOpenFailed(error);
+					}, Qt::QueuedConnection);
+				}
+				else {
 					const QByteArray data = reply->getData();
-					for (FileServer* server : candidates) {
-						if (this->openWithServer(uri, data, server)) {
-							PendingOpens.remove(key);
-							return;
-						}
-					}
-					if (useFallback) {
-						const int ret = QMessageBox::warning(nullptr,
-							VITRL("YSS::editor.textEdit.notSuitable.title"),
-							VITRL("YSS::editor.textEdit.notSuitable.message").arg(uri.getFileExt()),
-							QMessageBox::Yes | QMessageBox::No);
-						if (ret == QMessageBox::Yes) {
-							this->openWithServer(uri, data, FallBackFileServer::Instance);
-						}
-					}
-					PendingOpens.remove(key);
-				});
-			QObject::connect(reply, &YSSFileSystemReply::failed, Instance,
-				[this, uri, key](const YSSFileError& error) {
-					PendingOpens.remove(key);
-					vgErrorF << "Failed to read file" << uri.toString() << error.toString();
-				});
+					QMetaObject::invokeMethod(Instance, [handleOpened, data]() {
+						handleOpened(data);
+					}, Qt::QueuedConnection);
+				}
+			}
 			return true;
 		}
 

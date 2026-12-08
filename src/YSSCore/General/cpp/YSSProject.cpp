@@ -4,6 +4,7 @@
 #include <QtCore/qdir.h>
 #include <QtCore/qfile.h>
 #include <QtCore/qfileinfo.h>
+#include <QtCore/qmetaobject.h>
 #include <QtCore/qpair.h>
 #include <QtCore/qstring.h>
 #include <General/Log.h>
@@ -447,8 +448,7 @@ namespace YSSCore::General {
 			emit projectLoadFailed(d->LastLoadError);
 			return;
 		}
-		connect(reply, &YSSFileSystemReply::finished, this, [this, configPath, reply]() {
-			const YSSFileError fileError = reply->getError();
+		auto applyResult = [this, configPath](const YSSFileError& fileError, const QByteArray& data) {
 			if (fileError.isError()) {
 				d->Loaded = false;
 				d->LastLoadError = (fileError.getType() == YSSFileError::ErrorType::NotFound)
@@ -458,7 +458,6 @@ namespace YSSCore::General {
 				emit projectLoadFailed(d->LastLoadError);
 				return;
 			}
-			const QByteArray data = reply->getData();
 			if (d->ProjectConfig.parse(QString::fromUtf8(data)).error != QJsonParseError::NoError) {
 				yErrorF << "Failed to parse project config: " << configPath.toString();
 				d->Loaded = false;
@@ -489,7 +488,21 @@ namespace YSSCore::General {
 			d->Loaded = true;
 			d->LastLoadError = LoadError::None;
 			emit projectLoaded();
+		};
+		connect(reply, &YSSFileSystemReply::finished, this, [applyResult, reply]() {
+			applyResult(reply->getError(), reply->getData());
 		});
+		// UFS 在未连接的 SSH 等场景会同步失败：reply 返回时 finished 已经发过，
+		// 上面的连接不会再触发。转成一次排队回调补上结果，否则调用方永远等不到
+		// projectLoaded()/projectLoadFailed()（历史项目列表会一直停在加载中）。
+		// 排队而不是直接调用，保持"结果在事件循环里送达"的语义。
+		if (reply->isFinished()) {
+			const YSSFileError fileError = reply->getError();
+			const QByteArray data = reply->getData();
+			QMetaObject::invokeMethod(this, [applyResult, fileError, data]() {
+				applyResult(fileError, data);
+			}, Qt::QueuedConnection);
+		}
 	}
 
 	/*!
@@ -527,8 +540,7 @@ namespace YSSCore::General {
 			emit projectSaveFailed();
 			return;
 		}
-		connect(reply, &YSSFileSystemReply::finished, this, [this, reply]() {
-			const YSSFileError fileError = reply->getError();
+		auto finishSave = [this](const YSSFileError& fileError) {
 			const bool ok = not fileError.isError();
 			if (not ok) {
 				yErrorF << "Failed to save project config: " << d->ConfigPath.toString()
@@ -545,7 +557,20 @@ namespace YSSCore::General {
 				d->SavePending = false;
 				saveProject();
 			}
+		};
+		connect(reply, &YSSFileSystemReply::finished, this, [finishSave, reply]() {
+			finishSave(reply->getError());
 		});
+		// 只读后端、未连接的 SSH 会让 write() 在返回前就失败，此时 finished 早于
+		// 上面的连接发出。必须排队补一次收尾：不补的话 Saving 永远为 true，关闭
+		// 窗口时会一直等这笔写盘；而同步发 projectSaveFailed 又会被之后才连接的
+		// 关闭流程漏掉，所以这里同样走一次事件循环。
+		if (reply->isFinished()) {
+			const YSSFileError fileError = reply->getError();
+			QMetaObject::invokeMethod(this, [finishSave, fileError]() {
+				finishSave(fileError);
+			}, Qt::QueuedConnection);
+		}
 	}
 
 	/*!

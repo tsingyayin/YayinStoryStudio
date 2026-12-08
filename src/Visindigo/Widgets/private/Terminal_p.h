@@ -52,6 +52,7 @@ namespace Visindigo::__Private__ {
 		void onColorAndFormatControlDetected(const QString& content);
 		void insertPlainText(const QString& text);
 		void checkUrl(QTextCursor& cursor);
+		void releaseExternalProcess();
 		virtual void onFixUpdate(double elapsedTime_ms) override;
 		virtual bool eventFilter(QObject* watched, QEvent* event) override;
 	};

@@ -740,6 +740,27 @@ namespace Visindigo::__Private__ {
 		consoleView->setCurrentCharFormat(format);
 	}
 
+	// 释放当前外部进程：自己创建的进程会被终止并销毁，bindQProcess 传入的进程只是
+	// 断开连接，所有权自始至终留在调用方手里。
+	void TerminalPrivate::releaseExternalProcess() {
+		QProcess* proc = ExternalProcess;
+		if (proc == nullptr) {
+			return;
+		}
+		const bool external = detachWhenTerminalClosed;
+		ExternalProcess = nullptr;
+		detachWhenTerminalClosed = false;
+		disconnect(proc, nullptr, q, nullptr);
+		if (external) {
+			return;
+		}
+		if (proc->state() != QProcess::NotRunning) {
+			proc->terminate();
+			proc->waitForFinished();
+		}
+		proc->deleteLater();
+	}
+
 	bool TerminalPrivate::eventFilter(QObject* obj, QEvent* event) {
 		if (obj == inputLine) {
 			if (event->type() == QEvent::KeyPress) {
@@ -925,15 +946,14 @@ namespace Visindigo::Widgets {
 		析构函数
 	*/
 	Terminal::~Terminal() {
-		if (d->ExternalProcess && d->ExternalProcess->state() == QProcess::Running) {
-			if (not d->detachWhenTerminalClosed){
-				d->ExternalProcess->kill();
-				d->ExternalProcess->waitForFinished();
-			}
-			else {
-				d->ExternalProcess->setParent(nullptr);
-			}
+		// 外部进程的所有权在调用方，这里既不终止也不重新指定父对象，
+		// 只清空指针；信号连接会随本对象的析构自动断开。
+		if (d->ExternalProcess && not d->detachWhenTerminalClosed
+			&& d->ExternalProcess->state() != QProcess::NotRunning) {
+			d->ExternalProcess->kill();
+			d->ExternalProcess->waitForFinished();
 		}
+		d->ExternalProcess = nullptr;
 		d->disableAndDelete();
 	}
 
@@ -1142,10 +1162,16 @@ namespace Visindigo::Widgets {
 		Terminal使用 \a systemCommand 启动一个外部进程，并将该进程的标准输出和标准错误输出重定向到终端窗口中显示。
 		同时，用户在终端中输入的命令也会被发送到该外部进程的标准输入。
 
-		请注意，如果已有外部进程在运行，这个函数不做任何事情
+		请注意，如果已有外部进程在运行，这个函数不做任何事情。
+		如果此前通过bindQProcess绑定了外部进程，会先解除绑定，再创建属于本终端的进程。
 	*/
 	void Terminal::launchExternalProcess(const QString& systemCommand, const QStringList& arguments, const QString& workingDirectory) {
+		// 绑定的外部进程不属于本终端，不能拿来启动，先解除绑定再创建自己的进程。
+		if (d->ExternalProcess && d->detachWhenTerminalClosed) {
+			d->releaseExternalProcess();
+		}
 		if (not d->ExternalProcess) {
+			d->detachWhenTerminalClosed = false;
 			d->ExternalProcess = new QProcess(this);
 			connect(d->ExternalProcess, &QProcess::readyReadStandardOutput, this, [this]() {
 				QByteArray output = d->ExternalProcess->readAllStandardOutput();
@@ -1232,52 +1258,56 @@ namespace Visindigo::Widgets {
 		如果此前已经有一个通过launchExternalProcess创建的内部QProcess正在运行，
 		该内部进程会被终止并销毁。如果此前已经绑定了一个外部QProcess，则会先
 		断开与旧进程的信号连接。
+
+		绑定的进程被其所有者销毁时，绑定会自动解除，getExternalProcess()随之返回nullptr，
+		不会留下悬空指针。
 	*/
 	void Terminal::bindQProcess(QProcess* proc) {
-		// 如果已有旧进程，清理它
-		if (d->ExternalProcess) {
-			// 断开与旧进程的所有信号连接
-			disconnect(d->ExternalProcess, nullptr, this, nullptr);
-
-			// 如果是内部拥有的进程，终止并销毁
-			if (!d->detachWhenTerminalClosed) {
-				if (d->ExternalProcess->state() != QProcess::NotRunning) {
-					d->ExternalProcess->terminate();
-					d->ExternalProcess->waitForFinished();
-				}
-				d->ExternalProcess->deleteLater();
-			}
+		if (proc == d->ExternalProcess) {
+			return;
 		}
+		// 清理旧进程：内部创建的那个会被终止并销毁，外部传入的只解除绑定。
+		d->releaseExternalProcess();
 
 		d->ExternalProcess = proc;
-		d->detachWhenTerminalClosed = true; // 不取得所有权
+		d->detachWhenTerminalClosed = (proc != nullptr); // 不取得所有权
 
-		if (proc) {
-			connect(proc, &QProcess::readyReadStandardOutput, this, [this]() {
-				QByteArray output = d->ExternalProcess->readAllStandardOutput();
-				QString text;
-				if (not d->externalProcessUTF8) {
-					text = QString::fromLocal8Bit(output);
-				} else {
-					text = QString::fromUtf8(output);
-				}
-				emit stdoutReceived(text);
-				addLine(text);
-			});
-			connect(proc, &QProcess::readyReadStandardError, this, [this]() {
-				QByteArray output = d->ExternalProcess->readAllStandardError();
-				QString text;
-				if (not d->externalProcessUTF8) {
-					text = QString::fromLocal8Bit(output);
-				} else {
-					text = QString::fromUtf8(output);
-				}
-				emit stderrReceived(text);
-				addLine(text);
-			});
-			connect(proc, QOverload<int, QProcess::ExitStatus>::of(&QProcess::finished), this, [this](int exitCode, QProcess::ExitStatus exitStatus) {
-				emit externalProcessFinished(exitCode, exitStatus);
-			});
+		if (proc == nullptr) {
+			return;
 		}
+		// 外部进程随时可能被它的所有者销毁，销毁时清空指针，否则之后所有访问都是悬空指针。
+		connect(proc, &QObject::destroyed, this, [this, proc]() {
+			if (d->ExternalProcess == proc) {
+				d->ExternalProcess = nullptr;
+				d->detachWhenTerminalClosed = false;
+			}
+			});
+		connect(proc, &QProcess::readyReadStandardOutput, this, [this, proc]() {
+			QByteArray output = proc->readAllStandardOutput();
+			QString text;
+			if (not d->externalProcessUTF8) {
+				text = QString::fromLocal8Bit(output);
+			}
+			else {
+				text = QString::fromUtf8(output);
+			}
+			emit stdoutReceived(text);
+			addLine(text);
+			});
+		connect(proc, &QProcess::readyReadStandardError, this, [this, proc]() {
+			QByteArray output = proc->readAllStandardError();
+			QString text;
+			if (not d->externalProcessUTF8) {
+				text = QString::fromLocal8Bit(output);
+			}
+			else {
+				text = QString::fromUtf8(output);
+			}
+			emit stderrReceived(text);
+			addLine(text);
+			});
+		connect(proc, QOverload<int, QProcess::ExitStatus>::of(&QProcess::finished), this, [this](int exitCode, QProcess::ExitStatus exitStatus) {
+			emit externalProcessFinished(exitCode, exitStatus);
+			});
 	}
 }

@@ -382,11 +382,14 @@ namespace Visindigo::Utility {
 	}
 
 	/*!
-		返回虚拟路径 \a path 对应文件的数据大小（字节）。若路径不存在则返回 -1。
+		返回虚拟路径 \a path 对应文件的数据大小（字节）。
+
+		路径不存在、数据库未打开时返回 0。0 与"内容为空的文件"无法区分，需要
+		判断路径是否存在时请用 getFileVID()。
 	*/
-	qint32 VirtualStorage::getFileSize(const QString& path) {
+	quint64 VirtualStorage::getFileSize(const QString& path) {
 		if (!d->db.isOpen()) {
-			return -1;
+			return 0;
 		}
 
 		QSqlQuery q(d->db);
@@ -398,9 +401,10 @@ namespace Visindigo::Utility {
 		);
 		q.addBindValue(path);
 		if (q.exec() && q.next()) {
-			return (qint32)q.value(0).toLongLong();
+			const qint64 size = q.value(0).toLongLong();
+			return size > 0 ? static_cast<quint64>(size) : 0;
 		}
-		return -1;
+		return 0;
 	}
 
 	/*!

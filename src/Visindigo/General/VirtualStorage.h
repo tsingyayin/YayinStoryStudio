@@ -14,7 +14,7 @@ namespace Visindigo::Utility {
 		void saveFile(const QString& path, const QByteArray& data);
 		QByteArray readFile(const QString& path);
 		QByteArray readFileByVID(const QString& vid);
-		qint32 getFileSize(const QString& path);
+		quint64 getFileSize(const QString& path);
 		qint32 getFileRepeatCount(const QString& path);
 		QString getFileVID(const QString& path);
 		QString removeFile(const QString& path);

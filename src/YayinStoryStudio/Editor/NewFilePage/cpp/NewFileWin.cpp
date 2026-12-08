@@ -164,37 +164,59 @@ namespace YSS::NewFilePage {
 				VITRL("YSS::project.newFile.failed.message").arg(uri.toString()));
 			return;
 		}
-		connect(statReply, &YSSCore::General::YSSFileSystemReply::succeeded, this, [this, uri]() {
+		auto handleStatSucceeded = [this, uri]() {
 			this->reportCreateFailure(VITRL("YSS::project.newFile.exists.title"),
 				VITRL("YSS::project.newFile.exists.message").arg(uri.toString()));
-			});
-		connect(statReply, &YSSCore::General::YSSFileSystemReply::failed, this,
-			[this, uri, content](const YSSCore::General::YSSFileError& error) {
-				using ErrorType = YSSCore::General::YSSFileError::ErrorType;
-				if (error.getType() != ErrorType::NotFound) {
-					this->reportCreateFailure(VITRL("YSS::project.newFile.failed.title"),
-						VITRL("YSS::project.newFile.failed.message").arg(error.toString()));
-					return;
+		};
+		auto handleStatFailed = [this, uri, content](const YSSCore::General::YSSFileError& error) {
+			using ErrorType = YSSCore::General::YSSFileError::ErrorType;
+			if (error.getType() != ErrorType::NotFound) {
+				this->reportCreateFailure(VITRL("YSS::project.newFile.failed.title"),
+					VITRL("YSS::project.newFile.failed.message").arg(error.toString()));
+				return;
+			}
+			YSSCore::General::YSSFileSystemReply* writeReply =
+				YSSCore::General::YSSUnifiedFileSystem::getInstance()->execute(
+					uri, YSSCore::General::YSSUnifiedFileSystem::Operation::Write, content);
+			if (writeReply == nullptr) {
+				this->reportCreateFailure(VITRL("YSS::project.newFile.failed.title"),
+					VITRL("YSS::project.newFile.failed.message").arg(uri.toString()));
+				return;
+			}
+			auto handleWriteFailed = [this](const YSSCore::General::YSSFileError& writeError) {
+				this->reportCreateFailure(VITRL("YSS::project.newFile.failed.title"),
+					VITRL("YSS::project.newFile.failed.message").arg(writeError.toString()));
+			};
+			auto handleWriteSucceeded = [this, uri]() {
+				emit this->filePrepared(uri);
+				this->close();
+			};
+			connect(writeReply, &YSSCore::General::YSSFileSystemReply::failed, this, handleWriteFailed);
+			connect(writeReply, &YSSCore::General::YSSFileSystemReply::succeeded, this, handleWriteSucceeded);
+			// 只读位置/未连接的 SSH 会让 write() 在返回前就结束，信号已经发过，
+			// 上面的连接收不到，必须直接补一次收尾。
+			if (writeReply->isFinished()) {
+				const YSSCore::General::YSSFileError writeError = writeReply->getError();
+				if (writeError.isError()) {
+					handleWriteFailed(writeError);
 				}
-				YSSCore::General::YSSFileSystemReply* writeReply =
-					YSSCore::General::YSSUnifiedFileSystem::getInstance()->execute(
-						uri, YSSCore::General::YSSUnifiedFileSystem::Operation::Write, content);
-				if (writeReply == nullptr) {
-					this->reportCreateFailure(VITRL("YSS::project.newFile.failed.title"),
-						VITRL("YSS::project.newFile.failed.message").arg(uri.toString()));
-					return;
+				else {
+					handleWriteSucceeded();
 				}
-				connect(writeReply, &YSSCore::General::YSSFileSystemReply::failed, this,
-					[this](const YSSCore::General::YSSFileError& writeError) {
-						this->reportCreateFailure(VITRL("YSS::project.newFile.failed.title"),
-							VITRL("YSS::project.newFile.failed.message").arg(writeError.toString()));
-					});
-				connect(writeReply, &YSSCore::General::YSSFileSystemReply::succeeded, this,
-					[this, uri]() {
-						emit this->filePrepared(uri);
-						this->close();
-					});
-			});
+			}
+		};
+		connect(statReply, &YSSCore::General::YSSFileSystemReply::succeeded, this, handleStatSucceeded);
+		connect(statReply, &YSSCore::General::YSSFileSystemReply::failed, this, handleStatFailed);
+		// 同上：未连接的 SSH 的 stat 会同步失败。不补这一次的话对话框既不报错也不关闭。
+		if (statReply->isFinished()) {
+			const YSSCore::General::YSSFileError statError = statReply->getError();
+			if (statError.isError()) {
+				handleStatFailed(statError);
+			}
+			else {
+				handleStatSucceeded();
+			}
+		}
 	}
 
 	void NewFileWin::reportCreateFailure(const QString& title, const QString& message) {
