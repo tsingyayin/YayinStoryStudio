@@ -231,7 +231,9 @@ namespace {
 		attributes.setSize(static_cast<quint64>(info.size()));
 		attributes.setModifiedMs(info.lastModified().toMSecsSinceEpoch());
 		attributes.setIsDirectory(info.isDir());
-		attributes.setIsSymlink(info.isSymLink());
+		// 目录联接（junction）在 Windows 上不被 QFileInfo::isSymLink() 识别，但它同样是
+		// 重解析点：跨后端中继不能把它当成普通目录展开，否则指向祖先的联接会无限递归。
+		attributes.setIsSymlink(info.isSymLink() || isLocalReparsePoint(info.absoluteFilePath()));
 		attributes.setIsHidden(info.isHidden());
 		attributes.setIsReadOnly(!info.isWritable());
 		attributes.setIsExecutable(info.isExecutable());
@@ -686,7 +688,10 @@ namespace {
 				return outcome;
 			}
 			const QDir dir(target);
-			const QFileInfoList infos = dir.entryInfoList(QDir::NoDotAndDotDot | QDir::AllEntries);
+			// 列目录必须包含隐藏项：否则把目录复制到别的后端时会静默丢掉 .git 之类的内容。
+			// 是否展示隐藏项由上层（例如资源浏览器）按属性自行过滤。
+			const QFileInfoList infos = dir.entryInfoList(
+				QDir::NoDotAndDotDot | QDir::AllEntries | QDir::Hidden);
 			for (const QFileInfo& child : infos) {
 				YSSFileEntry entry;
 				entry.setName(child.fileName());
@@ -817,7 +822,8 @@ namespace YSSCore::General {
 		friend class YSSLocalFileSystemProvider;
 	protected:
 		QMutex Mutex;
-		QHash<YSSFileSystemReply*, YSSLocalOutcome> Outcomes;
+		// 工作线程算好的结果，按请求编号暂存，由后端线程取走。
+		QHash<quint64, YSSLocalOutcome> Outcomes;
 		// 目录监听。QFileSystemWatcher 按路径工作，这里维护"本地路径 -> 原始 URI"的映射，
 		// 发信号时用原始 URI，保证调用方拿到的身份与它登记时一致。
 		QFileSystemWatcher* Watcher = nullptr;
@@ -1158,72 +1164,82 @@ namespace YSSCore::General {
 		if (reply == nullptr) {
 			return;
 		}
+		const quint64 id = reply->getId();
 		if (!request.hasUri()) {
-			this->fail(reply, makeLocalError(YSSFileError::ErrorType::InvalidConfiguration,
+			this->fail(id, reply, makeLocalError(YSSFileError::ErrorType::InvalidConfiguration,
 				QStringLiteral("The request carries no absolute URI")));
 			return;
 		}
-		QObject::connect(reply, &QObject::destroyed, this, [this, reply]() {
-			QMutexLocker locker(&this->d->Mutex);
-			this->d->Outcomes.remove(reply);
-		});
+		// 登记结果对象后，工作线程只拿编号；即使调用方中途销毁了结果对象，工作线程
+		// 也不会解引用它，最终结果会因为查不到编号而被丢弃。
+		this->registerReply(reply);
 		YSSLocalFileSystemProvider* provider = this;
-		QThreadPool::globalInstance()->start(new YSSLambdaRunnable([provider, request, range, reply]() {
-			provider->runRequest(request, range, reply);
+		QThreadPool::globalInstance()->start(new YSSLambdaRunnable([provider, request, range, id]() {
+			provider->runRequest(request, range, id);
 		}));
 	}
 
 	/*!
 		\since YSS 0.18.0
 
-		在工作线程里执行一条请求，然后把结果投递回结果对象所属线程。
+		在工作线程里执行一条请求，然后把结果投递给后端线程。
 		本函数由线程池调用，不要在调用方线程直接调用。
 
 		\a request 操作参数。
 		\a range 本次要读写的区间。
-		\a reply 结果对象。调用方必须保证它在请求结束前不被销毁。
+		\a id 请求编号。本函数不持有结果对象指针。
 	*/
 	void YSSLocalFileSystemProvider::runRequest(const YSSFileSystemRequest& request,
-		const YSSFileSystemDataRange& range, YSSFileSystemReply* reply) {
-		if (reply == nullptr) {
-			return;
-		}
-		this->markStarted(reply);
+		const YSSFileSystemDataRange& range, quint64 id) {
+		this->markStarted(id);
 		const YSSLocalOutcome outcome = computeLocal(request,
-			[this, reply](qint64 transferred, qint64 total) {
-				this->reportProgress(reply, transferred, total);
+			[this, id](qint64 transferred, qint64 total) {
+				this->reportProgress(id, transferred, total);
 			}, range.Offset, range.Length);
 		{
 			QMutexLocker locker(&this->d->Mutex);
-			this->d->Outcomes.insert(reply, outcome);
+			this->d->Outcomes.insert(id, outcome);
 		}
-		QMetaObject::invokeMethod(this, [this, reply]() {
-			this->deliverResult(reply);
+		QMetaObject::invokeMethod(this, [this, id]() {
+			this->deliverResult(id);
 		}, Qt::QueuedConnection);
 	}
 
 	/*!
 		\since YSS 0.18.0
 
-		在结果对象所属线程里把算好的结果交给它。结果对象已经销毁时丢弃。
+		在结果对象所属线程里把算好的结果交给它。结果对象已经被调用方销毁时丢弃。
 
-		\a reply 结果对象。
+		\a id 请求编号。
 	*/
-	void YSSLocalFileSystemProvider::deliverResult(YSSFileSystemReply* reply) {
+	void YSSLocalFileSystemProvider::deliverResult(quint64 id) {
 		YSSLocalOutcome outcome;
 		{
 			QMutexLocker locker(&this->d->Mutex);
-			if (!this->d->Outcomes.contains(reply)) {
+			if (!this->d->Outcomes.contains(id)) {
 				return;
 			}
-			outcome = this->d->Outcomes.take(reply);
+			outcome = this->d->Outcomes.take(id);
 		}
+		YSSFileSystemReply* reply = this->liveReply(id);
 		if (outcome.Ok) {
-			this->complete(reply, outcome.Data, outcome.Entries, outcome.Attributes,
+			this->complete(id, reply, outcome.Data, outcome.Entries, outcome.Attributes,
 				outcome.Bytes, outcome.Total);
 		}
 		else {
-			this->fail(reply, outcome.Error);
+			this->fail(id, reply, outcome.Error);
 		}
+	}
+
+	/*!
+		\since YSS 0.18.0
+
+		结果对象被销毁时清掉可能还挂在工作线程里的结果，避免表随取消的请求增长。
+
+		\a id 请求编号。
+	*/
+	void YSSLocalFileSystemProvider::onReplyDestroyed(quint64 id) {
+		QMutexLocker locker(&this->d->Mutex);
+		this->d->Outcomes.remove(id);
 	}
 }

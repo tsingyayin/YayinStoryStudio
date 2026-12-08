@@ -16,6 +16,7 @@
 #include "YSSCoreCompileMacro.h"
 #include <Network/SshSession.h>
 #include <Network/SshTypes.h>
+#include <QtCore/qhash.h>
 #include <QtCore/qobject.h>
 // Forward declarations
 namespace YSSCore::General {
@@ -96,12 +97,27 @@ namespace YSSCore::General {
 		// 该后端当前正在监听的文件。用于门面汇总。
 		virtual QList<YSSURI> getWatchedFiles() const { return QList<YSSURI>(); };
 	protected:
-		void markStarted(YSSFileSystemReply* reply);
-		void reportProgress(YSSFileSystemReply* reply, qint64 transferred, qint64 total);
-		void complete(YSSFileSystemReply* reply, const QByteArray& data,
+		// reply 编号 → 结果对象。只允许在结果对象所属线程访问：后端在 execute() 里
+		// 登记，结果对象销毁时由 Qt 在它自己的线程回调并自动摘除，因此表里不会留下
+		// 悬空指针。工作线程一律只传编号，绝不解引用结果对象。
+		QHash<quint64, YSSFileSystemReply*> LiveReplies;
+		// 登记一条结果对象。必须在该对象的线程调用。
+		void registerReply(YSSFileSystemReply* reply);
+		YSSFileSystemReply* liveReply(quint64 id) const;
+		// 结果对象被销毁时在它自己的线程回调，后端可借此清理自己的在途状态。
+		virtual void onReplyDestroyed(quint64 id);
+	protected:
+		// 这两个可以从任意线程调用：它们只发后端信号，并把进度更新投递到后端线程，
+		// 因此工作线程不需要（也不允许）持有结果对象指针。
+		void markStarted(quint64 id);
+		void reportProgress(quint64 id, qint64 transferred, qint64 total);
+		// 这两个会读写结果对象，只允许在结果对象所属线程调用。\a reply 可以为 nullptr：
+		// 调用方已经把结果对象销毁时仍必须照常发出 finished(id, ...)，否则门面会把这条
+		// 请求占用的 URI 一直当成"在途"，后续同 URI 的请求会被永久卡住。
+		void complete(quint64 id, YSSFileSystemReply* reply, const QByteArray& data,
 			const QList<YSSFileEntry>& entries, const YSSFileAttributes& attributes,
 			qint64 bytesTransferred, qint64 totalBytes = -1);
-		void fail(YSSFileSystemReply* reply, const YSSFileError& error);
+		void fail(quint64 id, YSSFileSystemReply* reply, const YSSFileError& error);
 	};
 
 	// 本机目录后端。文件 IO 落在通用工作线程池里，调用方线程不会被阻塞。
@@ -132,8 +148,9 @@ namespace YSSCore::General {
 		virtual QList<YSSURI> getWatchedFiles() const override;
 	protected:
 		void runRequest(const YSSFileSystemRequest& request, const YSSFileSystemDataRange& range,
-			YSSFileSystemReply* reply);
-		void deliverResult(YSSFileSystemReply* reply);
+			quint64 id);
+		void deliverResult(quint64 id);
+		virtual void onReplyDestroyed(quint64 id) override;
 		// 首次登记监听时创建 QFileSystemWatcher 与去抖定时器。
 		void ensureWatcher();
 		// QFileSystemWatcher 的原始回调：登记路径，等去抖窗口结束再统一发信号。

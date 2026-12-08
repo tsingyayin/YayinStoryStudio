@@ -94,8 +94,17 @@ namespace {
 			YSSUnifiedFileSystemProvider* Provider = nullptr;
 			QStringList Keys;
 		};
+		// 目录中继里的一个待处理节点。文件按字节流搬运，目录要先建目标目录再列子项，
+		// 因此用一个显式的栈而不是递归：每一层都要等一次异步往返，递归会把状态散在
+		// 几十层 lambda 里。
+		struct RelayNode {
+			YSSURI Source;
+			YSSURI Target;
+			bool IsDirectory = false;
+			bool IsSymlink = false;
+		};
 		// 一条跨后端（或后端不原生支持）的复制/移动。门面按块在源与目标之间中继，
-		// 因此内存里只保留一块数据。
+		// 因此内存里只保留一块数据；目录按栈逐层展开，逐个文件复用同一套块中继。
 		struct TransferTask {
 			quint64 Id = 0;
 			YSSURI Source;
@@ -110,11 +119,18 @@ namespace {
 			bool Started = false;
 			// 复制完成后是否删除源（移动）。
 			bool RemoveSource = false;
-			// 已经向目标写入过数据；失败时要清掉这个半成品。
+			// 已经在目标上留下了东西（文件数据或目录）；失败时要整体回滚目标。
 			bool TargetWritten = false;
 			bool SourceRemovalSubmitted = false;
+			// 已传输的总字节数（跨目录树累计）。
 			qint64 Offset = 0;
 			qint64 TotalBytes = -1;
+			// 待处理的目录/文件节点，从尾部取，天然是深度优先。
+			QList<RelayNode> Steps;
+			// 当前正在搬运的单个文件及其块偏移。
+			YSSURI CurrentSource;
+			YSSURI CurrentTarget;
+			qint64 FileOffset = 0;
 		};
 		// 一次中继的块大小。块越大往返越少，单块占用内存越多。
 		static constexpr qint64 RelayChunkBytes = 1024 * 1024;
@@ -136,11 +152,16 @@ namespace {
 		void schedulePending();
 		// 开始一条门面中继的复制/移动。
 		void startTransfer(quint64 id);
-		// 目标不存在确认之后的第二步：取源大小，然后开始搬运。
+		// 目标不存在确认之后的第二步：判断源是文件还是目录，然后开始搬运。
 		void beginTransferStat(quint64 id);
-		// 从源读下一块；读完（空块）后进入收尾。
+		// 处理遍历栈里的下一个节点；栈空表示整棵树已经搬完。
+		void processNextTransferStep(quint64 id);
+		// 目录节点：先在目标建同名目录，再列出源目录的子项压入栈。
+		void submitRelayDirectory(quint64 id, const RelayNode& node);
+		void submitRelayList(quint64 id, const RelayNode& node);
+		// 从当前源文件读下一块；读完（空块）后继续处理下一个节点。
 		void submitRelayRead(quint64 id);
-		// 把一块写进目标，成功后继续读下一块。
+		// 把一块写进当前目标文件，成功后继续读下一块。
 		void submitRelayWrite(quint64 id, const QByteArray& data);
 		// 移动：复制成功后删除源。
 		void submitSourceRemoval(quint64 id);
@@ -429,15 +450,60 @@ namespace {
 	/*!
 		\since YSS 0.18.0
 
-		标记请求已经开始执行。可从任意线程调用；门面会排队回自己的线程再更新任务表。
+		登记一条结果对象，供后端在异步流程里按编号取回它。
+
+		必须在结果对象的线程调用。登记时会连上它的 destroyed()：对象被销毁（例如调用方
+		在 setAutoDelete(false) 之后自行 delete）时，条目会在同一个线程里自动摘除，
+		因此表里不会留下悬空指针。工作线程只传编号，由这里查表，绝不自己解引用指针。
 
 		\a reply 结果对象。
 	*/
-	void YSSUnifiedFileSystemProvider::markStarted(YSSFileSystemReply* reply) {
+	void YSSUnifiedFileSystemProvider::registerReply(YSSFileSystemReply* reply) {
 		if (reply == nullptr) {
 			return;
 		}
-		emit this->started(reply->getId());
+		const quint64 id = reply->getId();
+		this->LiveReplies.insert(id, reply);
+		QObject::connect(reply, &QObject::destroyed, this, [this, id]() {
+			this->LiveReplies.remove(id);
+			this->onReplyDestroyed(id);
+		});
+	}
+
+	/*!
+		\since YSS 0.18.0
+
+		按编号取回仍然存活的结果对象；已被销毁时返回 nullptr。
+
+		\a id 请求编号。
+
+		return 结果对象或 nullptr。
+	*/
+	YSSFileSystemReply* YSSUnifiedFileSystemProvider::liveReply(quint64 id) const {
+		return this->LiveReplies.value(id, nullptr);
+	}
+
+	/*!
+		\since YSS 0.18.0
+
+		结果对象被销毁时的回调。默认什么也不做；需要清理自己在这条请求上的在途状态
+		（例如本机后端按编号暂存的结果）的后端可以重写它。
+
+		\a id 被销毁的结果对象编号。
+	*/
+	void YSSUnifiedFileSystemProvider::onReplyDestroyed(quint64 id) {
+		Q_UNUSED(id);
+	}
+
+	/*!
+		\since YSS 0.18.0
+
+		报告请求真正开始处理。可以从任意线程调用。
+
+		\a id 请求编号。
+	*/
+	void YSSUnifiedFileSystemProvider::markStarted(quint64 id) {
+		emit this->started(id);
 	}
 
 	/*!
@@ -445,16 +511,18 @@ namespace {
 
 		上报一次传输进度。可从任意线程调用，节流由后端负责。
 
-		\a reply 结果对象。
+		后端信号在这里直接发出；结果对象上的进度值则投递回后端线程再写，因此工作线程
+		不需要持有结果对象指针。
+
+		\a id 请求编号。
 		\a transferred 已传输字节数。
 		\a total 总字节数；未知时传 -1。
 	*/
-	void YSSUnifiedFileSystemProvider::reportProgress(YSSFileSystemReply* reply, qint64 transferred, qint64 total) {
-		if (reply == nullptr) {
-			return;
-		}
-		QMetaObject::invokeMethod(reply, [reply, transferred, total]() {
-			if (reply->d->Finished) {
+	void YSSUnifiedFileSystemProvider::reportProgress(quint64 id, qint64 transferred, qint64 total) {
+		emit this->progressed(id, transferred, total);
+		QMetaObject::invokeMethod(this, [this, id, transferred, total]() {
+			YSSFileSystemReply* reply = this->liveReply(id);
+			if (reply == nullptr || reply->d->Finished) {
 				return;
 			}
 			reply->d->BytesTransferred = transferred;
@@ -463,108 +531,114 @@ namespace {
 			}
 			emit reply->progressed(transferred, reply->d->TotalBytes);
 		}, Qt::QueuedConnection);
-		emit this->progressed(reply->getId(), transferred, total);
 	}
 
 	/*!
 		\since YSS 0.18.0
 
-		以成功结束一条请求。可从任意线程调用；结果对象已销毁时本调用被丢弃。
+		以成功结束一条请求。只允许在结果对象所属线程调用。
 
-		\a reply 结果对象。
+		\a id 请求编号。
+		\a reply 结果对象，调用方已销毁时传 nullptr；此时仍会发出 finished(id, true)，
+		保证门面能释放这条请求占用的 URI。
 		\a data 读取到的内容，非读操作传空。
 		\a entries 目录条目，非列表操作传空。
 		\a attributes 文件属性，非 stat 操作传默认值。
 		\a bytesTransferred 实际传输字节数。
 		\a totalBytes 传输总量；未知时传 -1。
 	*/
-	void YSSUnifiedFileSystemProvider::complete(YSSFileSystemReply* reply, const QByteArray& data,
-		const QList<YSSFileEntry>& entries, const YSSFileAttributes& attributes,
-		qint64 bytesTransferred, qint64 totalBytes) {
+	void YSSUnifiedFileSystemProvider::complete(quint64 id, YSSFileSystemReply* reply,
+		const QByteArray& data, const QList<YSSFileEntry>& entries,
+		const YSSFileAttributes& attributes, qint64 bytesTransferred, qint64 totalBytes) {
 		if (reply == nullptr) {
+			// 结果对象已经没了，但任务本身仍然成功完成，必须照常通知门面。
+			emit this->finished(id, true);
 			return;
 		}
-		QMetaObject::invokeMethod(reply, [this, reply, data, entries, attributes, bytesTransferred, totalBytes]() {
-			if (reply->d->Finished) {
-				return;
-			}
-			reply->d->Data = data;
-			reply->d->Entries = entries;
-			reply->d->Attributes = attributes;
-			reply->d->BytesTransferred = bytesTransferred;
-			reply->d->TotalBytes = totalBytes;
-			reply->d->Finished = true;
-			if (reply->d->Operation == YSSUnifiedFileSystem::Operation::Read
-				|| reply->d->Operation == YSSUnifiedFileSystem::Operation::Write) {
-				emit reply->progressed(bytesTransferred, totalBytes);
-			}
-			const quint64 id = reply->d->Id;
-			QString result;
-			switch (reply->d->Operation) {
-			case YSSUnifiedFileSystem::Operation::Read:
-			case YSSUnifiedFileSystem::Operation::Write:
-				result = QStringLiteral("ok, %1 bytes").arg(bytesTransferred >= 0 ? bytesTransferred : data.size());
-				break;
-			case YSSUnifiedFileSystem::Operation::List:
-				result = QStringLiteral("ok, %1 entries").arg(entries.size());
-				break;
-			case YSSUnifiedFileSystem::Operation::Stat:
-				result = QStringLiteral("ok, %1").arg(attributes.isDirectory() ? "directory" : "file");
-				break;
-			default:
-				result = QStringLiteral("ok");
-				break;
-			}
-			YSSUFS->debug() << "done" << describeRequest(id, reply->d->Operation, reply->d->Uri) << "->" << result;
-			emit reply->succeeded();
-			emit reply->finished();
-			emit this->finished(id, true);
-			if (reply->d->AutoDelete) {
-				reply->deleteLater();
-			}
-		}, Qt::QueuedConnection);
+		if (reply->d->Finished) {
+			return;
+		}
+		const bool autoDelete = reply->d->AutoDelete;
+		reply->d->Data = data;
+		reply->d->Entries = entries;
+		reply->d->Attributes = attributes;
+		reply->d->BytesTransferred = bytesTransferred;
+		reply->d->TotalBytes = totalBytes;
+		reply->d->Finished = true;
+		if (reply->d->Operation == YSSUnifiedFileSystem::Operation::Read
+			|| reply->d->Operation == YSSUnifiedFileSystem::Operation::Write) {
+			emit reply->progressed(bytesTransferred, totalBytes);
+		}
+		const quint64 requestId = reply->d->Id;
+		QString result;
+		switch (reply->d->Operation) {
+		case YSSUnifiedFileSystem::Operation::Read:
+		case YSSUnifiedFileSystem::Operation::Write:
+			result = QStringLiteral("ok, %1 bytes").arg(bytesTransferred >= 0 ? bytesTransferred : data.size());
+			break;
+		case YSSUnifiedFileSystem::Operation::List:
+			result = QStringLiteral("ok, %1 entries").arg(entries.size());
+			break;
+		case YSSUnifiedFileSystem::Operation::Stat:
+			result = QStringLiteral("ok, %1").arg(attributes.isDirectory() ? "directory" : "file");
+			break;
+		default:
+			result = QStringLiteral("ok");
+			break;
+		}
+		YSSUFS->debug() << "done" << describeRequest(requestId, reply->d->Operation, reply->d->Uri)
+			<< "->" << result;
+		emit reply->succeeded();
+		emit reply->finished();
+		emit this->finished(id, true);
+		if (autoDelete) {
+			reply->deleteLater();
+		}
 	}
 
 	/*!
 		\since YSS 0.18.0
 
-		以失败结束一条请求。可从任意线程调用；结果对象已销毁时本调用被丢弃。
+		以失败结束一条请求。只允许在结果对象所属线程调用。
 
-		\a reply 结果对象。
+		\a id 请求编号。
+		\a reply 结果对象，调用方已销毁时传 nullptr；此时仍会发出 finished(id, false)。
 		\a error 失败原因。
 	*/
-	void YSSUnifiedFileSystemProvider::fail(YSSFileSystemReply* reply, const YSSFileError& error) {
+	void YSSUnifiedFileSystemProvider::fail(quint64 id, YSSFileSystemReply* reply,
+		const YSSFileError& error) {
 		if (reply == nullptr) {
+			// 结果对象已经没了，但这条请求确实失败了，门面必须收到通知才能释放 URI。
+			emit this->finished(id, false);
 			return;
 		}
-		QMetaObject::invokeMethod(reply, [this, reply, error]() {
-			if (reply->d->Finished) {
-				return;
-			}
-			reply->d->Error = error;
-			reply->d->Finished = true;
-			const quint64 id = reply->d->Id;
-			const QString line = describeRequest(id, reply->d->Operation, reply->d->Uri);
-			// 这些失败是正常业务结果（探测文件是否存在、只读后端等），用调试级别记录；
-			// 其余视为异常，用警告级别，便于在日志里一眼看到。
-			switch (error.getType()) {
-			case YSSFileError::ErrorType::NotFound:
-			case YSSFileError::ErrorType::NotSupported:
-			case YSSFileError::ErrorType::AlreadyExists:
-			case YSSFileError::ErrorType::Aborted:
-				YSSUFS->debug() << "done" << line << "-> failed," << error.toString();
-				break;
-			default:
-				YSSUFS->warning() << "done" << line << "-> failed," << error.toString();
-				break;
-			}
-			emit reply->failed(error);
-			emit reply->finished();
-			emit this->finished(id, false);
-			if (reply->d->AutoDelete) {
-				reply->deleteLater();
-			}
-		}, Qt::QueuedConnection);
+		if (reply->d->Finished) {
+			return;
+		}
+		const bool autoDelete = reply->d->AutoDelete;
+		reply->d->Error = error;
+		reply->d->Finished = true;
+		const quint64 requestId = reply->d->Id;
+		const QString line = describeRequest(requestId, reply->d->Operation, reply->d->Uri);
+		// 这些失败是正常业务结果（探测文件是否存在、只读后端等），用调试级别记录；
+		// 其余视为异常，用警告级别，便于在日志里一眼看到。
+		switch (error.getType()) {
+		case YSSFileError::ErrorType::NotFound:
+		case YSSFileError::ErrorType::NotSupported:
+		case YSSFileError::ErrorType::AlreadyExists:
+		case YSSFileError::ErrorType::Aborted:
+			YSSUFS->debug() << "done" << line << "-> failed," << error.toString();
+			break;
+		default:
+			YSSUFS->warning() << "done" << line << "-> failed," << error.toString();
+			break;
+		}
+		emit reply->failed(error);
+		emit reply->finished();
+		emit this->finished(id, false);
+		if (autoDelete) {
+			reply->deleteLater();
+		}
 	}
 
 	/*!
@@ -1212,7 +1286,7 @@ namespace {
 				error.setType(YSSFileError::ErrorType::NotSupported);
 				error.setMessage(QStringLiteral("The backend is read-only"));
 				error.setDetail(uri.toString());
-				provider->fail(reply, error);
+				provider->fail(reply->getId(), reply, error);
 				return reply;
 			}
 			// 回收站不在通用写能力里：不支持的后端必须明确失败，绝不能退化成永久删除。
@@ -1221,7 +1295,7 @@ namespace {
 				error.setType(YSSFileError::ErrorType::NotSupported);
 				error.setMessage(QStringLiteral("This location cannot be recycled"));
 				error.setDetail(uri.toString());
-				provider->fail(reply, error);
+				provider->fail(reply->getId(), reply, error);
 				return reply;
 			}
 		}
@@ -1235,7 +1309,7 @@ namespace {
 				error.setType(YSSFileError::ErrorType::InvalidConfiguration);
 				error.setMessage(QStringLiteral("Source and target are the same URI"));
 				error.setDetail(uri.toString());
-				provider->fail(reply, error);
+				provider->fail(reply->getId(), reply, error);
 				return reply;
 			}
 			YSSUnifiedFileSystemProvider* targetProvider = this->d->providerFor(targetUri);
@@ -1244,7 +1318,7 @@ namespace {
 				error.setType(YSSFileError::ErrorType::NotSupported);
 				error.setMessage(QStringLiteral("No filesystem backend handles the target URI"));
 				error.setDetail(targetUri.toString());
-				provider->fail(reply, error);
+				provider->fail(reply->getId(), reply, error);
 				return reply;
 			}
 			const Capabilities sourceCapabilities = this->getCapabilities(uri);
@@ -1257,7 +1331,7 @@ namespace {
 				error.setType(YSSFileError::ErrorType::NotSupported);
 				error.setMessage(QStringLiteral("The operation is not supported by the backend"));
 				error.setDetail(uri.toString() + QStringLiteral(" -> ") + targetUri.toString());
-				provider->fail(reply, error);
+				provider->fail(reply->getId(), reply, error);
 				return reply;
 			}
 			const bool native = provider == targetProvider
@@ -1293,14 +1367,15 @@ namespace {
 					this->d->Pending.removeAt(i);
 				}
 			}
-			// 如果这是一个中继请求，它正在等后端回调，不能继续下去。
+			// 如果这是一个中继请求，它正在等后端回调，不能继续下去。这里仍按正常失败
+			// 流程收尾：目标上已经写下的半成品会被回滚，源保持不动。
 			auto transferIt = this->d->Transfers.find(taskId);
 			if (transferIt != this->d->Transfers.end()) {
 				transferIt->Reply = nullptr;
 				YSSFileError error;
 				error.setType(YSSFileError::ErrorType::Aborted);
 				error.setMessage(QStringLiteral("The reply was destroyed before the transfer finished"));
-				this->d->abortTransfer(taskId, error);
+				this->d->finishTransfer(taskId, false, error);
 			}
 			this->d->schedulePending();
 		});
@@ -1446,9 +1521,10 @@ namespace {
 		复制文件、符号链接或整个目录树。等价于提交一条
 		YSSFileSystemRequest::Operation::Copy 请求。
 
-		目标必须不存在，目录不会与已有目标合并。同一后端内由后端直接完成，目录树也
-		可以整体复制；跨后端时由门面按块中继，只支持单个文件（符号链接按文件处理），
-		目录会以 NotSupported 失败，不会退化成部分复制。内存占用只有一块数据。
+		目标必须不存在，目录不会与已有目标合并。同一后端内由后端直接完成；跨后端时
+		由门面递归展开目录树，按块逐个文件中继，因此本机与远端之间、两条 SSH 连接
+		之间都可以复制目录，内存占用只有一块数据。符号链接无法跨后端原样重建，
+		遇到链接会以 NotSupported 失败并回滚目标。
 
 		\a uri 源身份。
 		\a target 目标身份。
@@ -1465,9 +1541,10 @@ namespace {
 		移动文件、符号链接或整个目录树。等价于提交一条
 		YSSFileSystemRequest::Operation::Move 请求。
 
-		同一后端内优先使用后端的重命名（SSH 上不搬运任何数据），目录树也可以整体移动；
-		跨后端时退化为复制后删除源，但只支持单个文件（符号链接按文件处理），目录会以
-		NotSupported 失败。中途失败会保留源，只清理写在目标上的半成品。目标必须不存在。
+		同一后端内优先使用后端的重命名（SSH 上不搬运任何数据）；跨后端时退化为复制
+		后删除源，目录树同样会被递归搬运，但符号链接无法跨后端重建，遇到链接会以
+		NotSupported 失败并回滚目标。中途失败会保留源，只清理写在目标上的半成品。
+		目标必须不存在。
 
 		\a uri 源身份。
 		\a target 目标身份。
@@ -2032,8 +2109,9 @@ namespace {
 	/*
 		开始一条门面中继的复制/移动。
 
-		先取一次源的属性拿到总大小（拿不到就按未知处理），然后逐块读 → 写。
-		整个过程只保留一块数据，因此内存占用与文件大小无关。
+		先确认目标不存在，再取一次源的属性判断类型：文件按块读 → 写；目录则先建目标
+		目录、列出子项压入遍历栈，逐层展开后对每个文件复用同一套块中继。整个过程只
+		保留一块数据，因此内存占用与文件大小、目录规模都无关。
 	*/
 	void YSSUnifiedFileSystemPrivate::startTransfer(quint64 id) {
 		auto it = this->Transfers.find(id);
@@ -2091,7 +2169,7 @@ namespace {
 		targetProvider->execute(targetStat, YSSFileSystemDataRange(), targetStatReply);
 	}
 
-	// 目标确认不存在之后，取一次源的大小让进度有总量，再开始搬运。
+	// 目标确认不存在之后，先确认源的类型：文件按字节流搬运，目录展开成遍历栈。
 	void YSSUnifiedFileSystemPrivate::beginTransferStat(quint64 id) {
 		auto it = this->Transfers.find(id);
 		if (it == this->Transfers.end()) {
@@ -2114,37 +2192,172 @@ namespace {
 				return;
 			}
 			current->InFlightReply = nullptr;
+			bool isDirectory = false;
+			bool isSymlink = false;
 			if (!statReply->getError().isError()) {
 				const YSSFileAttributes attributes = statReply->getAttributes();
-				// 门面中继只能搬运单个文件的数据流：目录需要递归语义，不能当作
-				// 字节流读取，否则 Move 会把源目录当成"已复制"再删掉整个源树。
-				if (attributes.hasField(YSSFileAttributes::Field::IsDirectory)
-					&& attributes.isDirectory()) {
-					YSSFileError error;
-					error.setType(YSSFileError::ErrorType::NotSupported);
-					error.setMessage(QStringLiteral("Directories cannot be copied or moved between filesystems"));
-					error.setDetail(current->Source.toString());
-					this->finishTransfer(id, false, error);
-					return;
-				}
-				if (attributes.hasField(YSSFileAttributes::Field::Size)) {
+				isDirectory = attributes.hasField(YSSFileAttributes::Field::IsDirectory)
+					&& attributes.isDirectory();
+				isSymlink = attributes.hasField(YSSFileAttributes::Field::IsSymlink)
+					&& attributes.isSymlink();
+				if (!isDirectory && attributes.hasField(YSSFileAttributes::Field::Size)) {
 					current->TotalBytes = static_cast<qint64>(attributes.getSize());
 				}
 			}
-			this->submitRelayRead(id);
+			if (isSymlink) {
+				// 跨后端的链接无法原样重建（SFTP 没有创建链接的请求），也不能展开目标，
+				// 否则一个指向目录的链接会把整棵树卷进来。明确拒绝。
+				YSSFileError error;
+				error.setType(YSSFileError::ErrorType::NotSupported);
+				error.setMessage(QStringLiteral("Symbolic links cannot be copied or moved between filesystems"));
+				error.setDetail(current->Source.toString());
+				this->finishTransfer(id, false, error);
+				return;
+			}
+			YSSUnifiedFileSystemPrivate::RelayNode root;
+			root.Source = current->Source;
+			root.Target = current->Target;
+			root.IsDirectory = isDirectory;
+			current->Steps.append(root);
+			this->processNextTransferStep(id);
 		});
 		provider->execute(statRequest, YSSFileSystemDataRange(), statReply);
 	}
 
-	// 从源读下一块。返回空块表示源已经读完。
+	// 从遍历栈里取下一个节点。栈空表示整棵树已经搬完，进入收尾（移动时删源）。
+	void YSSUnifiedFileSystemPrivate::processNextTransferStep(quint64 id) {
+		auto it = this->Transfers.find(id);
+		if (it == this->Transfers.end()) {
+			return;
+		}
+		if (it->Steps.isEmpty()) {
+			this->submitSourceRemoval(id);
+			return;
+		}
+		const YSSUnifiedFileSystemPrivate::RelayNode node = it->Steps.takeLast();
+		if (node.IsSymlink) {
+			YSSFileError error;
+			error.setType(YSSFileError::ErrorType::NotSupported);
+			error.setMessage(QStringLiteral("Symbolic links cannot be copied or moved between filesystems"));
+			error.setDetail(node.Source.toString());
+			this->finishTransfer(id, false, error);
+			return;
+		}
+		if (node.IsDirectory) {
+			this->submitRelayDirectory(id, node);
+			return;
+		}
+		it->CurrentSource = node.Source;
+		it->CurrentTarget = node.Target;
+		it->FileOffset = 0;
+		this->submitRelayRead(id);
+	}
+
+	// 在目标上建立目录。根目标在开始时已经确认不存在，子目录也由本次中继逐个创建，
+	// 因此出现 AlreadyExists 说明有并发写或被别人抢先占了位置，直接失败而不是覆盖。
+	void YSSUnifiedFileSystemPrivate::submitRelayDirectory(quint64 id,
+		const YSSUnifiedFileSystemPrivate::RelayNode& node) {
+		auto it = this->Transfers.find(id);
+		if (it == this->Transfers.end()) {
+			return;
+		}
+		YSSUnifiedFileSystemProvider* targetProvider = it->TargetProvider;
+
+		YSSFileSystemRequest mkdirRequest;
+		mkdirRequest.setOperation(YSSUnifiedFileSystem::Operation::Mkdir);
+		mkdirRequest.setUri(node.Target);
+		mkdirRequest.setAutoDelete(true);
+		YSSFileSystemReply* mkdirReply = new YSSFileSystemReply(this->NextId++);
+		mkdirReply->d->Uri = node.Target;
+		mkdirReply->d->Operation = YSSUnifiedFileSystem::Operation::Mkdir;
+		mkdirReply->d->AutoDelete = true;
+		it->InFlightReply = mkdirReply;
+		QObject::connect(mkdirReply, &YSSFileSystemReply::finished, this->Owner,
+			[this, id, mkdirReply, node]() {
+				auto current = this->Transfers.find(id);
+				if (current == this->Transfers.end()) {
+					return;
+				}
+				current->InFlightReply = nullptr;
+				const YSSFileError mkdirError = mkdirReply->getError();
+				if (mkdirError.isError()) {
+					this->finishTransfer(id, false, mkdirError);
+					return;
+				}
+				// 目标上已经有本次中继创建的东西，失败时要整体回滚。
+				current->TargetWritten = true;
+				this->submitRelayList(id, node);
+			});
+		targetProvider->execute(mkdirRequest, YSSFileSystemDataRange(), mkdirReply);
+	}
+
+	void YSSUnifiedFileSystemPrivate::submitRelayList(quint64 id,
+		const YSSUnifiedFileSystemPrivate::RelayNode& node) {
+		auto it = this->Transfers.find(id);
+		if (it == this->Transfers.end()) {
+			return;
+		}
+		YSSUnifiedFileSystemProvider* sourceProvider = it->SourceProvider;
+
+		YSSFileSystemRequest listRequest;
+		listRequest.setOperation(YSSUnifiedFileSystem::Operation::List);
+		listRequest.setUri(node.Source);
+		listRequest.setAutoDelete(true);
+		YSSFileSystemReply* listReply = new YSSFileSystemReply(this->NextId++);
+		listReply->d->Uri = node.Source;
+		listReply->d->Operation = YSSUnifiedFileSystem::Operation::List;
+		listReply->d->AutoDelete = true;
+		it->InFlightReply = listReply;
+		QObject::connect(listReply, &YSSFileSystemReply::finished, this->Owner,
+			[this, id, listReply, node]() {
+				auto current = this->Transfers.find(id);
+				if (current == this->Transfers.end()) {
+					return;
+				}
+				current->InFlightReply = nullptr;
+				if (listReply->getError().isError()) {
+					this->finishTransfer(id, false, listReply->getError());
+					return;
+				}
+				QList<YSSUnifiedFileSystemPrivate::RelayNode> children;
+				const QList<YSSFileEntry> entries = listReply->getEntries();
+				for (const YSSFileEntry& entry : entries) {
+					const QString name = entry.getName();
+					if (name.isEmpty()
+						|| name == QLatin1String(".")
+						|| name == QLatin1String("..")) {
+						continue;
+					}
+					YSSUnifiedFileSystemPrivate::RelayNode child;
+					child.Source = entry.getUri().isValid()
+						? entry.getUri()
+						: node.Source.resolve(name);
+					child.Target = node.Target.resolve(name);
+					const YSSFileAttributes attributes = entry.getAttributes();
+					child.IsDirectory = attributes.hasField(YSSFileAttributes::Field::IsDirectory)
+						&& attributes.isDirectory();
+					child.IsSymlink = attributes.hasField(YSSFileAttributes::Field::IsSymlink)
+						&& attributes.isSymlink();
+					children.append(child);
+				}
+				// 反序压栈，保证按列目录给出的顺序处理（栈从尾部取）。
+				for (int i = children.size() - 1; i >= 0; --i) {
+					current->Steps.append(children.at(i));
+				}
+				this->processNextTransferStep(id);
+			});
+		sourceProvider->execute(listRequest, YSSFileSystemDataRange(), listReply);
+	}
+
+	// 从当前源文件读下一块。空块表示这个文件读完，继续处理下一个节点。
 	void YSSUnifiedFileSystemPrivate::submitRelayRead(quint64 id) {
 		auto it = this->Transfers.find(id);
 		if (it == this->Transfers.end()) {
 			return;
 		}
-		const YSSURI source = it->Source;
+		const YSSURI source = it->CurrentSource;
 		YSSUnifiedFileSystemProvider* provider = it->SourceProvider;
-		const qint64 offset = it->Offset;
+		const qint64 offset = it->FileOffset;
 
 		YSSFileSystemRequest request;
 		request.setOperation(YSSUnifiedFileSystem::Operation::Read);
@@ -2172,8 +2385,14 @@ namespace {
 			}
 			const QByteArray data = chunk->getData();
 			if (data.isEmpty()) {
-				// 源读完：移动时再删源，否则直接结束。
-				this->submitSourceRemoval(id);
+				if (current->FileOffset == 0) {
+					// 空文件：发一次零字节写入把目标文件真正创建出来，否则目标上会缺这一项。
+					// 写完由 submitRelayWrite 直接进入下一个节点，避免反复读到空块。
+					this->submitRelayWrite(id, QByteArray());
+					return;
+				}
+				// 这个文件读完，处理下一个节点；栈空时再决定是否删源。
+				this->processNextTransferStep(id);
 				return;
 			}
 			this->submitRelayWrite(id, data);
@@ -2186,9 +2405,9 @@ namespace {
 		if (it == this->Transfers.end()) {
 			return;
 		}
-		const YSSURI target = it->Target;
+		const YSSURI target = it->CurrentTarget;
 		YSSUnifiedFileSystemProvider* provider = it->TargetProvider;
-		const qint64 offset = it->Offset;
+		const qint64 offset = it->FileOffset;
 		const qint64 chunkBytes = data.size();
 
 		YSSFileSystemRequest request;
@@ -2216,9 +2435,15 @@ namespace {
 				this->finishTransfer(id, false, chunk->getError());
 				return;
 			}
+			current->FileOffset += chunkBytes;
 			current->Offset += chunkBytes;
 			current->TargetWritten = true;
 			this->reportTransferProgress(id);
+			if (chunkBytes == 0) {
+				// 这次写只是用来创建空文件，不能再去读，否则会一直读到空块。
+				this->processNextTransferStep(id);
+				return;
+			}
 			this->submitRelayRead(id);
 		});
 		provider->execute(request, range, chunk);
@@ -2289,10 +2514,11 @@ namespace {
 	}
 
 	/*
-		失败且已经往目标写过数据时，先把半成品删掉再报告失败。
+		失败且已经在目标上留下东西时，先把半成品删掉再报告失败。
 
-		目标在开始时被要求不存在，因此这里删掉的只可能是本次中继的产物；
-		但如果是 Write 的第一块就覆盖了一个已存在的文件，删除它同样比留下半截内容好。
+		目标在开始时被要求不存在，因此这里删掉的只可能是本次中继的产物。目标可能是
+		文件，也可能是本次递归创建的目录树——两种后端的 Remove 对目录都是递归的，
+		所以这里统一按目标根删除即可。
 	*/
 	void YSSUnifiedFileSystemPrivate::discardTransferTarget(quint64 id, const YSSFileError& error) {
 		auto it = this->Transfers.find(id);

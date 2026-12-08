@@ -265,6 +265,9 @@ namespace YSSCore::General {
 
 		设置是否在结束后自动回收。必须在结束前调用。
 
+		关闭自动回收后，调用方可以在任意时刻销毁结果对象：后端只会丢弃这条结果
+		（进度与内容都不再写入），不会访问已经销毁的对象。
+
 		\a autoDelete 是否自动回收。
 	*/
 	void YSSFileSystemReply::setAutoDelete(bool autoDelete) {

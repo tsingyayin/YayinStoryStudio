@@ -502,17 +502,21 @@ namespace YSSCore::General {
 		if (reply == nullptr) {
 			return;
 		}
+		// 登记结果对象后，所有异步回调只认编号：调用方若在途中销毁了结果对象，
+		// 回调查不到编号就直接放弃，不会碰到悬空指针。
+		const quint64 id = reply->getId();
+		this->registerReply(reply);
 		if (!this->isReady()) {
 			// 这里是最典型的"缺凭据"位置：请求被拒绝，同时告诉界面该连接需要登录。
 			emit this->connectionRequired();
-			this->fail(reply, notConnectedError());
+			this->fail(id, reply, notConnectedError());
 			return;
 		}
 		if (!request.hasUri()) {
 			YSSFileError error;
 			error.setType(YSSFileError::ErrorType::InvalidConfiguration);
 			error.setMessage(QStringLiteral("The request carries no absolute URI"));
-			this->fail(reply, error);
+			this->fail(id, reply, error);
 			return;
 		}
 		const YSSURI target = request.getUri();
@@ -521,7 +525,7 @@ namespace YSSCore::General {
 			error.setType(YSSFileError::ErrorType::InvalidConfiguration);
 			error.setMessage(QStringLiteral("URI does not belong to this SSH connection"));
 			error.setDetail(target.toString());
-			this->fail(reply, error);
+			this->fail(id, reply, error);
 			return;
 		}
 
@@ -531,28 +535,28 @@ namespace YSSCore::General {
 			error.setType(YSSFileError::ErrorType::NotSupported);
 			error.setMessage(QStringLiteral("The SSH filesystem cannot recycle files"));
 			error.setDetail(target.toString());
-			this->fail(reply, error);
+			this->fail(id, reply, error);
 			return;
 		}
 		if (request.getOperation() == FileOperation::Remove) {
 			// 先探属性再决定怎么删，因此走单独的遍历器，不用下面的一问一答路径。
-			this->markStarted(reply);
+			this->markStarted(id);
 			SshRemoveWalker* walker = new SshRemoveWalker(this->d->Session, target.getPath(),
-				[this, reply](const std::optional<Visindigo::Network::SshError>& error) {
-					if (reply == nullptr) {
-						return;
-					}
+				[this, id](const std::optional<Visindigo::Network::SshError>& error) {
+					// 结果对象可能已被调用方销毁；complete/fail 收到 nullptr 时仍会
+					// 通知门面这条请求已经结束，避免 URI 被永久占用。
+					YSSFileSystemReply* current = this->liveReply(id);
 					if (error.has_value()) {
 						// 遍历中途连接掉了：按"需要重新登录"上报，而不是笼统的配置错误。
 						if (!this->isReady()) {
 							emit this->connectionRequired();
-							this->fail(reply, notConnectedError());
+							this->fail(id, current, notConnectedError());
 							return;
 						}
-						this->fail(reply, mapSshError(error.value()));
+						this->fail(id, current, mapSshError(error.value()));
 						return;
 					}
-					this->complete(reply, QByteArray(), QList<YSSFileEntry>(), YSSFileAttributes(), 0);
+					this->complete(id, current, QByteArray(), QList<YSSFileEntry>(), YSSFileAttributes(), 0);
 				}, this);
 			walker->start();
 			return;
@@ -568,7 +572,7 @@ namespace YSSCore::General {
 				error.setType(YSSFileError::ErrorType::InvalidConfiguration);
 				error.setMessage(QStringLiteral("Target URI does not belong to this SSH connection"));
 				error.setDetail(targetPath.toString());
-				this->fail(reply, error);
+				this->fail(id, reply, error);
 				return;
 			}
 			renameTargetPath = targetPath.getPath();
@@ -577,8 +581,11 @@ namespace YSSCore::General {
 		// 把真正要执行的 SFTP 请求提交出去并挂好回调。重命名前会先确认目标不存在，
 		// 因此这一步可能被延后到目标探测完成之后。
 		YSSSshFileSystemProvider* provider = this;
-		auto submitOperation = [provider, request, range, target, reply, renameTargetPath]() {
-			if (reply == nullptr) {
+		auto submitOperation = [provider, request, range, target, id, renameTargetPath]() {
+			YSSFileSystemReply* current = provider->liveReply(id);
+			if (current == nullptr) {
+				// 结果对象已经没了，不必再向远端发起这次操作；但仍要把请求收尾。
+				provider->fail(id, nullptr, notConnectedError());
 				return;
 			}
 			Visindigo::Network::SftpRequest sftpRequest(toSftpOperation(request.getOperation()), target.getPath());
@@ -600,25 +607,25 @@ namespace YSSCore::General {
 				YSSFileError error;
 				error.setType(YSSFileError::ErrorType::InvalidConfiguration);
 				error.setMessage(QStringLiteral("The SSH session rejected the SFTP request"));
-				provider->fail(reply, error);
+				provider->fail(id, current, error);
 				return;
 			}
 
-			provider->markStarted(reply);
+			provider->markStarted(id);
 			QObject::connect(sftpReply, &Visindigo::Network::SftpReply::progressed, provider,
-				[provider, reply](qint64 transferred, qint64 total) {
-					provider->reportProgress(reply, transferred, total);
+				[provider, id](qint64 transferred, qint64 total) {
+					provider->reportProgress(id, transferred, total);
 				});
 			QObject::connect(sftpReply, &Visindigo::Network::SftpReply::succeeded, provider,
-				[provider, reply, sftpReply, target]() {
-					provider->complete(reply, sftpReply->getData(),
+				[provider, id, sftpReply, target]() {
+					provider->complete(id, provider->liveReply(id), sftpReply->getData(),
 						toEntries(sftpReply->getEntries(), target),
 						toAttributes(sftpReply->getAttributes()), sftpReply->getBytesTransferred(),
 						sftpReply->getTotalBytes());
 				});
 			QObject::connect(sftpReply, &Visindigo::Network::SftpReply::failed, provider,
-				[provider, reply](const Visindigo::Network::SshError& error) {
-					provider->fail(reply, mapSshError(error));
+				[provider, id](const Visindigo::Network::SshError& error) {
+					provider->fail(id, provider->liveReply(id), mapSshError(error));
 				});
 			QObject::connect(sftpReply, &Visindigo::Network::SftpReply::finished, sftpReply,
 				&QObject::deleteLater);
@@ -639,23 +646,23 @@ namespace YSSCore::General {
 			YSSFileError error;
 			error.setType(YSSFileError::ErrorType::InvalidConfiguration);
 			error.setMessage(QStringLiteral("The SSH session rejected the SFTP request"));
-			this->fail(reply, error);
+			this->fail(id, reply, error);
 			return;
 		}
 		QObject::connect(statReply, &Visindigo::Network::SftpReply::succeeded, this,
-			[this, reply, renameTargetPath]() {
+			[this, id, renameTargetPath]() {
 				YSSFileError error;
 				error.setType(YSSFileError::ErrorType::AlreadyExists);
 				error.setMessage(QStringLiteral("The target already exists"));
 				error.setDetail(renameTargetPath);
-				this->fail(reply, error);
+				this->fail(id, this->liveReply(id), error);
 			});
 		QObject::connect(statReply, &Visindigo::Network::SftpReply::failed, this,
-			[this, reply, submitOperation](const Visindigo::Network::SshError& error) {
+			[this, id, submitOperation](const Visindigo::Network::SshError& error) {
 				const YSSFileError mapped = mapSshError(error);
 				if (mapped.getType() != YSSFileError::ErrorType::NotFound) {
 					// 目标状态未知时不要冒险覆盖。
-					this->fail(reply, mapped);
+					this->fail(id, this->liveReply(id), mapped);
 					return;
 				}
 				submitOperation();
