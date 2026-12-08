@@ -25,6 +25,7 @@
         "Step_Check": "Check Running Status",
         "Step_Update": "Execute Update",
         "Desc_Finished": "Update Complete",
+        "UpdateFailed": "The update did not complete. Some files could not be copied, and the affected programs keep their previous version record. Close any program that is using these files, then try again.",
         "Desc_ChooseAutoLaunch": "Multiple older programs have been updated. Please select the program to launch automatically later:",
         "Option_Confirm": "Confirm"
     },

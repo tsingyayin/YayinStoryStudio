@@ -89,7 +89,12 @@ namespace {
 	Visindigo::Network::SftpOperation toSftpOperation(FileOperation operation) {
 		switch (operation) {
 		case FileOperation::Stat:
-			return Visindigo::Network::SftpOperation::Stat;
+			// 用 LStat（不跟随链接）而不是 Stat：门面要靠 IsSymlink 与 IsDirectory 一起
+			// 判断跨后端复制/移动的源是不是链接。跟随链接的 Stat 对链接只会返回目标
+			// 的属性，IsSymlink 恒为 false，于是"源根是链接"会被静默当成目标本身搬走；
+			// 目标探测也需要看到悬空链接，否则会在链接位置上写出内容。本机后端本来
+			// 就按链接本身报告 IsSymlink，这里与它保持一致。
+			return Visindigo::Network::SftpOperation::LStat;
 		case FileOperation::Read:
 			return Visindigo::Network::SftpOperation::Read;
 		case FileOperation::Write:

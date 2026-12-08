@@ -1175,8 +1175,16 @@ namespace YSSCore::General {
 		QByteArray content;
 		{
 			QFile file(absPath);
-			if (file.open(QIODevice::ReadOnly)) {
-				content = file.readAll();
+			if (!file.open(QIODevice::ReadOnly)) {
+				// 读不到内容时不要写一份空备份：它会在数量达到上限时把旧的有效备份
+				// 挤掉，用户以为有备份可回滚，实际拿到的是一份空文件。
+				yErrorF << "Failed to open file for backup:" << absPath;
+				return;
+			}
+			content = file.readAll();
+			if (file.error() != QFileDevice::NoError) {
+				yErrorF << "Failed to read file for backup:" << absPath;
+				return;
 			}
 		}
 		QDateTime now = QDateTime::currentDateTime();
@@ -1268,10 +1276,12 @@ namespace YSSCore::General {
 		}
 		QString ext = d->fileExtension(inProjRelativePth);
 		QString vpth = d->backupVirtualPath(inProjRelativePth, backupTime, ext);
-		QByteArray content = storage->readFile(vpth);
-		if (content.isEmpty()) {
+		// 用 VID 判断备份是否存在，而不是判断内容是否为空：空文件的备份内容本来
+		// 就是空的，按内容判断会把它当成"没有这份备份"，导致空文件永远无法还原。
+		if (storage->getFileVID(vpth).isEmpty()) {
 			return false;
 		}
+		QByteArray content = storage->readFile(vpth);
 
 		QString targetPath = restoreToPath.isEmpty()
 			? getProjectFolder().resolve(inProjRelativePth).getLocalPath()

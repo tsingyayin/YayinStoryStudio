@@ -25,6 +25,7 @@
         "Step_Check": "檢查執行情況",
         "Step_Update": "執行更新",
         "Desc_Finished": "更新完成",
+        "UpdateFailed": "更新未完成。部分檔案未能複製，受影響程式的版本記錄保持不變。請關閉佔用這些檔案的程式後重試。",
         "Desc_ChooseAutoLaunch": "已更新多個舊版程式，請選擇稍後自動啟動的程式：",
         "Option_Confirm": "確認"
     },

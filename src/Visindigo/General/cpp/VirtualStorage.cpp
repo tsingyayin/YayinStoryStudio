@@ -238,15 +238,15 @@ namespace Visindigo::Utility {
 	}
 
 	VirtualStorage::~VirtualStorage() {
-		{
-			QString connName = VirtualStoragePrivate::connectionPrefix + d->dbPath;
-			if (QSqlDatabase::contains(connName)) {
-				QSqlDatabase::database(connName).close();
-			}
+		const QString connName = VirtualStoragePrivate::connectionPrefix + d->dbPath;
+		if (d->db.isOpen()) {
+			d->db.close();
 		}
-		QSqlDatabase::removeDatabase(
-			VirtualStoragePrivate::connectionPrefix + d->dbPath
-		);
+		// 必须先释放成员持有的那份引用再调用 removeDatabase：只要还有任何
+		// QSqlDatabase 实例指向这个连接，Qt 就会拒绝移除（并打印 "connection ... is
+		// still in use" 警告），连接会一直留在注册表里，每打开一次项目就多一个。
+		d->db = QSqlDatabase();
+		QSqlDatabase::removeDatabase(connName);
 		delete d;
 	}
 

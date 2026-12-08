@@ -10,6 +10,7 @@
 #include <QtWidgets/qlabel.h>
 #include <QtWidgets/qlayout.h>
 #include <QtWidgets/qlistwidget.h>
+#include <QtWidgets/qmessagebox.h>
 #include <QtWidgets/qpushbutton.h>
 #include <QtWidgets/qradiobutton.h>
 #include <QtWidgets/qstackedwidget.h>
@@ -570,7 +571,13 @@ namespace YSS::Installer {
 		});
 
 		connect(d->readyPage->okButton, &QPushButton::clicked, this, [this]() {
-			updateProgram(d->clientData, d->selectedTargets);
+			// 更新失败时必须留在本页：失败的目标不会被记成新版本，用户可以修好
+			// 占用/权限问题后直接重试，而不是被带到"更新完成"页并失去重试入口。
+			if (not updateProgram(d->clientData, d->selectedTargets)) {
+				QMessageBox::warning(this, VITRL("YSSInstaller::AutoUpdate.Title"),
+					VITRL("YSSInstaller::AutoUpdate.UpdateFailed"));
+				return;
+			}
 			onUpdateFinished();
 		});
 
@@ -628,13 +635,19 @@ namespace YSS::Installer {
 		}
 		QList<InstallerClientData> targetList = targets;
 		qint32 i = 0;
+		// 任何一个文件没复制成功都不能算更新完成：既不能把目标记成新版本（否则
+		// 之后不会再重试，程序却混着新旧二进制），也不能删除更新包源目录（那可能
+		// 是唯一一份可用的包）。
+		bool allSucceeded = true;
 		for (auto t : toPath) {
+			bool targetSucceeded = true;
 			for (auto f : files) {
 				Visindigo::Utility::FileOperation::ErrorCode copyResult = Visindigo::Utility::FileOperation::copyFile(fromPath.absolutePath() + "/" + f,
 					t.absolutePath() + "/" + f, false, true);
 				if (copyResult != Visindigo::Utility::FileOperation::Success) {
 					vgErrorF << "Failed to copy update file: " << f
 						<< ", error: " << Visindigo::Utility::FileOperation::errorCodeName(copyResult);
+					targetSucceeded = false;
 				}
 			}
 			for (auto f : folders) {
@@ -643,7 +656,15 @@ namespace YSS::Installer {
 				if (copyResult != Visindigo::Utility::FileOperation::Success) {
 					vgErrorF << "Failed to copy update folder: " << f
 						<< ", error: " << Visindigo::Utility::FileOperation::errorCodeName(copyResult);
+					targetSucceeded = false;
 				}
+			}
+			if (not targetSucceeded) {
+				allSucceeded = false;
+				vgErrorF << "Update of target failed, its version record is left unchanged:"
+					<< t.absolutePath();
+				i++;
+				continue;
 			}
 			if (Visindigo::Utility::FileUtility::isFileExist(t.absolutePath() + "/dbghelp.dll")) {
 				Visindigo::Utility::FileUtility::deleteFile(t.absolutePath() + "/dbghelp.dll"); // not used.
@@ -653,13 +674,13 @@ namespace YSS::Installer {
 			i++;
 		}
 
-		if (d->autoDelete) {
+		if (d->autoDelete && allSucceeded) {
 			Visindigo::Utility::FileUtility::deleteDir(fromPath.absolutePath(), { 
 				fromPath.absolutePath() + "/user_data/repos",
 				fromPath.absolutePath() + "/user_data/third_party",
 				});
 		}
-		return true;
+		return allSucceeded;
 	}
 
 	void LocalUpdateWizard::onAutoLaunch() {

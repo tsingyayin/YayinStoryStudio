@@ -1544,7 +1544,9 @@ namespace {
 		目标必须不存在，目录不会与已有目标合并。同一后端内由后端直接完成；跨后端时
 		由门面递归展开目录树，按块逐个文件中继，因此本机与远端之间、两条 SSH 连接
 		之间都可以复制目录，内存占用只有一块数据。符号链接无法跨后端原样重建，
-		遇到链接会以 NotSupported 失败并回滚目标。
+		遇到链接会以 NotSupported 失败并回滚目标。把目录复制到自身内部会以
+		InvalidConfiguration 失败，因为目标目录会出现在源目录的列表里，导致无休止
+		的递归。
 
 		\a uri 源身份。
 		\a target 目标身份。
@@ -1564,6 +1566,15 @@ namespace {
 		同一后端内优先使用后端的重命名（SSH 上不搬运任何数据）；跨后端时退化为复制
 		后删除源，目录树同样会被递归搬运，但符号链接无法跨后端重建，遇到链接会以
 		NotSupported 失败并回滚目标。中途失败会保留源，只清理写在目标上的半成品。
+
+		删除源是最后一步，且只有复制阶段整体成功之后才会开始。这一步失败时不会回滚
+		目标——递归删除可能已经删掉了一部分源内容，此时目标上的完整副本是唯一还
+		完整的版本。因此"返回失败"不等于"什么都没发生"：调用方应当按
+		YSSFileSystemResult 的语义检查目标是否已经存在。
+
+		把目录移动到自己内部会以 InvalidConfiguration 失败：复制阶段会先把目标目录
+		建在源目录里，随后删除源时会把刚复制出来的内容一起删掉。
+
 		目标必须不存在。
 
 		\a uri 源身份。
@@ -2234,6 +2245,18 @@ namespace {
 				this->finishTransfer(id, false, error);
 				return;
 			}
+			// 目录复制到自身内部会无限递归：目标目录在中继开始时就被创建出来，随后列出源目录
+			// 时它会作为子项再次出现，每一层又建一个新目录。移动的情况更糟：复制完再递归删除
+			// 源目录时，会把刚复制出来的整棵树一起删掉。本机后端的原生复制已有同样的检查，
+			// 这里必须补上，否则跨后端（以及 SSH 内部复制）会挂死并写满磁盘。
+			if (isDirectory and current->Target.isUnder(current->Source)) {
+				YSSFileError error;
+				error.setType(YSSFileError::ErrorType::InvalidConfiguration);
+				error.setMessage(QStringLiteral("Cannot copy or move a directory into itself"));
+				error.setDetail(current->Target.toString());
+				this->finishTransfer(id, false, error);
+				return;
+			}
 			YSSUnifiedFileSystemPrivate::RelayNode root;
 			root.Source = current->Source;
 			root.Target = current->Target;
@@ -2504,6 +2527,9 @@ namespace {
 			current->InFlightReply = nullptr;
 			if (removal->getError().isError()) {
 				// 源删不掉：目标上的副本已经写好，但移动没有完成，如实报告失败。
+				// 这里绝不能回滚目标：删除源是递归的，可能已经删掉了一部分内容，再把完整
+				// 的副本删掉会让两边都缺数据。保留副本是唯一不会丢数据的选择。
+				current->TargetWritten = false;
 				this->finishTransfer(id, false, removal->getError());
 				return;
 			}

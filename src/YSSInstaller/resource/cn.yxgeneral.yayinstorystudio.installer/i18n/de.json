@@ -25,6 +25,7 @@
         "Step_Check": "Ausführungsstatus prüfen",
         "Step_Update": "Update ausführen",
         "Desc_Finished": "Update abgeschlossen",
+        "UpdateFailed": "Das Update wurde nicht abgeschlossen. Einige Dateien konnten nicht kopiert werden, und die betroffenen Programme behalten ihre bisherige Version. Schließen Sie die Programme, die diese Dateien verwenden, und versuchen Sie es erneut.",
         "Desc_ChooseAutoLaunch": "Mehrere ältere Programme wurden aktualisiert. Bitte wählen Sie das Programm, das später automatisch gestartet werden soll:",
         "Option_Confirm": "Bestätigen"
     },

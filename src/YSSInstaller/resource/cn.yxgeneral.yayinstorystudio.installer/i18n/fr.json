@@ -25,6 +25,7 @@
         "Step_Check": "Vérifier l'état d'exécution",
         "Step_Update": "Exécuter la mise à jour",
         "Desc_Finished": "Mise à jour terminée",
+        "UpdateFailed": "La mise à jour n’a pas abouti. Certains fichiers n’ont pas pu être copiés et les programmes concernés conservent leur version précédente. Fermez les programmes qui utilisent ces fichiers, puis réessayez.",
         "Desc_ChooseAutoLaunch": "Plusieurs anciens programmes ont été mis à jour. Veuillez sélectionner le programme à lancer automatiquement plus tard :",
         "Option_Confirm": "Confirmer"
     },

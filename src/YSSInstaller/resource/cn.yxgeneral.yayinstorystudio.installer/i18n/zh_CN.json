@@ -25,6 +25,7 @@
         "Step_Check": "检查运行情况",
         "Step_Update": "执行更新",
         "Desc_Finished": "更新完成",
+        "UpdateFailed": "更新未完成。部分文件未能复制，受影响程序的版本记录保持不变。请关闭占用这些文件的程序后重试。",
         "Desc_ChooseAutoLaunch": "已更新多个旧版程序，请选择稍后自动启动的程序：",
         "Option_Confirm": "确认"
     },
