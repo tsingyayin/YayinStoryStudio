@@ -31,6 +31,9 @@ protected:
 	quint64 changeSerial = 0;
 	// 已提交但尚未完成的异步写入数量。
 	int pendingSaves = 0;
+	// 是否已提交一次异步重新加载；同一时间只允许一个。
+	bool reloading = false;
+	YSSCore::General::YSSURI reloadUri;
 	CloseStatus closeStatus = CloseStatus::Default;
 	YSSCore::General::YSSURI Uri;
 	};
@@ -434,20 +437,48 @@ protected:
 		\since YSS 0.13.0
 		重新加载当前文件编辑器的内容。
 
-		return 如果文件成功重新加载，返回true。
+		return 是否已经受理这次重新加载：虚拟文件直接返回 onVirtualReload() 的结果；
+		真实文件的读取是异步的，返回 true 只表示请求已提交，内容到达后交给 onReload()。
+		同一时间只允许一个加载在进行，重复调用返回 false。
 
 		虚拟文件路由到 onVirtualReload()；真实文件由本类通过
-		YSSCore::General::YSSUnifiedFileSystem 同步重新读取内容后交给 onReload()。
+		YSSCore::General::YSSUnifiedFileSystem 异步重新读取内容后交给 onReload()。
 	*/
 	bool FileEditWidget::reloadFile() {
 		if (d->Uri.isVirtual()) {
 			return onVirtualReload();
 		}
-		QByteArray data;
-		if (!YSSCore::General::YSSUnifiedFileSystem::getInstance()->readSync(d->Uri, &data)) {
+		if (d->reloading) {
 			return false;
 		}
-		return onReload(data);
+		const YSSCore::General::YSSURI uri = d->Uri;
+		YSSCore::General::YSSFileSystemReply* reply =
+			YSSCore::General::YSSUnifiedFileSystem::getInstance()->read(uri);
+		if (reply == nullptr) {
+			return false;
+		}
+		d->reloading = true;
+		d->reloadUri = uri;
+		QObject::connect(reply, &YSSCore::General::YSSFileSystemReply::succeeded, this,
+			[this, reply, uri]() {
+				if (d->reloadUri != uri) {
+					// 加载期间文件被改名或换成了别的文件，丢弃这次结果。
+					d->reloading = false;
+					return;
+				}
+				d->reloading = false;
+				if (not onReload(reply->getData())) {
+					yWarningF << "Editor rejected reloaded content for" << uri.toString();
+				}
+			});
+		QObject::connect(reply, &YSSCore::General::YSSFileSystemReply::failed, this,
+			[this, uri](const YSSCore::General::YSSFileError& error) {
+				if (d->reloadUri == uri) {
+					d->reloading = false;
+				}
+				yWarningF << "Failed to reload" << uri.toString() << error.toString();
+			});
+		return true;
 	}
 
 	/*!

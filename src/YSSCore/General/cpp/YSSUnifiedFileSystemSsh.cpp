@@ -11,7 +11,6 @@
 	   features remain basically stable.
 */
 #include <QtCore/qmetaobject.h>
-#include <QtCore/qpointer.h>
 #include <QtCore/qstring.h>
 #include <Network/SftpRequest.h>
 #include <Network/SshPath.h>
@@ -133,12 +132,18 @@ namespace {
 		if (source.GroupId != 0) {
 			attributes.setGroupId(source.GroupId);
 		}
-		// SFTP 只用 permissions 表达文件类型；没有 permissions 时目录/链接标志也不可信。
+		// 目录/链接标志来自 SFTP 属性本身，即使服务端没有给出权限位也应保留，
+		// 中继复制需要靠它拒绝目录。
+		if (source.IsDirectory) {
+			attributes.setIsDirectory(true);
+		}
+		if (source.IsSymlink) {
+			attributes.setIsSymlink(true);
+		}
+		// SFTP 只用 permissions 表达文件类型；没有 permissions 时权限位不可信。
 		if (source.Permissions != 0) {
 			const FileAttributes::Permissions permissions = FileAttributes::permissionsOf(source.Permissions);
 			attributes.setPermissions(permissions);
-			attributes.setIsDirectory(source.IsDirectory);
-			attributes.setIsSymlink(source.IsSymlink);
 			attributes.setIsReadOnly(!permissions.testAnyFlags(WritePermissions));
 			attributes.setIsExecutable(permissions.testAnyFlags(ExecutePermissions));
 		}
@@ -211,17 +216,13 @@ namespace {
 				this->finish(this->rejectedError());
 				return;
 			}
-			const QPointer<SshRemoveWalker> self(this);
-			QObject::connect(reply, &Visindigo::Network::SftpReply::succeeded, this, [self, path, reply]() {
-				if (self.isNull()) {
-					return;
-				}
+			QObject::connect(reply, &Visindigo::Network::SftpReply::succeeded, this, [this, path, reply]() {
 				const Visindigo::Network::SftpAttributes attributes = reply->getAttributes();
 				if (attributes.IsSymlink || !attributes.IsDirectory) {
-					self->submitRemove(path);
+					this->submitRemove(path);
 					return;
 				}
-				self->submitList(path);
+				this->submitList(path);
 			});
 			QObject::connect(reply, &Visindigo::Network::SftpReply::failed, this,
 				[this](const Visindigo::Network::SshError& error) { this->finish(error); });
@@ -242,22 +243,18 @@ namespace {
 				this->finish(this->rejectedError());
 				return;
 			}
-			const QPointer<SshRemoveWalker> self(this);
-			QObject::connect(reply, &Visindigo::Network::SftpReply::succeeded, this, [self, path, reply]() {
-				if (self.isNull()) {
-					return;
-				}
+			QObject::connect(reply, &Visindigo::Network::SftpReply::succeeded, this, [this, path, reply]() {
 				// 先压入"关"这一步，再压入子项；step() 从尾部取，所以子项会先被处理。
-				self->Steps.append(qMakePair(path, true));
+				this->Steps.append(qMakePair(path, true));
 				const QList<Visindigo::Network::SftpEntry> entries = reply->getEntries();
 				for (int i = entries.size() - 1; i >= 0; --i) {
 					const QString& name = entries.at(i).Name;
 					if (name == QLatin1String(".") || name == QLatin1String("..")) {
 						continue;
 					}
-					self->Steps.append(qMakePair(joinRemotePath(path, name), false));
+					this->Steps.append(qMakePair(joinRemotePath(path, name), false));
 				}
-				self->step();
+				this->step();
 			});
 			QObject::connect(reply, &Visindigo::Network::SftpReply::failed, this,
 				[this](const Visindigo::Network::SshError& error) { this->finish(error); });
@@ -540,36 +537,31 @@ namespace YSSCore::General {
 		if (request.getOperation() == FileOperation::Remove) {
 			// 先探属性再决定怎么删，因此走单独的遍历器，不用下面的一问一答路径。
 			this->markStarted(reply);
-			YSSSshFileSystemProvider* owner = this;
 			SshRemoveWalker* walker = new SshRemoveWalker(this->d->Session, target.getPath(),
-				[owner, reply](const std::optional<Visindigo::Network::SshError>& error) {
-					if (error.has_value()) {
-						// 遍历中途连接掉了：按"需要重新登录"上报，而不是笼统的配置错误。
-						if (!owner->isReady()) {
-							emit owner->connectionRequired();
-							owner->fail(reply, notConnectedError());
-							return;
-						}
-						owner->fail(reply, mapSshError(error.value()));
+				[this, reply](const std::optional<Visindigo::Network::SshError>& error) {
+					if (reply == nullptr) {
 						return;
 					}
-					owner->complete(reply, QByteArray(), QList<YSSFileEntry>(), YSSFileAttributes(), 0);
+					if (error.has_value()) {
+						// 遍历中途连接掉了：按"需要重新登录"上报，而不是笼统的配置错误。
+						if (!this->isReady()) {
+							emit this->connectionRequired();
+							this->fail(reply, notConnectedError());
+							return;
+						}
+						this->fail(reply, mapSshError(error.value()));
+						return;
+					}
+					this->complete(reply, QByteArray(), QList<YSSFileEntry>(), YSSFileAttributes(), 0);
 				}, this);
 			walker->start();
 			return;
 		}
 
-		Visindigo::Network::SftpRequest sftpRequest(toSftpOperation(request.getOperation()), target.getPath());
-		sftpRequest.setAutoDelete(false);
-		if (request.getOperation() == FileOperation::Write) {
-			sftpRequest.setData(request.getData());
-			sftpRequest.setRange(range.Offset, -1);
-		}
-		else if (request.getOperation() == FileOperation::Read) {
-			sftpRequest.setRange(range.Offset, range.Length);
-		}
-		else if (request.getOperation() == FileOperation::Rename
-			|| request.getOperation() == FileOperation::Move) {
+		const bool renameOperation = request.getOperation() == FileOperation::Rename
+			|| request.getOperation() == FileOperation::Move;
+		QString renameTargetPath;
+		if (renameOperation) {
 			const YSSURI targetPath = request.getTargetUri();
 			if (!isAcceptableSshTarget(this->d->Config, targetPath)) {
 				YSSFileError error;
@@ -579,35 +571,96 @@ namespace YSSCore::General {
 				this->fail(reply, error);
 				return;
 			}
-			sftpRequest.setTargetPath(targetPath.getPath());
+			renameTargetPath = targetPath.getPath();
 		}
 
-		Visindigo::Network::SftpReply* sftpReply = this->d->Session->sftp(sftpRequest);
-		if (sftpReply == nullptr) {
+		// 把真正要执行的 SFTP 请求提交出去并挂好回调。重命名前会先确认目标不存在，
+		// 因此这一步可能被延后到目标探测完成之后。
+		YSSSshFileSystemProvider* provider = this;
+		auto submitOperation = [provider, request, range, target, reply, renameTargetPath]() {
+			if (reply == nullptr) {
+				return;
+			}
+			Visindigo::Network::SftpRequest sftpRequest(toSftpOperation(request.getOperation()), target.getPath());
+			sftpRequest.setAutoDelete(false);
+			if (request.getOperation() == FileOperation::Write) {
+				sftpRequest.setData(request.getData());
+				sftpRequest.setRange(range.Offset, -1);
+			}
+			else if (request.getOperation() == FileOperation::Read) {
+				sftpRequest.setRange(range.Offset, range.Length);
+			}
+			else if (request.getOperation() == FileOperation::Rename
+				|| request.getOperation() == FileOperation::Move) {
+				sftpRequest.setTargetPath(renameTargetPath);
+			}
+
+			Visindigo::Network::SftpReply* sftpReply = provider->d->Session->sftp(sftpRequest);
+			if (sftpReply == nullptr) {
+				YSSFileError error;
+				error.setType(YSSFileError::ErrorType::InvalidConfiguration);
+				error.setMessage(QStringLiteral("The SSH session rejected the SFTP request"));
+				provider->fail(reply, error);
+				return;
+			}
+
+			provider->markStarted(reply);
+			QObject::connect(sftpReply, &Visindigo::Network::SftpReply::progressed, provider,
+				[provider, reply](qint64 transferred, qint64 total) {
+					provider->reportProgress(reply, transferred, total);
+				});
+			QObject::connect(sftpReply, &Visindigo::Network::SftpReply::succeeded, provider,
+				[provider, reply, sftpReply, target]() {
+					provider->complete(reply, sftpReply->getData(),
+						toEntries(sftpReply->getEntries(), target),
+						toAttributes(sftpReply->getAttributes()), sftpReply->getBytesTransferred(),
+						sftpReply->getTotalBytes());
+				});
+			QObject::connect(sftpReply, &Visindigo::Network::SftpReply::failed, provider,
+				[provider, reply](const Visindigo::Network::SshError& error) {
+					provider->fail(reply, mapSshError(error));
+				});
+			QObject::connect(sftpReply, &Visindigo::Network::SftpReply::finished, sftpReply,
+				&QObject::deleteLater);
+		};
+
+		if (!renameOperation) {
+			submitOperation();
+			return;
+		}
+
+		// SFTP 的重命名默认带 OVERWRITE 语义，直接提交会把已存在的目标文件覆盖掉。
+		// 先 LStat 目标：存在（包括悬空链接）就以 AlreadyExists 失败，只有确认不存在
+		// 才真正提交重命名，与本机后端的行为保持一致。
+		Visindigo::Network::SftpRequest statRequest(Visindigo::Network::SftpOperation::LStat, renameTargetPath);
+		statRequest.setAutoDelete(false);
+		Visindigo::Network::SftpReply* statReply = this->d->Session->sftp(statRequest);
+		if (statReply == nullptr) {
 			YSSFileError error;
 			error.setType(YSSFileError::ErrorType::InvalidConfiguration);
 			error.setMessage(QStringLiteral("The SSH session rejected the SFTP request"));
 			this->fail(reply, error);
 			return;
 		}
-
-		YSSSshFileSystemProvider* provider = this;
-		this->markStarted(reply);
-		QObject::connect(sftpReply, &Visindigo::Network::SftpReply::progressed, this,
-			[provider, reply](qint64 transferred, qint64 total) {
-				provider->reportProgress(reply, transferred, total);
+		QObject::connect(statReply, &Visindigo::Network::SftpReply::succeeded, this,
+			[this, reply, renameTargetPath]() {
+				YSSFileError error;
+				error.setType(YSSFileError::ErrorType::AlreadyExists);
+				error.setMessage(QStringLiteral("The target already exists"));
+				error.setDetail(renameTargetPath);
+				this->fail(reply, error);
 			});
-		QObject::connect(sftpReply, &Visindigo::Network::SftpReply::succeeded, this,
-			[provider, reply, sftpReply, target]() {
-				provider->complete(reply, sftpReply->getData(), toEntries(sftpReply->getEntries(), target),
-					toAttributes(sftpReply->getAttributes()), sftpReply->getBytesTransferred(),
-					sftpReply->getTotalBytes());
+		QObject::connect(statReply, &Visindigo::Network::SftpReply::failed, this,
+			[this, reply, submitOperation](const Visindigo::Network::SshError& error) {
+				const YSSFileError mapped = mapSshError(error);
+				if (mapped.getType() != YSSFileError::ErrorType::NotFound) {
+					// 目标状态未知时不要冒险覆盖。
+					this->fail(reply, mapped);
+					return;
+				}
+				submitOperation();
 			});
-		QObject::connect(sftpReply, &Visindigo::Network::SftpReply::failed, this,
-			[provider, reply](const Visindigo::Network::SshError& error) {
-				provider->fail(reply, mapSshError(error));
-			});
-		QObject::connect(sftpReply, &Visindigo::Network::SftpReply::finished, sftpReply,
+		QObject::connect(statReply, &Visindigo::Network::SftpReply::finished, statReply,
 			&QObject::deleteLater);
 	}
 }

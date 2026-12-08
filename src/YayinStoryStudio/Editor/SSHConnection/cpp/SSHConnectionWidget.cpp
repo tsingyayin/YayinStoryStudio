@@ -516,9 +516,10 @@ namespace YSS::Editor {
 			config.AuthMethod = Visindigo::Network::SshAuthMethod::Password;
 			config.Password = PasswordEdit->text();
 		}
-		// 指纹由本页按主插件配置里的记录自行比对，所以这里放开 libssh2 的 known_hosts
-		// 检查。未经确认的主机会在 hostKeyAccepted 里立刻断开，不会在其上做任何文件操作。
-		config.HostKeyPolicy = Visindigo::Network::SshHostKeyPolicy::Insecure;
+		// 主机密钥在认证之前校验：应用层记录过的指纹作为权威 pin 传给会话，
+		// 没有记录时由 Strict 策略拒绝未知主机，等用户在本页确认指纹后再重连。
+		config.HostKeyPolicy = Visindigo::Network::SshHostKeyPolicy::Strict;
+		config.TrustedHostKeyFingerprint = SSHConnectionWidget::findStoredFingerprint(authority);
 		config.ConnectTimeoutMs = 15000;
 		if (!fs->addSshConnection(config)) {
 			this->setStatus(VITRL("YSS::sshConnection.status.configRejected").arg(authority), true);
@@ -614,6 +615,7 @@ namespace YSS::Editor {
 		this->hideFingerprintPrompt();
 		AwaitingFingerprint.clear();
 		PendingHostKey = Visindigo::Network::SshHostKeyInfo();
+		PendingAuthority.clear();
 		if (!authority.isEmpty()) {
 			this->setStatus(
 				VITRL("YSS::sshConnection.status.fingerprintRejected").arg(authority), true);
@@ -623,28 +625,25 @@ namespace YSS::Editor {
 
 	void SSHConnectionWidget::onHostKeyAccepted(const QString& authority,
 		const Visindigo::Network::SshHostKeyInfo& info) {
-		if (!AwaitingFingerprint.isEmpty()) {
-			return;
+		// 能走到这里说明主机密钥已经通过校验（应用层指纹或 known_hosts）。
+		// 把这份已验证的指纹补进本页记录，供下次连接时作为 pin 使用。
+		if (SSHConnectionWidget::findStoredFingerprint(authority).isEmpty()) {
+			SSHConnectionWidget::storeFingerprint(authority, info);
 		}
-		const QString stored = SSHConnectionWidget::findStoredFingerprint(authority);
-		if (!stored.isEmpty()
-			&& stored.compare(info.FingerprintSha256, Qt::CaseInsensitive) == 0) {
-			return;
-		}
-		// 未记录或与记录不符：先断开，避免在未确认的主机上继续使用连接。
-		AwaitingFingerprint = authority;
-		PendingHostKey = info;
-		YSSCore::General::YSSUnifiedFileSystem::getInstance()->disconnectSsh(authority);
-		this->setBusy(false);
-		this->showFingerprintPrompt(authority, info);
-		this->setStatus(VITRL("YSS::sshConnection.status.needFingerprint").arg(authority));
-		this->refreshConnectionList();
 	}
 
 	void SSHConnectionWidget::onHostKeyRejected(const QString& authority,
 		const Visindigo::Network::SshHostKeyInfo& info) {
-		this->setStatus(VITRL("YSS::sshConnection.status.hostKeyRejected")
-			.arg(authority, info.KeyType, info.FingerprintSha256), true);
+		if (!AwaitingFingerprint.isEmpty()) {
+			return;
+		}
+		// 拒绝发生在认证之前：连接已经失败，这里只负责让用户确认指纹。
+		AwaitingFingerprint = authority;
+		PendingHostKey = info;
+		PendingAuthority.clear();
+		this->setBusy(false);
+		this->showFingerprintPrompt(authority, info);
+		this->setStatus(VITRL("YSS::sshConnection.status.needFingerprint").arg(authority), true);
 		this->refreshConnectionList();
 	}
 

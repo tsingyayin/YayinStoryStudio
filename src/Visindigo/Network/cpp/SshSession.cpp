@@ -603,23 +603,38 @@ namespace Visindigo::Network {
 		hostKey.Known = (checkResult == LIBSSH2_KNOWNHOST_CHECK_MATCH);
 		hostKey.Changed = (checkResult == LIBSSH2_KNOWNHOST_CHECK_MISMATCH);
 
+		// 应用层显式信任的指纹是权威来源：它必须与本次握手看到的密钥完全一致，
+		// 否则在认证之前就拒绝连接，避免把密码或密钥交给未经确认的主机。
+		const QString trustedFingerprint = config.TrustedHostKeyFingerprint.trimmed();
+		const bool hasTrustedFingerprint = !trustedFingerprint.isEmpty();
+		const bool trustedFingerprintMatches = hasTrustedFingerprint
+			&& !hostKey.FingerprintSha256.isEmpty()
+			&& trustedFingerprint.compare(hostKey.FingerprintSha256, Qt::CaseInsensitive) == 0;
 		bool hostKeyOk = false;
-		switch (config.HostKeyPolicy) {
-		case SshHostKeyPolicy::Insecure:
-			hostKeyOk = true;
-			break;
-		case SshHostKeyPolicy::TrustOnFirstUse:
-			hostKeyOk = !hostKey.Changed;
-			break;
-		case SshHostKeyPolicy::Strict:
-		case SshHostKeyPolicy::Unknown:
-		default:
-			hostKeyOk = hostKey.Known;
-			break;
+		if (hasTrustedFingerprint) {
+			hostKeyOk = trustedFingerprintMatches;
+		}
+		else {
+			switch (config.HostKeyPolicy) {
+			case SshHostKeyPolicy::Insecure:
+				hostKeyOk = true;
+				break;
+			case SshHostKeyPolicy::TrustOnFirstUse:
+				hostKeyOk = !hostKey.Changed;
+				break;
+			case SshHostKeyPolicy::Strict:
+			case SshHostKeyPolicy::Unknown:
+			default:
+				hostKeyOk = hostKey.Known;
+				break;
+			}
 		}
 
 		if (!hostKeyOk) {
-			const bool changed = hostKey.Changed;
+			// 有应用层指纹时，与指纹不一致本身就等同于"密钥已变化"，
+			// 即便本地 known_hosts 里没有记录，也应该按变化处理。
+			const bool changed = hostKey.Changed
+				|| (hasTrustedFingerprint && !trustedFingerprintMatches);
 			libssh2_knownhost_free(knownHosts);
 			emit this->hostKeyRejected(hostKey);
 			SshError hostKeyError = makeError(

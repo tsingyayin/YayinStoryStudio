@@ -188,7 +188,10 @@ namespace Visindigo::Network {
 		\li \b{PublicKeyPath} 公钥文件路径。私钥文件内嵌公钥时可留空。
 		\li \b{Passphrase} 私钥口令。私钥未加密时留空。
 		\li \b{KnownHostsPath} known_hosts 路径。留空时使用用户目录下的标准位置。
-		\li \b{HostKeyPolicy} 主机密钥校验策略。
+		\li \b{TrustedHostKeyFingerprint} 应用层显式信任的主机密钥 SHA256 指纹。
+		非空时它是权威来源：只有完全一致的密钥才会被接受，且校验发生在认证之前；
+		不一致时直接拒绝连接，不再回退到 known_hosts。
+		\li \b{HostKeyPolicy} 主机密钥校验策略。TrustedHostKeyFingerprint 为空时生效。
 		\li \b{ConnectTimeoutMs} 建立连接与认证的总超时毫秒数。
 		\li \b{KeepAliveIntervalMs} 保活探测间隔毫秒数，0 表示关闭保活。
 		\li \b{KeepAliveCountMax} 连续多少次保活无回应后判定连接失效。

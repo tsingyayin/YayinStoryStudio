@@ -93,6 +93,10 @@ namespace Visindigo::Network {
 		QString PublicKeyPath;
 		QString Passphrase;
 		QString KnownHostsPath;
+		// 应用层显式信任的主机密钥指纹（SHA256）。非空时它是权威来源：
+		// 只有与该指纹完全一致的主机密钥才会被接受，不再回退到 known_hosts；
+		// 指纹不一致时在认证之前就拒绝连接。留空时按 HostKeyPolicy 处理。
+		QString TrustedHostKeyFingerprint;
 		SshHostKeyPolicy HostKeyPolicy = SshHostKeyPolicy::Strict;
 		qint32 ConnectTimeoutMs = 15000;
 		qint32 KeepAliveIntervalMs = 20000;

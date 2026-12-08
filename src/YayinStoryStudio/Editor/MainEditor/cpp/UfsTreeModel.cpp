@@ -1,4 +1,5 @@
 #include <QtCore/qfileinfo.h>
+#include <QtCore/qhash.h>
 #include <QtGui/qicon.h>
 #include <QtWidgets/qfileiconprovider.h>
 #include <algorithm>
@@ -64,6 +65,9 @@ namespace YSS::Editor {
 		QIcon FileIcon;
 		quint64 NextToken = 0;
 		QList<QPair<YSSCore::General::YSSURI, std::function<void(const QModelIndex&)>>> PendingReveals;
+		// 已成功登记监听的目录。模型换根或销毁时要把它们全部取消，
+		// 否则本地后端的监听名额会随着切换项目不断累积。
+		QHash<QString, YSSCore::General::YSSURI> WatchedDirectories;
 
 		UfsTreeNode* nodeOf(const QModelIndex& index) const {
 			if (!index.isValid()) {
@@ -123,6 +127,8 @@ namespace YSS::Editor {
 		void requestListing(UfsTreeNode* node, bool force);
 		void applyEntries(UfsTreeNode* node, const QList<YSSCore::General::YSSFileEntry>& entries);
 		void processReveals();
+		void releaseWatchesFor(UfsTreeNode* node);
+		void releaseAllWatches();
 	};
 
 	void UfsTreeModelPrivate::requestListing(UfsTreeNode* node, bool force) {
@@ -167,6 +173,9 @@ namespace YSS::Editor {
 				if (!self->Watching) {
 					YSSCore::General::YSSFileError watchError;
 					self->Watching = YSSCore::General::YSSUnifiedFileSystem::getInstance()->watchDirectory(dirUri, &watchError);
+					if (self->Watching) {
+						this->WatchedDirectories.insert(dirUri.toString(), dirUri);
+					}
 				}
 				this->processReveals();
 				if (self->ReloadPending) {
@@ -220,6 +229,7 @@ namespace YSS::Editor {
 			}
 			if (!stillThere) {
 				q->beginRemoveRows(parentIndex, row, row);
+				this->releaseWatchesFor(node->Children[row].get());
 				node->Children.erase(node->Children.begin() + row);
 				q->endRemoveRows();
 			}
@@ -265,6 +275,28 @@ namespace YSS::Editor {
 		}
 	}
 
+	void UfsTreeModelPrivate::releaseWatchesFor(UfsTreeNode* node) {
+		if (node == nullptr) {
+			return;
+		}
+		for (const std::unique_ptr<UfsTreeNode>& child : node->Children) {
+			releaseWatchesFor(child.get());
+		}
+		const QString key = node->Uri.toString();
+		if (this->WatchedDirectories.remove(key)) {
+			YSSCore::General::YSSUnifiedFileSystem::getInstance()->unwatchDirectory(node->Uri);
+		}
+		node->Watching = false;
+	}
+
+	void UfsTreeModelPrivate::releaseAllWatches() {
+		const QList<YSSCore::General::YSSURI> watched = this->WatchedDirectories.values();
+		this->WatchedDirectories.clear();
+		for (const YSSCore::General::YSSURI& uri : watched) {
+			YSSCore::General::YSSUnifiedFileSystem::getInstance()->unwatchDirectory(uri);
+		}
+	}
+
 	UfsTreeModel::UfsTreeModel(QObject* parent) :QAbstractItemModel(parent) {
 		d = new UfsTreeModelPrivate();
 		d->q = this;
@@ -273,11 +305,13 @@ namespace YSS::Editor {
 	}
 
 	UfsTreeModel::~UfsTreeModel() {
+		d->releaseAllWatches();
 		delete d;
 	}
 
 	void UfsTreeModel::setRoot(const YSSCore::General::YSSURI& root) {
 		beginResetModel();
+		d->releaseAllWatches();
 		d->Root = std::make_unique<UfsTreeNode>();
 		d->Root->Uri = root;
 		d->Root->Name = root.getFileName();

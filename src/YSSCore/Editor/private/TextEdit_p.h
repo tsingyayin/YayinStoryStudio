@@ -291,6 +291,8 @@ namespace YSSCore::__Private__ {
 		bool ApplyingSuggestion = false;
 		YSSCore::__Private__::SuggestionWidget* SuggestionWidget = nullptr;
 		// 临时测试入口：编辑区右上角的小按钮，用来手动触发上面这套建议 UI。
+		// 发布状态不显示该按钮，需要调试建议 UI 时把下面的开关改为 true。
+		static constexpr bool EnableSuggestionTestButton = false;
 		QPushButton* TestButton = nullptr;
 		qint32 TestDemoIndex = 0;
 		qint32 HoverTimeout = 400;

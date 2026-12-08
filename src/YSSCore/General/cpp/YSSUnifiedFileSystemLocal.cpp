@@ -274,6 +274,116 @@ namespace {
 		return total;
 	}
 
+	#ifdef Q_OS_WIN
+	// 在 \a target 处创建一个指向 \a nativeLinkTarget 的目录联接（junction）。
+	// 与符号链接不同，创建目录联接不需要开发者模式或额外权限。
+	bool createLocalJunction(const QString& target, const QString& nativeLinkTarget,
+		YSSCore::General::YSSFileError* error) {
+		const QString nativeTarget = QDir::toNativeSeparators(target);
+		if (!::CreateDirectoryW(reinterpret_cast<LPCWSTR>(nativeTarget.utf16()), nullptr)) {
+			*error = makeLocalError(YSSCore::General::YSSFileError::ErrorType::PermissionDenied,
+				QStringLiteral("Cannot create the directory for the link"), target);
+			return false;
+		}
+		const HANDLE handle = ::CreateFileW(reinterpret_cast<LPCWSTR>(nativeTarget.utf16()),
+			GENERIC_WRITE, 0, nullptr, OPEN_EXISTING,
+			FILE_FLAG_OPEN_REPARSE_POINT | FILE_FLAG_BACKUP_SEMANTICS, nullptr);
+		if (handle == INVALID_HANDLE_VALUE) {
+			::RemoveDirectoryW(reinterpret_cast<LPCWSTR>(nativeTarget.utf16()));
+			*error = makeLocalError(YSSCore::General::YSSFileError::ErrorType::PermissionDenied,
+				QStringLiteral("Cannot open the link target for writing"), target);
+			return false;
+		}
+
+		const QString substitute = QStringLiteral("\\??\\") + nativeLinkTarget;
+		const QByteArray nameBytes(reinterpret_cast<const char*>(substitute.utf16()),
+			substitute.size() * static_cast<qsizetype>(sizeof(WCHAR)));
+		QByteArray pathBuffer;
+		pathBuffer.append(nameBytes);
+		pathBuffer.append('\0');
+		pathBuffer.append('\0');
+		pathBuffer.append(nameBytes);
+		pathBuffer.append('\0');
+		pathBuffer.append('\0');
+
+		// REPARSE_DATA_BUFFER 头 8 字节 + MountPointReparseBuffer 固定部分 8 字节 + 路径。
+		const int mountDataLength = 8 + pathBuffer.size();
+		QByteArray buffer(8 + mountDataLength, '\0');
+		*reinterpret_cast<ULONG*>(buffer.data()) = IO_REPARSE_TAG_MOUNT_POINT;
+		*reinterpret_cast<USHORT*>(buffer.data() + 4) = static_cast<USHORT>(mountDataLength);
+		*reinterpret_cast<USHORT*>(buffer.data() + 6) = 0;
+		USHORT* mount = reinterpret_cast<USHORT*>(buffer.data() + 8);
+		mount[0] = 0;
+		mount[1] = static_cast<USHORT>(nameBytes.size());
+		mount[2] = static_cast<USHORT>(nameBytes.size() + 2);
+		mount[3] = static_cast<USHORT>(nameBytes.size());
+		memcpy(buffer.data() + 16, pathBuffer.constData(), pathBuffer.size());
+
+		DWORD returned = 0;
+		const BOOL ok = ::DeviceIoControl(handle, FSCTL_SET_REPARSE_POINT, buffer.data(),
+			static_cast<DWORD>(buffer.size()), nullptr, 0, &returned, nullptr);
+		::CloseHandle(handle);
+		if (!ok) {
+			::RemoveDirectoryW(reinterpret_cast<LPCWSTR>(nativeTarget.utf16()));
+			*error = makeLocalError(YSSCore::General::YSSFileError::ErrorType::PermissionDenied,
+				QStringLiteral("Cannot create the junction"), target);
+			return false;
+		}
+		return true;
+	}
+	#endif
+
+	// 复制链接本身，不跟进目标。符号链接复制成符号链接；Windows 的目录联接没有
+	// symLinkTarget()，按解析后的目标重建一个目录联接。
+	bool copyLocalLink(const QString& source, const QString& target,
+		YSSCore::General::YSSFileError* error) {
+		const QFileInfo info(source);
+		QString linkTarget = info.symLinkTarget();
+		if (linkTarget.isEmpty()) {
+			linkTarget = QFileInfo(source).canonicalFilePath();
+		}
+		if (linkTarget.isEmpty()) {
+			*error = makeLocalError(YSSCore::General::YSSFileError::ErrorType::PermissionDenied,
+				QStringLiteral("Cannot resolve the link target"), source);
+			return false;
+		}
+		if (QDir::isRelativePath(linkTarget)) {
+			linkTarget = QDir(info.absolutePath()).absoluteFilePath(linkTarget);
+		}
+	#ifdef Q_OS_WIN
+		const QString nativeTarget = QDir::toNativeSeparators(target);
+		const QString nativeLink = QDir::toNativeSeparators(linkTarget);
+		if (info.isSymLink()) {
+			#ifndef SYMBOLIC_LINK_FLAG_ALLOW_UNPRIVILEGED_CREATE
+			#define SYMBOLIC_LINK_FLAG_ALLOW_UNPRIVILEGED_CREATE 0x2
+			#endif
+			DWORD flags = info.isDir() ? SYMBOLIC_LINK_FLAG_DIRECTORY : 0;
+			if (::CreateSymbolicLinkW(reinterpret_cast<LPCWSTR>(nativeTarget.utf16()),
+				reinterpret_cast<LPCWSTR>(nativeLink.utf16()),
+				flags | SYMBOLIC_LINK_FLAG_ALLOW_UNPRIVILEGED_CREATE)) {
+				return true;
+			}
+			// 没有开发者模式的系统不认 ALLOW_UNPRIVILEGED_CREATE，退回普通创建。
+			if (::CreateSymbolicLinkW(reinterpret_cast<LPCWSTR>(nativeTarget.utf16()),
+				reinterpret_cast<LPCWSTR>(nativeLink.utf16()), flags)) {
+				return true;
+			}
+			*error = makeLocalError(YSSCore::General::YSSFileError::ErrorType::PermissionDenied,
+				QStringLiteral("Cannot create the link"), source);
+			return false;
+		}
+		return createLocalJunction(target, nativeLink, error);
+	#else
+		Q_UNUSED(info);
+		if (!QFile::link(linkTarget, target)) {
+			*error = makeLocalError(YSSCore::General::YSSFileError::ErrorType::PermissionDenied,
+				QStringLiteral("Cannot create the link"), source);
+			return false;
+		}
+		return true;
+	#endif
+	}
+
 	// 分块复制单个文件。数据只在缓冲里过一遍，不整份读入内存。
 	bool copyLocalFile(const QString& source, const QString& target, quint64* transferred,
 		YSSCore::General::YSSFileError* error, const ProgressCallback& report) {
@@ -340,12 +450,14 @@ namespace {
 		for (const QFileInfo& child : children) {
 			const QString childSource = child.absoluteFilePath();
 			const QString childTarget = target + QLatin1Char('/') + child.fileName();
-			// 符号链接与目录联接按文件复制（只复制链接本身，不跟进目标）。
-			const bool isDirectory = child.isDir() && !child.isSymLink()
-				&& !isLocalReparsePoint(childSource);
-			const bool copied = isDirectory
-				? copyLocalTree(childSource, childTarget, transferred, error, report)
-				: copyLocalFile(childSource, childTarget, transferred, error, report);
+			// 符号链接与目录联接只复制链接本身，不跟进目标。
+			const bool isLink = child.isSymLink() || isLocalReparsePoint(childSource);
+			const bool isDirectory = child.isDir() && !isLink;
+			const bool copied = isLink
+				? copyLocalLink(childSource, childTarget, error)
+				: (isDirectory
+					? copyLocalTree(childSource, childTarget, transferred, error, report)
+					: copyLocalFile(childSource, childTarget, transferred, error, report));
 			if (!copied) {
 				return false;
 			}
@@ -370,8 +482,8 @@ namespace {
 				QStringLiteral("The target already exists"), target);
 			return outcome;
 		}
-		const bool sourceIsDirectory = sourceInfo.isDir() && !sourceInfo.isSymLink()
-			&& !isLocalReparsePoint(source);
+		const bool sourceIsLink = sourceInfo.isSymLink() || isLocalReparsePoint(source);
+		const bool sourceIsDirectory = sourceInfo.isDir() && !sourceIsLink;
 		// 目录复制到自身内部会无限递归，直接拒绝。
 		const QString cleanSource = QDir::cleanPath(sourceInfo.absoluteFilePath());
 		const QString cleanTarget = QDir::cleanPath(QFileInfo(target).absoluteFilePath());
@@ -386,7 +498,7 @@ namespace {
 		}
 
 		if (moveSource) {
-			const bool renamed = sourceIsDirectory
+			const bool renamed = (sourceIsDirectory || (sourceIsLink && sourceInfo.isDir()))
 				? QDir().rename(source, target)
 				: QFile::rename(source, target);
 			if (renamed) {
@@ -404,6 +516,13 @@ namespace {
 			if (!copyLocalTree(source, target, &transferred, &outcome.Error, report)) {
 				YSSFileError cleanupError;
 				removeLocalRecursive(target, &cleanupError);
+				outcome.Bytes = 0;
+				return outcome;
+			}
+		}
+		else if (sourceIsLink) {
+			if (!copyLocalLink(source, target, &outcome.Error)) {
+				removeLocalFileOrLink(target);
 				outcome.Bytes = 0;
 				return outcome;
 			}
@@ -616,6 +735,13 @@ namespace {
 					QStringLiteral("No such file or directory"), detail);
 				return outcome;
 			}
+			const QFileInfo targetInfo(targetPath);
+			if (targetInfo.exists() || targetInfo.isSymLink()) {
+				// 与复制/移动保持一致：重命名不允许覆盖已有目标。
+				outcome.Error = makeLocalError(YSSFileError::ErrorType::AlreadyExists,
+					QStringLiteral("The target already exists"), targetPath);
+				return outcome;
+			}
 			bool renamed = false;
 			if (QFileInfo(target).isDir()) {
 				renamed = QDir().rename(target, targetPath);
@@ -749,6 +875,10 @@ namespace YSSCore::General {
 		YSSUnifiedFileSystem::CanRecycle，网络映射盘、光驱等位置没有回收站。
 		Qt 资源（\c{qrc}）解析出来的不是本机路径，因此也不会置这一位。
 
+		监听能力不对路径做同步探测：有本地路径就报告支持，实际能否监听由
+		watchDirectory()/watchFile() 的返回值决定。这样 getCapabilities() 不会在
+		离线的网络盘上阻塞调用线程。
+
 		\a uri 文件身份。
 
 		return 能力集合。
@@ -762,13 +892,11 @@ namespace YSSCore::General {
 			if (localPathSupportsRecycle(uri.getLocalPath())) {
 				capabilities |= YSSUnifiedFileSystem::Capability::CanRecycle;
 			}
-			// 目录监听只对真实存在的本机目录有意义。
-			const QString watchPath = uri.getLocalPath();
-			if (!watchPath.isEmpty() && QFileInfo(watchPath).isDir()) {
+			// 监听能力不做同步文件探测：getCapabilities() 会在每次请求的能力检查里被调用，
+			// 在离线的网络盘上 QFileInfo 可能阻塞界面线程。这里对任何有本地路径的 URI
+			// 乐观地报告支持，真正的目录/文件校验由 watchDirectory()/watchFile() 完成。
+			if (!uri.getLocalPath().isEmpty()) {
 				capabilities |= YSSUnifiedFileSystem::Capability::CanWatchDirectory;
-			}
-			// 文件监听只对真实存在的本机文件有意义。
-			if (!watchPath.isEmpty() && QFileInfo(watchPath).isFile()) {
 				capabilities |= YSSUnifiedFileSystem::Capability::CanWatchFile;
 			}
 			return capabilities;
@@ -1053,10 +1181,13 @@ namespace YSSCore::General {
 
 		\a request 操作参数。
 		\a range 本次要读写的区间。
-		\a reply 结果对象。
+		\a reply 结果对象。调用方必须保证它在请求结束前不被销毁。
 	*/
 	void YSSLocalFileSystemProvider::runRequest(const YSSFileSystemRequest& request,
 		const YSSFileSystemDataRange& range, YSSFileSystemReply* reply) {
+		if (reply == nullptr) {
+			return;
+		}
 		this->markStarted(reply);
 		const YSSLocalOutcome outcome = computeLocal(request,
 			[this, reply](qint64 transferred, qint64 total) {

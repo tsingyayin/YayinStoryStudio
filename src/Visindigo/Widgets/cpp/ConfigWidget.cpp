@@ -98,6 +98,9 @@ namespace Visindigo::__Private__ {
 		TextEditDefault.clear();
 		ColorDialogDefault.clear();
 		FileButtons.clear();
+		// 旧控件已经销毁，按裸指针索引的首选宽度也必须一起丢弃，否则会残留
+		// 已释放控件的条目，且新控件复用同一地址时可能读到过期宽度。
+		ControlPreferredWidth.clear();
 		QList<Visindigo::Utility::JsonConfig> widget = cwJson.getArray("widget");
 		SettingsWidget = spawnWidget(widget);
 		for (QWidget* w : SettingsWidget) {

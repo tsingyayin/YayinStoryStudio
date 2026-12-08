@@ -166,12 +166,15 @@ namespace YSSCore::Editor {
 		connect(d->SuggestionWidget, &YSSCore::__Private__::SuggestionWidget::rejected,
 			this->d, [this]() { this->d->dismissSuggestion(true); });
 		// 临时测试入口：点一次弹出建议，再点收起，交替演示行内建议与多行建议。
-		d->TestButton = new QPushButton(QStringLiteral("T"), d->Text->viewport());
-		d->TestButton->setFocusPolicy(Qt::NoFocus);
-		d->TestButton->setFixedSize(22, 20);
-		d->TestButton->setToolTip(QStringLiteral("Test inlay suggestions"));
-		connect(d->TestButton, &QPushButton::clicked, this, [this]() { d->runSuggestionDemo(); });
-		d->positionTestButton();
+		// 发布状态不显示该按钮，需要调试建议 UI 时把 EnableSuggestionTestButton 改为 true。
+		if constexpr (YSSCore::__Private__::TextEditPrivate::EnableSuggestionTestButton) {
+			d->TestButton = new QPushButton(QStringLiteral("T"), d->Text->viewport());
+			d->TestButton->setFocusPolicy(Qt::NoFocus);
+			d->TestButton->setFixedSize(22, 20);
+			d->TestButton->setToolTip(QStringLiteral("Test inlay suggestions"));
+			connect(d->TestButton, &QPushButton::clicked, this, [this]() { d->runSuggestionDemo(); });
+			d->positionTestButton();
+		}
 		d->Text->installEventFilter(d);
 		d->Text->viewport()->setMouseTracking(true);
 		d->Text->viewport()->installEventFilter(d);
