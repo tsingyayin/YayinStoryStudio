@@ -377,7 +377,6 @@ namespace YSSCore::General {
 		}
 
 	/*!
-	/*!
 		\since YSS 0.18.0
 
 		判断后端是否可用。只有连接建立之后才为真；配置完整但未连接时为假。
@@ -487,8 +486,6 @@ namespace YSSCore::General {
 	}
 
 	/*!
-
-	/*!
 		\since YSS 0.18.0
 
 		提交操作。未连接或路径越界时立刻失败。
@@ -585,7 +582,10 @@ namespace YSSCore::General {
 			YSSFileSystemReply* current = provider->liveReply(id);
 			if (current == nullptr) {
 				// 结果对象已经没了，不必再向远端发起这次操作；但仍要把请求收尾。
-				provider->fail(id, nullptr, notConnectedError());
+				YSSFileError abandoned;
+				abandoned.setType(YSSFileError::ErrorType::Aborted);
+				abandoned.setMessage(QStringLiteral("The request was abandoned by the caller"));
+				provider->fail(id, nullptr, abandoned);
 				return;
 			}
 			Visindigo::Network::SftpRequest sftpRequest(toSftpOperation(request.getOperation()), target.getPath());

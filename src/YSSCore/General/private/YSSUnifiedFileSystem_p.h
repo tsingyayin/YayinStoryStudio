@@ -150,7 +150,6 @@ namespace YSSCore::General {
 		void runRequest(const YSSFileSystemRequest& request, const YSSFileSystemDataRange& range,
 			quint64 id);
 		void deliverResult(quint64 id);
-		virtual void onReplyDestroyed(quint64 id) override;
 		// 首次登记监听时创建 QFileSystemWatcher 与去抖定时器。
 		void ensureWatcher();
 		// QFileSystemWatcher 的原始回调：登记路径，等去抖窗口结束再统一发信号。

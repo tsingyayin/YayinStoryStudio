@@ -350,6 +350,9 @@ namespace {
 		QHash<QString, int> SelfWriteCounts;
 		// 写入结束之后的抑制窗口。文件系统通知往往晚于写入返回，用一个短窗口收尾。
 		QHash<QString, qint64> SelfWriteGraceUntil;
+		// 还需要解除抑制窗口的结果对象编号。finished 与 destroyed 都可能触发解除，
+		// 用编号去重：destroyed 时结果对象的私有数据已经析构，不能再碰它。
+		QSet<quint64> SelfWritePending;
 		static constexpr qint64 SelfWriteGraceMs = 1500;
 		// 成功结束的读写操作累计字节数，见 getTransferredBytes()。
 		// 合计与按 Provider 分项各存一份：删除连接后历史统计仍然保留。
@@ -487,7 +490,11 @@ namespace {
 		\since YSS 0.18.0
 
 		结果对象被销毁时的回调。默认什么也不做；需要清理自己在这条请求上的在途状态
-		（例如本机后端按编号暂存的结果）的后端可以重写它。
+		的后端可以重写它。
+
+		这不是请求的收尾点。重写时不要在这里提前发出 finished()：门面靠这个信号释放
+		请求占用的 URI，提前发会让同一路径上的后续请求和尚未结束的操作交叉。真正的
+		收尾仍然由操作自然结束时的 complete()/fail() 负责，那时 reply 传 nullptr 即可。
 
 		\a id 被销毁的结果对象编号。
 	*/
@@ -1222,11 +1229,14 @@ namespace {
 				}
 			}
 			if (!selfWriteKeys.isEmpty()) {
-				auto release = [this, reply, selfWriteKeys]() {
-					if (reply->d->SelfWriteReleased) {
+				// 这里只按编号记录，绝不在 destroyed 回调里碰 reply 本身：
+				// 那时它的私有数据已经被析构了。
+				const quint64 replyId = reply->getId();
+				this->d->SelfWritePending.insert(replyId);
+				auto release = [this, replyId, selfWriteKeys]() {
+					if (!this->d->SelfWritePending.remove(replyId)) {
 						return;
 					}
-					reply->d->SelfWriteReleased = true;
 					this->d->releaseSelfWrite(selfWriteKeys);
 				};
 				QObject::connect(reply, &YSSFileSystemReply::finished, this, release);
@@ -1362,9 +1372,11 @@ namespace {
 		QObject::connect(reply, &QObject::destroyed, this, [this, taskId]() {
 			this->d->TaskReplies.remove(taskId);
 			// 排队中的条目持有裸 reply 指针，必须同步移除。
+			bool wasPending = false;
 			for (int i = this->d->Pending.size() - 1; i >= 0; --i) {
 				if (this->d->Pending.at(i).Id == taskId) {
 					this->d->Pending.removeAt(i);
+					wasPending = true;
 				}
 			}
 			// 如果这是一个中继请求，它正在等后端回调，不能继续下去。这里仍按正常失败
@@ -1376,6 +1388,14 @@ namespace {
 				error.setType(YSSFileError::ErrorType::Aborted);
 				error.setMessage(QStringLiteral("The reply was destroyed before the transfer finished"));
 				this->d->finishTransfer(taskId, false, error);
+			}
+			else if (wasPending and !this->d->RunningKeys.contains(taskId)) {
+				// 还没交给后端就没了：任务表也要一起清，否则任务列表里会留下一条
+				// 永远停在排队状态的任务。
+				if (this->d->Tasks.remove(taskId) > 0) {
+					this->d->TaskProviderIds.remove(taskId);
+					emit this->taskFinished(taskId, false);
+				}
 			}
 			this->d->schedulePending();
 		});
@@ -2663,50 +2683,62 @@ namespace {
 			return;
 		}
 		this->Scheduling = true;
-		QSet<QString> blockedKeys;
-		for (int i = 0; i < this->Pending.size();) {
-			const PendingTask item = this->Pending.at(i);
-			if (!item.Reply) {
-				this->Pending.removeAt(i);
-				this->Tasks.remove(item.Id);
-				this->TaskProviderIds.remove(item.Id);
-				continue;
-			}
-			bool blocked = false;
-			for (const QString& key : item.Keys) {
-				if (this->BusyKeys.contains(key) || blockedKeys.contains(key)) {
-					blocked = true;
-					break;
+		// 一次放行可能同步结束（后端立刻失败），从而释放出新的 URI 键。只要本轮
+		// 真的提交过请求，就再扫一遍，直到没有可放行的为止；否则同一 URI 上排在
+		// 后面的请求要等下一次外部事件才会被调度。
+		// 预算防止反向死循环：若有监听者在 taskFinished 里立刻重新提交请求，每一趟
+		// 都会"放行成功"，没有上限的话这里会永远转下去。
+		int budget = this->Pending.size() + 32;
+		bool dispatched = true;
+		while (dispatched and !this->Pending.isEmpty() and budget > 0) {
+			dispatched = false;
+			QSet<QString> blockedKeys;
+			for (int i = 0; i < this->Pending.size();) {
+				const PendingTask item = this->Pending.at(i);
+				if (!item.Reply) {
+					this->Pending.removeAt(i);
+					this->Tasks.remove(item.Id);
+					this->TaskProviderIds.remove(item.Id);
+					continue;
 				}
-			}
-			if (blocked) {
+				bool blocked = false;
 				for (const QString& key : item.Keys) {
-					blockedKeys.insert(key);
+					if (this->BusyKeys.contains(key) || blockedKeys.contains(key)) {
+						blocked = true;
+						break;
+					}
 				}
-				++i;
-				continue;
-			}
-			this->Pending.removeAt(i);
-			for (const QString& key : item.Keys) {
-				this->BusyKeys.insert(key);
-			}
-			this->RunningKeys.insert(item.Id, item.Keys);
-			{
-				qint64 waitedMs = 0;
-				const auto taskIt = this->Tasks.constFind(item.Id);
-				if (taskIt != this->Tasks.constEnd()) {
-					waitedMs = QDateTime::currentMSecsSinceEpoch() - taskIt.value().getQueuedAtMs();
+				if (blocked) {
+					for (const QString& key : item.Keys) {
+						blockedKeys.insert(key);
+					}
+					++i;
+					continue;
 				}
-				YSSUFS->debug() << "dispatch" << describeRequest(item.Id, item.Request.getOperation(),
-					item.Request.getUri(), item.Request.getTargetUri())
-					<< QStringLiteral("(queued %1 ms)").arg(waitedMs);
+				this->Pending.removeAt(i);
+				for (const QString& key : item.Keys) {
+					this->BusyKeys.insert(key);
+				}
+				this->RunningKeys.insert(item.Id, item.Keys);
+				dispatched = true;
+				--budget;
+				{
+					qint64 waitedMs = 0;
+					const auto taskIt = this->Tasks.constFind(item.Id);
+					if (taskIt != this->Tasks.constEnd()) {
+						waitedMs = QDateTime::currentMSecsSinceEpoch() - taskIt.value().getQueuedAtMs();
+					}
+					YSSUFS->debug() << "dispatch" << describeRequest(item.Id, item.Request.getOperation(),
+						item.Request.getUri(), item.Request.getTargetUri())
+						<< QStringLiteral("(queued %1 ms)").arg(waitedMs);
+				}
+				// 跨后端（或后端不原生支持）的复制/移动由门面分块中继，不交给后端。
+				if (this->Transfers.contains(item.Id)) {
+					this->startTransfer(item.Id);
+					continue;
+				}
+				item.Provider->execute(item.Request, YSSFileSystemDataRange(), item.Reply);
 			}
-			// 跨后端（或后端不原生支持）的复制/移动由门面分块中继，不交给后端。
-			if (this->Transfers.contains(item.Id)) {
-				this->startTransfer(item.Id);
-				continue;
-			}
-			item.Provider->execute(item.Request, YSSFileSystemDataRange(), item.Reply);
 		}
 		this->Scheduling = false;
 	}

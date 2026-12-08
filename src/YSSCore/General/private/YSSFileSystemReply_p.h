@@ -42,9 +42,6 @@ namespace YSSCore::General {
 		YSSFileError Error;
 		bool Finished = false;
 		bool AutoDelete = true;
-		// UFS 自身写入抑制窗口只解除一次：finished 与 destroyed 都可能触发，
-		// 用这个标记避免重复进入，也不引入额外的智能指针。
-		bool SelfWriteReleased = false;
 	};
 }
 #endif // YSSCore_General_private_YSSFileSystemReply_p_h

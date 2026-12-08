@@ -1208,7 +1208,12 @@ namespace YSSCore::General {
 	/*!
 		\since YSS 0.18.0
 
-		在结果对象所属线程里把算好的结果交给它。结果对象已经被调用方销毁时丢弃。
+		在结果对象所属线程里把算好的结果交给它。结果对象已经被调用方销毁时丢弃数据，
+		但仍要照常通知门面这条请求已经结束。
+
+		这是本机请求唯一的收尾点：工作线程算完后一定会走到这里，因此不能因为结果对象
+		没了就提前返回——那样门面会永久占着这条请求的 URI，同一路径上的后续请求会
+		一直排在它后面。
 
 		\a id 请求编号。
 	*/
@@ -1229,17 +1234,5 @@ namespace YSSCore::General {
 		else {
 			this->fail(id, reply, outcome.Error);
 		}
-	}
-
-	/*!
-		\since YSS 0.18.0
-
-		结果对象被销毁时清掉可能还挂在工作线程里的结果，避免表随取消的请求增长。
-
-		\a id 请求编号。
-	*/
-	void YSSLocalFileSystemProvider::onReplyDestroyed(quint64 id) {
-		QMutexLocker locker(&this->d->Mutex);
-		this->d->Outcomes.remove(id);
 	}
 }
