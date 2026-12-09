@@ -53,7 +53,14 @@ namespace Visindigo::Utility {
 		static void copyDir(const QString& srcPath, const QString& dstPath, bool rinse = true, bool overwrite = false);
 		static void moveDir(const QString& srcPath, const QString& dstPath, bool rinse = true, bool overwrite = false);
 		static bool isPathInDir(const QString& path, const QString& dir);
+		static bool isPathUnder(const QString& path, const QString& dir);
+		static bool isPathCaseSensitive();
 		static QString getFileMD5(const QString& filePath);
+	public:
+		// 链接与回收站相关的平台差异
+		static bool isReparsePoint(const QString& path);
+		static bool canMoveToTrash(const QString& path);
+		static bool removeFileOrLink(const QString& path);
 	};
 }
 

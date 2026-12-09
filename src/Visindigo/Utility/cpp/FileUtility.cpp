@@ -14,6 +14,9 @@
 #include <QtCore/qurl.h>
 #include <QtCore/qcryptographichash.h>
 #include <QtGui/qdesktopservices.h>
+#ifdef Q_OS_WIN
+#include <qt_windows.h>
+#endif
 #include "General/Log.h"
 #include "Utility/FileOperation.h"
 #include "Utility/FileUtility.h"
@@ -259,20 +262,28 @@ namespace Visindigo::Utility {
 
 	/*!
 		\since Visindigo 0.13.0
-		\a root 根目录
+		\a root 根目录或文件路径
 
-		return 指定目录下的文件大小，单位为字节。如果目录不存在，则返回0。
+		return 指定目录下所有内容的总字节数；\a root 本身是文件或链接时返回它的大小。
+		路径不存在时返回 0。
+
+		自0.18起，统计包含隐藏项，但不包括符号链接与目录联接，以避免无限递归。
 	*/
 	qint64 FileUtility::sizeBytes(const QString& root) {
-		QDir dir(root);
-		qint64 s = 0;
-		for (QFileInfo fileInfo : dir.entryInfoList(QDir::Files)) {
-			s += fileInfo.size();
+		const QFileInfo info(root);
+		if (!info.exists() && !info.isSymLink()) {
+			return 0;
 		}
-		for (QString subDir : dir.entryList(QDir::Dirs | QDir::NoDotAndDotDot)) {
-			s += sizeBytes(root + QDir::separator() + subDir);
+		if (info.isSymLink() || FileUtility::isReparsePoint(root) || !info.isDir()) {
+			return info.size() > 0 ? info.size() : 0;
 		}
-		return s;
+		qint64 total = 0;
+		const QFileInfoList children = QDir(root).entryInfoList(
+			QDir::NoDotAndDotDot | QDir::AllEntries | QDir::Hidden | QDir::System);
+		for (const QFileInfo& child : children) {
+			total += sizeBytes(child.absoluteFilePath());
+		}
+		return total;
 	}
 
 	/*!
@@ -577,8 +588,12 @@ namespace Visindigo::Utility {
 				if (excludeSet.contains(QDir::cleanPath(entry.absoluteFilePath()))) {
 					continue;
 				}
-				if (entry.isDir() && !entry.isSymLink()) {
+				const bool isLink = entry.isSymLink() || FileUtility::isReparsePoint(entry.absoluteFilePath());
+				if (entry.isDir() && !isLink) {
 					removeContents(QDir(entry.absoluteFilePath()));
+				}
+				else if (isLink) {
+					FileUtility::removeFileOrLink(entry.absoluteFilePath());
 				}
 				else {
 					QFile::remove(entry.absoluteFilePath());
@@ -664,6 +679,120 @@ namespace Visindigo::Utility {
 		QString absPath = QDir::cleanPath(pathInfo.absoluteFilePath());
 		QString absDir = QDir::cleanPath(dirInfo.absoluteFilePath());
 		return absPath.startsWith(absDir + QDir::separator());
+	}
+
+	/*!
+		\since Visindigo 0.18.0
+		\a path 文件或目录路径
+		\a dir 目录路径
+
+		return path 等于 dir 或位于 dir 之下时返回 true。
+		比较使用规范后的绝对路径比较，并尊重大小写。与 isPathInDir() 相比，
+		本函数不要求路径是实际存在的。
+	*/
+	bool FileUtility::isPathUnder(const QString& path, const QString& dir) {
+		if (path.isEmpty() || dir.isEmpty()) {
+			return false;
+		}
+		const QString cleanPath = QDir::cleanPath(QFileInfo(path).absoluteFilePath());
+		const QString cleanDir = QDir::cleanPath(QFileInfo(dir).absoluteFilePath());
+		const Qt::CaseSensitivity cs = isPathCaseSensitive() ? Qt::CaseSensitive : Qt::CaseInsensitive;
+		if (cleanPath.compare(cleanDir, cs) == 0) {
+			return true;
+		}
+		return cleanPath.startsWith(cleanDir + QLatin1Char('/'), cs);
+	}
+
+	/*!
+		\since Visindigo 0.18.0
+
+		return 当前平台的路径是否区分大小写。Windows 为 false，其余平台为 true。
+	*/
+	bool FileUtility::isPathCaseSensitive() {
+	#ifdef Q_OS_WIN
+		return false;
+	#else
+		return true;
+	#endif
+	}
+
+	/*!
+		\since Visindigo 0.18.0
+		\a path 文件或目录路径
+
+		return 该路径是否为 Windows 的重解析点（符号链接、目录联接等）。在其余平台上恒为 false。
+
+		提出此函数，是由于QFileInfo::isSymLink()不能正确处理 Windows 的目录联接。
+	*/
+	bool FileUtility::isReparsePoint(const QString& path) {
+	#ifdef Q_OS_WIN
+		if (path.isEmpty()) {
+			return false;
+		}
+		const QString native = QDir::toNativeSeparators(path);
+		const DWORD attributes = ::GetFileAttributesW(reinterpret_cast<LPCWSTR>(native.utf16()));
+		return attributes != INVALID_FILE_ATTRIBUTES && (attributes & FILE_ATTRIBUTE_REPARSE_POINT) != 0;
+	#else
+		Q_UNUSED(path);
+		return false;
+	#endif
+	}
+
+	/*!
+		\since Visindigo 0.18.0
+		\a path 文件或目录路径
+
+		return 该位置能否把文件移入回收站。
+
+		在 Windows 上，只有固定卷和可移动卷才支持回收站；网络卷、光盘、虚拟磁盘等不支持回收站，
+		因此回收站实际上并不总是可用。
+
+		\note 此函数只按卷类型判断，不检查路径本身是否存在。如果一个可以存在的卷被手动设置了0字节的回收站大小，
+		则此函数仍然会返回true，但实际移动到回收站时将会失败。
+	*/
+	bool FileUtility::canMoveToTrash(const QString& path) {
+		if (path.isEmpty()) {
+			return false;
+		}
+	#ifdef Q_OS_WIN
+		const QString native = QDir::toNativeSeparators(path);
+		if (native.size() < 2) {
+			return false;
+		}
+		QString root = native.left(3);
+		if (!root.endsWith(QLatin1Char('\\'))) {
+			root = native.left(2) + QLatin1Char('\\');
+		}
+		const UINT type = ::GetDriveTypeW(reinterpret_cast<LPCWSTR>(root.utf16()));
+		return type == DRIVE_FIXED || type == DRIVE_REMOVABLE;
+	#else
+		Q_UNUSED(path);
+		return true;
+	#endif
+	}
+
+	/*!
+		\since Visindigo 0.18.0
+		\a path 文件或链接路径
+
+		删除目标。当目标属于链接时，只删除链接本身。
+
+		return 删除成功返回 true。
+	*/
+	bool FileUtility::removeFileOrLink(const QString& path) {
+		if (!FileUtility::isReparsePoint(path)) {
+			return QFile::remove(path);
+		}
+	#ifdef Q_OS_WIN
+		const QString native = QDir::toNativeSeparators(path);
+		// 目录联接用 RemoveDirectoryW 才只删链接；符号链接两者皆可。
+		if (::RemoveDirectoryW(reinterpret_cast<LPCWSTR>(native.utf16()))) {
+			return true;
+		}
+		return ::DeleteFileW(reinterpret_cast<LPCWSTR>(native.utf16())) != 0;
+	#else
+		return QFile::remove(path);
+	#endif
 	}
 
 	/*!

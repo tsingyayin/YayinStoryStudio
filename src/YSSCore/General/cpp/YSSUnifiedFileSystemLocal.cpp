@@ -24,11 +24,13 @@
 #ifdef Q_OS_WIN
 #include <qt_windows.h>
 #endif
+#include <Utility/FileUtility.h>
 #include "General/private/YSSUnifiedFileSystem_p.h"
 
 namespace {
 	using FileOperation = YSSCore::General::YSSUnifiedFileSystem::Operation;
 	using ProgressCallback = std::function<void(qint64, qint64)>;
+	using Visindigo::Utility::FileUtility;
 
 	// 读写分块大小与进度节流阈值。
 	constexpr qint64 LocalChunkBytes = 64 * 1024;
@@ -70,91 +72,29 @@ namespace {
 		std::function<void()> Function;
 	};
 
-	// 本机路径是否区分大小写。Windows 的盘符路径不区分，其余平台区分。
-	bool localPathIsCaseSensitive() {
-	#ifdef Q_OS_WIN
-		return false;
-	#else
-		return true;
-	#endif
-	}
-
 	// 监听表里使用的路径键。Windows 上路径不区分大小写，统一折叠成小写，否则
 	// 同一目录用不同大小写登记会出现两条记录：既白占监听名额，解除时也只能解掉
 	// 其中一条，另一条永远留着。
 	QString watchPathKey(const QString& path) {
 		QString key = QDir::cleanPath(path);
-		if (not localPathIsCaseSensitive()) {
+		if (!FileUtility::isPathCaseSensitive()) {
 			key = key.toCaseFolded();
 		}
 		return key;
-	}
-
-	// 该位置能否进回收站。
-	// 能力位只能按 URI 判定，而回收站是卷级别的特性：Windows 上网络映射盘没有回收站，
-	// moveToTrash 会直接失败（甚至退化成永久删除），因此按卷类型先拒掉。
-	// 其余平台交给 QFile::moveToTrash，失败时由 Recycle 分支返回 NotSupported。
-	bool localPathSupportsRecycle(const QString& path) {
-		if (path.isEmpty()) {
-			return false;
-		}
-	#ifdef Q_OS_WIN
-		const QString native = QDir::toNativeSeparators(path);
-		if (native.size() < 2) {
-			return false;
-		}
-		QString root = native.left(3);
-		if (!root.endsWith(QLatin1Char('\\'))) {
-			root = native.left(2) + QLatin1Char('\\');
-		}
-		const UINT type = ::GetDriveTypeW(reinterpret_cast<LPCWSTR>(root.utf16()));
-		return type == DRIVE_FIXED || type == DRIVE_REMOVABLE;
-	#else
-		Q_UNUSED(path);
-		return true;
-	#endif
-	}
-
-	// 是否为"重解析点"（符号链接、目录联接等）。Windows 上 QFileInfo::isSymLink() 只认
-	// 符号链接，不认目录联接，而两者都不能跟进——否则会删到链接目标里去。
-	bool isLocalReparsePoint(const QString& path) {
-	#ifdef Q_OS_WIN
-		const QString native = QDir::toNativeSeparators(path);
-		const DWORD attributes = ::GetFileAttributesW(reinterpret_cast<LPCWSTR>(native.utf16()));
-		return attributes != INVALID_FILE_ATTRIBUTES && (attributes & FILE_ATTRIBUTE_REPARSE_POINT) != 0;
-	#else
-		Q_UNUSED(path);
-		return false;
-	#endif
-	}
-
-	// 删除文件或链接本身（不跟进目标）。
-	bool removeLocalFileOrLink(const QString& path) {
-		if (isLocalReparsePoint(path)) {
-	#ifdef Q_OS_WIN
-			const QString native = QDir::toNativeSeparators(path);
-			// 目录联接用 RemoveDirectoryW 才只删链接；符号链接两者皆可。
-			if (::RemoveDirectoryW(reinterpret_cast<LPCWSTR>(native.utf16()))) {
-				return true;
-			}
-			return ::DeleteFileW(reinterpret_cast<LPCWSTR>(native.utf16())) != 0;
-	#endif
-		}
-		return QFile::remove(path);
 	}
 
 	// 递归删除。符号链接与目录联接只删链接本身，绝不跟进目标——否则一个指向目录的
 	// 链接会把目标目录里的内容一起删掉。
 	bool removeLocalRecursive(const QString& path, YSSCore::General::YSSFileError* error) {
 		const QFileInfo info(path);
-		const bool isLink = info.isSymLink() || isLocalReparsePoint(path);
+		const bool isLink = info.isSymLink() || FileUtility::isReparsePoint(path);
 		if (!info.exists() && !isLink) {
 			*error = makeLocalError(YSSCore::General::YSSFileError::ErrorType::NotFound,
 				QStringLiteral("No such file or directory"), path);
 			return false;
 		}
 		if (isLink || !info.isDir()) {
-			if (!removeLocalFileOrLink(path)) {
+			if (!FileUtility::removeFileOrLink(path)) {
 				*error = makeLocalError(YSSCore::General::YSSFileError::ErrorType::PermissionDenied,
 					QStringLiteral("Cannot remove the file"), path);
 				return false;
@@ -244,7 +184,7 @@ namespace {
 		attributes.setIsDirectory(info.isDir());
 		// 目录联接（junction）在 Windows 上不被 QFileInfo::isSymLink() 识别，但它同样是
 		// 重解析点：跨后端中继不能把它当成普通目录展开，否则指向祖先的联接会无限递归。
-		attributes.setIsSymlink(info.isSymLink() || isLocalReparsePoint(info.absoluteFilePath()));
+		attributes.setIsSymlink(info.isSymLink() || FileUtility::isReparsePoint(info.absoluteFilePath()));
 		attributes.setIsHidden(info.isHidden());
 		attributes.setIsReadOnly(!info.isWritable());
 		attributes.setIsExecutable(info.isExecutable());
@@ -270,21 +210,6 @@ namespace {
 			}
 		}
 		return attributes;
-	}
-
-	// 目录树的总字节数，只用于进度显示；统计失败时返回 0，真正的错误由复制阶段报出。
-	quint64 localTreeBytes(const QString& path) {
-		const QFileInfo info(path);
-		if (info.isSymLink() || isLocalReparsePoint(path) || !info.isDir()) {
-			return info.size() > 0 ? static_cast<quint64>(info.size()) : 0;
-		}
-		quint64 total = 0;
-		const QFileInfoList children = QDir(path).entryInfoList(
-			QDir::NoDotAndDotDot | QDir::AllEntries | QDir::Hidden | QDir::System);
-		for (const QFileInfo& child : children) {
-			total += localTreeBytes(child.absoluteFilePath());
-		}
-		return total;
 	}
 
 	#ifdef Q_OS_WIN
@@ -464,7 +389,7 @@ namespace {
 			const QString childSource = child.absoluteFilePath();
 			const QString childTarget = target + QLatin1Char('/') + child.fileName();
 			// 符号链接与目录联接只复制链接本身，不跟进目标。
-			const bool isLink = child.isSymLink() || isLocalReparsePoint(childSource);
+			const bool isLink = child.isSymLink() || FileUtility::isReparsePoint(childSource);
 			const bool isDirectory = child.isDir() && !isLink;
 			const bool copied = isLink
 				? copyLocalLink(childSource, childTarget, error)
@@ -495,16 +420,10 @@ namespace {
 				QStringLiteral("The target already exists"), target);
 			return outcome;
 		}
-		const bool sourceIsLink = sourceInfo.isSymLink() || isLocalReparsePoint(source);
+		const bool sourceIsLink = sourceInfo.isSymLink() || FileUtility::isReparsePoint(source);
 		const bool sourceIsDirectory = sourceInfo.isDir() && !sourceIsLink;
-		// 目录复制到自身内部会无限递归，直接拒绝。
-		const QString cleanSource = QDir::cleanPath(sourceInfo.absoluteFilePath());
-		const QString cleanTarget = QDir::cleanPath(QFileInfo(target).absoluteFilePath());
-		const Qt::CaseSensitivity caseSensitivity = localPathIsCaseSensitive()
-			? Qt::CaseSensitive : Qt::CaseInsensitive;
-		if (sourceIsDirectory
-			&& (cleanTarget.compare(cleanSource, caseSensitivity) == 0
-				|| cleanTarget.startsWith(cleanSource + QLatin1Char('/'), caseSensitivity))) {
+		// 目录复制/移动到自身内部会无限递归，直接拒绝。
+		if (sourceIsDirectory && FileUtility::isPathUnder(target, source)) {
 			outcome.Error = makeLocalError(YSSFileError::ErrorType::InvalidConfiguration,
 				QStringLiteral("Cannot copy or move a directory into itself"), target);
 			return outcome;
@@ -522,8 +441,9 @@ namespace {
 			// 跨卷等情况下重命名会失败，继续走复制后删除。
 		}
 
-		const quint64 total = localTreeBytes(source);
-		outcome.Total = static_cast<qint64>(total);
+		// 只用于进度显示；统计失败时 sizeBytes 返回 0，真正的错误由复制阶段报出。
+		const qint64 total = FileUtility::sizeBytes(source);
+		outcome.Total = total;
 		quint64 transferred = 0;
 		if (sourceIsDirectory) {
 			if (!copyLocalTree(source, target, &transferred, &outcome.Error, report)) {
@@ -535,7 +455,7 @@ namespace {
 		}
 		else if (sourceIsLink) {
 			if (!copyLocalLink(source, target, &outcome.Error)) {
-				removeLocalFileOrLink(target);
+				FileUtility::removeFileOrLink(target);
 				outcome.Bytes = 0;
 				return outcome;
 			}
@@ -903,11 +823,11 @@ namespace YSSCore::General {
 		*/
 		YSSUnifiedFileSystem::Capabilities YSSLocalFileSystemProvider::getCapabilities(const YSSURI& uri) const {
 			YSSUnifiedFileSystem::Capabilities capabilities = YSSUnifiedFileSystem::AllCapabilities;
-			if (localPathIsCaseSensitive()) {
+			if (Visindigo::Utility::FileUtility::isPathCaseSensitive()) {
 				capabilities |= YSSUnifiedFileSystem::Capability::PathCaseSensitive;
 			}
 			// 回收站是卷级别特性，只能按 URI 判定；资源（qrc）与不存在的盘符不行。
-			if (localPathSupportsRecycle(uri.getLocalPath())) {
+			if (Visindigo::Utility::FileUtility::canMoveToTrash(uri.getLocalPath())) {
 				capabilities |= YSSUnifiedFileSystem::Capability::CanRecycle;
 			}
 			// 监听能力不做同步文件探测：getCapabilities() 会在每次请求的能力检查里被调用，
