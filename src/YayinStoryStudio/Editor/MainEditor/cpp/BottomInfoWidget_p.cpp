@@ -10,6 +10,7 @@
 #include <General/TranslationHost.h>
 #include <General/YSSUnifiedFileSystem.h>
 #include <Widgets/LiquidGlassEffect.h>
+#include <tuple>
 #include "Editor/MainEditor/BottomInfoWidget_p.h"
 #include "Editor/MainEditor/TextEditConfigOperator.h"
 
@@ -270,7 +271,7 @@ namespace YSS::Editor {
 	void TransferMonitorPopup::refreshProviders() {
 		using YSSCore::General::YSSUnifiedFileSystem;
 		YSSUnifiedFileSystem* ufs = YSSUnifiedFileSystem::getInstance();
-		const QList<YSSCore::General::YSSFileSystemTransferStats> stats =
+		const QList<std::tuple<QString, qint64, qint64>> stats =
 			ufs->getTransferredBytesByProvider();
 
 		// 本机与所有已登记的 SSH 连接都列出来（没有流量显示 0），
@@ -283,8 +284,9 @@ namespace YSS::Editor {
 			}
 		}
 		for (const auto& item : stats) {
-			if (!providerIds.contains(item.ProviderId, Qt::CaseInsensitive)) {
-				providerIds.append(item.ProviderId);
+			const QString& id = std::get<0>(item);
+			if (!providerIds.contains(id, Qt::CaseInsensitive)) {
+				providerIds.append(id);
 			}
 		}
 
@@ -304,9 +306,9 @@ namespace YSS::Editor {
 			qint64 written = 0;
 			qint64 read = 0;
 			for (const auto& item : stats) {
-				if (QString::compare(item.ProviderId, providerId, Qt::CaseInsensitive) == 0) {
-					written = item.BytesWritten;
-					read = item.BytesRead;
+				if (QString::compare(std::get<0>(item), providerId, Qt::CaseInsensitive) == 0) {
+					read = std::get<1>(item);
+					written = std::get<2>(item);
 					break;
 				}
 			}

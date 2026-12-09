@@ -29,7 +29,6 @@
 #include <tuple>
 // Forward declarations
 namespace YSSCore::General {
-	struct YSSFileSystemTransferStats;
 	class YSSUnifiedFileSystemPrivate;
 }
 // Main
@@ -51,8 +50,6 @@ namespace YSSCore::General {
 		void directoryChanged(const YSSURI& uri);
 		void fileChanged(const YSSURI& uri);
 	public:
-		// 类型定义在 YSSFileSystemRequest 上：请求、回复、任务都要用它，
-		// 这里只是给调用方保留原来的写法。
 		using Operation = YSSFileSystemRequest::Operation;
 		enum Capability {
 			NoCapability = 0x0000,
@@ -86,7 +83,7 @@ namespace YSSCore::General {
 		int getQueuedTaskCount() const;
 	public:
 		std::tuple<qint64, qint64> getTransferredBytes() const;
-		QList<YSSFileSystemTransferStats> getTransferredBytesByProvider() const;
+		QList<std::tuple<QString, qint64, qint64>> getTransferredBytesByProvider() const;
 		QString providerIdOf(const YSSURI& uri) const;
 	public:
 		bool addSshConnection(const Visindigo::Network::SshConnectConfig& config);
@@ -96,13 +93,6 @@ namespace YSSCore::General {
 		bool isSshReady(const QString& authority) const;
 		void connectSsh(const QString& authority);
 		void disconnectSsh(const QString& authority);
-	public:
-		bool setSshConnectConfig(const Visindigo::Network::SshConnectConfig& config);
-		bool isSshConfigured() const;
-		bool isSshReady() const;
-		void connectSsh();
-		void disconnectSsh();
-		QString getDefaultSshAuthority() const;
 	public:
 		YSSFileSystemReply* execute(const YSSFileSystemRequest& request);
 		YSSFileSystemReply* execute(const YSSURI& uri, Operation operation,
@@ -135,11 +125,5 @@ namespace YSSCore::General {
 		YSSUnifiedFileSystemPrivate* d;
 	};
 	Q_DECLARE_OPERATORS_FOR_FLAGS(YSSUnifiedFileSystem::Capabilities)
-
-	struct YSSCoreAPI YSSFileSystemTransferStats {
-		QString ProviderId;
-		qint64 BytesRead = 0;
-		qint64 BytesWritten = 0;
-	};
 }
 #endif // YSSCore_General_YSSUnifiedFileSystem_h
