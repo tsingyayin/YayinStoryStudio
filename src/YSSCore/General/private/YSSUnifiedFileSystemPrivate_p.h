@@ -16,7 +16,6 @@
 #include "General/private/YSSFileSystemTask_p.h"
 #include "General/private/YSSUnifiedFileSystem_p.h"
 #include "YSSCoreCompileMacro.h"
-#include <QtCore/qdatetime.h>
 #include <QtCore/qhash.h>
 #include <QtCore/qlist.h>
 #include <QtCore/qmap.h>
@@ -25,291 +24,157 @@
 #include <tuple>
 // Main
 namespace YSSCore::General {
+	// 已受理、等待放行的请求。Keys 是它占用的串行化身份键。
+	struct PendingTask {
+		quint64 Id = 0;
+		YSSFileSystemRequest Request;
+		YSSFileSystemReply* Reply = nullptr;
+		YSSUnifiedFileSystemProvider* Provider = nullptr;
+		QStringList Keys;
+	};
+
+	// 中继遍历栈里的一个文件或目录节点。
+	struct RelayNode {
+		YSSURI Source;
+		YSSURI Target;
+		bool IsDirectory = false;
+		bool IsSymlink = false;
+	};
+
+	// 门面分块中继的一次复制/移动：内存里只保留一块数据。
+	struct TransferTask {
+		quint64 Id = 0;
+		YSSURI Source;
+		YSSURI Target;
+		YSSUnifiedFileSystemProvider* SourceProvider = nullptr;
+		YSSUnifiedFileSystemProvider* TargetProvider = nullptr;
+		YSSFileSystemReply* Reply = nullptr;
+		// 当前在途的内部 reply；移除连接时必须一并收尾，否则永远等不到 finished。
+		YSSFileSystemReply* InFlightReply = nullptr;
+		// 偏移 0 的读写已经开始，之后可以带区间继续。
+		bool Started = false;
+		// 移动：完成后删除源。
+		bool RemoveSource = false;
+		// 目标上已有写入；失败时要整体回滚。
+		bool TargetWritten = false;
+		// 删除源的请求已经提交。
+		bool SourceRemovalSubmitted = false;
+		// 已传输字节数（跨整棵目录树累计）。
+		qint64 Offset = 0;
+		qint64 TotalBytes = -1;
+		// 待处理节点；从尾部取出，即深度优先。
+		QList<RelayNode> Steps;
+		// 当前正在搬运的文件及其块偏移。
+		YSSURI CurrentSource;
+		YSSURI CurrentTarget;
+		qint64 FileOffset = 0;
+	};
+
+	// 门面私有实现：请求调度、同 URI 串行化、跨后端中继、监听去重与统计。
 	class YSSUnifiedFileSystemPrivate {
 		friend class YSSUnifiedFileSystem;
 	protected:
-		// 已被受理、等待调度（或正在被调度器放行）的请求。
-		struct PendingTask {
-			quint64 Id = 0;
-			YSSFileSystemRequest Request;
-			YSSFileSystemReply* Reply = nullptr;
-			YSSUnifiedFileSystemProvider* Provider = nullptr;
-			QStringList Keys;
-		};
-		// 目录中继里的一个待处理节点。文件按字节流搬运，目录要先建目标目录再列子项，
-		// 因此用一个显式的栈而不是递归：每一层都要等一次异步往返，递归会把状态散在
-		// 几十层 lambda 里。
-		struct RelayNode {
-			YSSURI Source;
-			YSSURI Target;
-			bool IsDirectory = false;
-			bool IsSymlink = false;
-		};
-		// 一条跨后端（或后端不原生支持）的复制/移动。门面按块在源与目标之间中继，
-		// 因此内存里只保留一块数据；目录按栈逐层展开，逐个文件复用同一套块中继。
-		struct TransferTask {
-			quint64 Id = 0;
-			YSSURI Source;
-			YSSURI Target;
-			YSSUnifiedFileSystemProvider* SourceProvider = nullptr;
-			YSSUnifiedFileSystemProvider* TargetProvider = nullptr;
-			YSSFileSystemReply* Reply = nullptr;
-			// 当前正在等待的后端回复（目标探测、读块、写块或删源）。移除连接时要把
-			// 它一起收尾，否则这条内部 reply 永远等不到 finished，会泄漏。
-			YSSFileSystemReply* InFlightReply = nullptr;
-			// 偏移 0 处的中继读写已经在进行，后续可以继续用区间请求。
-			bool Started = false;
-			// 复制完成后是否删除源（移动）。
-			bool RemoveSource = false;
-			// 已经在目标上留下了东西（文件数据或目录）；失败时要整体回滚目标。
-			bool TargetWritten = false;
-			bool SourceRemovalSubmitted = false;
-			// 已传输的总字节数（跨目录树累计）。
-			qint64 Offset = 0;
-			qint64 TotalBytes = -1;
-			// 待处理的目录/文件节点，从尾部取，天然是深度优先。
-			QList<RelayNode> Steps;
-			// 当前正在搬运的单个文件及其块偏移。
-			YSSURI CurrentSource;
-			YSSURI CurrentTarget;
-			qint64 FileOffset = 0;
-		};
-		// 一次中继的块大小。块越大往返越少，单块占用内存越多。
+		// 中继块大小：越大往返越少，单块占用内存越多。
 		static constexpr qint64 RelayChunkBytes = 1024 * 1024;
 	protected:
-		// 等一条请求结束并填好错误信息；超时按 IoError 处理。
+		// 等待请求结束并填写错误；超时按 IoError 返回。
 		bool waitForReply(YSSFileSystemReply* reply, YSSFileError* error, int timeoutMs = 30000);
 		void onProviderStarted(quint64 id);
 		void onProviderProgressed(quint64 id, qint64 transferred, qint64 total);
 		void onProviderFinished(quint64 id, bool ok);
-		// 后端报告某个被监听的文件变化。自己发起的写入在窗口期内会被吞掉。
+		// 处理被监听文件的变化；自身写入在抑制窗口内被忽略。
 		void onWatchedFileChanged(const YSSURI& uri);
-		// 记录/解除"本进程正在写这个 URI"，用于把自身写入从外部变更里排除。
+		// 记录/解除本进程对该 URI 的在途写入，用于过滤自身变更通知。
 		void addSelfWrite(const YSSURI& uri);
 		void releaseSelfWrite(const QStringList& keys);
-		// 同一 URI（含重命名/复制的目标）上的请求串行执行所需的身份键。
+		// 请求的串行化身份键：源 URI 与目标 URI。
 		QStringList taskKeysOf(const YSSURI& uri, const YSSURI& targetUri) const;
-		// 把一个 URI 的身份键追加到 \a keys；后端不区分大小写时折叠成小写并去重。
+		// 追加 URI 的身份键；不区分大小写时折叠并去重。
 		void appendTaskKey(QStringList& keys, const YSSURI& value) const;
-		// 监听登记表的键：与 URI 的比较规则一致，后端不区分大小写时折叠成小写。
-		QString watchKeyOf(const YSSURI& uri) const {
-			QString key = uri.toString();
-			if (!this->Owner->getCapabilities(uri).testFlag(
-				YSSUnifiedFileSystem::Capability::PathCaseSensitive)) {
-				key = key.toCaseFolded();
-			}
-			return key;
-		}
+		// 监听登记表的键：不区分大小写时折叠成小写。
+		QString watchKeyOf(const YSSURI& uri) const;
+		// 按提交顺序放行不与运行中任务冲突的请求；同键请求保持 FIFO。
 		void schedulePending();
-		// 开始一条门面中继的复制/移动。
+		// 先确认目标不存在，再按源类型开始搬运。
 		void startTransfer(quint64 id);
-		// 目标不存在确认之后的第二步：判断源是文件还是目录，然后开始搬运。
+		// 探测源类型：文件直接按块搬，目录先压入根节点。
 		void beginTransferStat(quint64 id);
-		// 处理遍历栈里的下一个节点；栈空表示整棵树已经搬完。
+		// 取下一个节点；栈空表示整棵树已搬完。
 		void processNextTransferStep(quint64 id);
-		// 目录节点：先在目标建同名目录，再列出源目录的子项压入栈。
+		// 目录节点：目标建同名目录，然后列出源目录子项。
 		void submitRelayDirectory(quint64 id, const RelayNode& node);
+		// 列出源目录并把子项压入遍历栈。
 		void submitRelayList(quint64 id, const RelayNode& node);
-		// 从当前源文件读下一块；读完（空块）后继续处理下一个节点。
+		// 读当前文件的下一块；空块表示该文件读完。
 		void submitRelayRead(quint64 id);
-		// 把一块写进当前目标文件，成功后继续读下一块。
+		// 写一块到目标文件，成功后继续读下一块。
 		void submitRelayWrite(quint64 id, const QByteArray& data);
-		// 移动：复制成功后删除源。
+		// 移动：整棵树复制完后删除源。
 		void submitSourceRemoval(quint64 id);
+		// 把累计进度同步到任务与 reply。
 		void reportTransferProgress(quint64 id);
-		// 结束一条中继。失败且已写过目标时先清掉半成品。
+		// 结束中继；失败且已写过目标时先回滚目标。
 		void finishTransfer(quint64 id, bool ok, const YSSFileError& error);
+		// 删除目标上的半成品，然后重新走收尾。
 		void discardTransferTarget(quint64 id, const YSSFileError& error);
-		// 放弃一条中继（不再触碰任何后端），用于移除连接等场景。
+		// 放弃中继且不再访问后端（连接移除等场景）。
 		void abortTransfer(quint64 id, const YSSFileError& error);
-		// 在门面线程里立即把一条 reply 以失败收尾，不再经过即将销毁的后端。
+		// 立即以失败收尾 reply，不经过即将销毁的后端。
 		void abortReply(YSSFileSystemReply* reply, const YSSFileError& error);
-		// authority 的比较键：折叠大小写，避免 user@Host:22 与 user@host:22 被当成两条连接。
-		static QString sshKey(const QString& authority) {
-			return authority.trimmed().toCaseFolded();
-		}
-		// 缺少连接的通知窗口。一次批量操作里可能有几十条请求同时撞上"未连接"，
-		// 只在窗口内第一次真正往界面上报。
+		// authority 比较键：折叠大小写，避免 Host/host 被当成两条连接。
+		static QString sshKey(const QString& authority);
+		// 缺少连接通知的节流窗口：窗口内多条失败只上报一次。
 		static constexpr qint64 ConnectionRequiredIntervalMs = 5000;
-		// 判断这次失败是否应当上报给界面；返回 true 时会顺手刷新时间戳。
-		bool shouldReportConnectionRequired(const QString& authority) {
-			const QString key = sshKey(authority);
-			if (key.isEmpty()) {
-				return false;
-			}
-			const qint64 now = QDateTime::currentMSecsSinceEpoch();
-			const auto it = ConnectionRequiredAt.constFind(key);
-			if (it != ConnectionRequiredAt.constEnd()
-				&& now - it.value() < ConnectionRequiredIntervalMs) {
-				return false;
-			}
-			ConnectionRequiredAt.insert(key, now);
-			return true;
-		}
-		// 信号里用连接自己的 authority（保留原始大小写）以便界面直接展示与比较；
-		// 尚未配置的后端退回使用登记的键。authority 可能在建后端之后才设置，
-		// 所以这里在每次发信号时现取。
-		static QString authorityOf(YSSSshFileSystemProvider* provider, const QString& key) {
-			return provider->isConfigured() ? provider->getConnectConfig().getAuthority() : key;
-		}
-		// 取得 authority 对应的 SSH 后端；\a create 为真时不存在就新建一个。
-		// 新建的后端会立即挂上 Started / Progressed / Finished 三个信号。
-		YSSSshFileSystemProvider* sshProvider(const QString& authority, bool create) {
-			const QString key = sshKey(authority);
-			if (key.isEmpty()) {
-				return nullptr;
-			}
-			const auto it = SshProviders.constFind(key);
-			if (it != SshProviders.constEnd()) {
-				return it.value();
-			}
-			if (!create) {
-				return nullptr;
-			}
-			YSSSshFileSystemProvider* provider = new YSSSshFileSystemProvider(Owner);
-			SshProviders.insert(key, provider);
-			QObject::connect(provider, &YSSSshFileSystemProvider::readyChanged, Owner,
-				[this, provider, key](bool ready) {
-					if (ready) {
-						// 连上之后重置窗口，下次断开再失败时还要能提示。
-						this->ConnectionRequiredAt.remove(key);
-					}
-					emit Owner->sshReadyChanged(authorityOf(provider, key), ready);
-				});
-			QObject::connect(provider, &YSSSshFileSystemProvider::connectFinished, Owner,
-				[this, provider, key](bool ok, const QString& message) {
-					emit Owner->sshConnectFinished(authorityOf(provider, key), ok, message);
-				});
-			QObject::connect(provider, &YSSSshFileSystemProvider::disconnected, Owner,
-				[this, provider, key](bool expected) {
-					emit Owner->sshDisconnected(authorityOf(provider, key), expected);
-				});
-			QObject::connect(provider, &YSSSshFileSystemProvider::hostKeyAccepted, Owner,
-				[this, provider, key](const Visindigo::Network::SshHostKeyInfo& info) {
-					emit Owner->sshHostKeyAccepted(authorityOf(provider, key), info);
-				});
-			QObject::connect(provider, &YSSSshFileSystemProvider::hostKeyRejected, Owner,
-				[this, provider, key](const Visindigo::Network::SshHostKeyInfo& info) {
-					emit Owner->sshHostKeyRejected(authorityOf(provider, key), info);
-				});
-			QObject::connect(provider, &YSSSshFileSystemProvider::connectionRequired, Owner,
-				[this, provider, key]() {
-					const QString authority = authorityOf(provider, key);
-					if (!this->shouldReportConnectionRequired(authority)) {
-						return;
-					}
-					emit Owner->sshConnectionRequired(authority);
-				});
-			QObject::connect(provider, &YSSUnifiedFileSystemProvider::started, Owner,
-				[this](quint64 id) { Owner->d->onProviderStarted(id); });
-			QObject::connect(provider, &YSSUnifiedFileSystemProvider::progressed, Owner,
-				[this](quint64 id, qint64 transferred, qint64 total) {
-					Owner->d->onProviderProgressed(id, transferred, total);
-				});
-			QObject::connect(provider, &YSSUnifiedFileSystemProvider::finished, Owner,
-				[this](quint64 id, bool ok) { Owner->d->onProviderFinished(id, ok); });
-			QObject::connect(provider, &YSSUnifiedFileSystemProvider::watchedDirectoryChanged, Owner,
-				[this](const YSSURI& uri) { emit Owner->directoryChanged(uri); });
-			QObject::connect(provider, &YSSUnifiedFileSystemProvider::watchedFileChanged, Owner,
-				[this](const YSSURI& uri) { this->onWatchedFileChanged(uri); });
-			return provider;
-		}
-		// URI 的路由：本机/资源走 Local，远端按 authority 找对应的 SSH 后端。
-		// 远端找不到时按需新建一个未配置的后端，让请求以"未连接"失败，
-		// 而不是在门面层凭空丢掉一个可连接的结果对象。
-		YSSUnifiedFileSystemProvider* providerFor(const YSSURI& uri) {
-			if (uri.isNotRemote()) {
-				return Local;
-			}
-			if (!uri.isRemote()) {
-				return nullptr;
-			}
-			const auto path = uri.getSshPath();
-			if (!path) {
-				return nullptr;
-			}
-			return sshProvider(path->getAuthority(), true);
-		}
+		// 节流判断；返回 true 时刷新时间戳。
+		bool shouldReportConnectionRequired(const QString& authority);
+		// 信号里用连接自己的 authority（保留原始大小写）；未配置时退回登记键。
+		static QString authorityOf(YSSSshFileSystemProvider* provider, const QString& key);
+		// 按 authority 取 SSH 后端；\a create 时新建并挂好信号。
+		YSSSshFileSystemProvider* sshProvider(const QString& authority, bool create);
+		// URI 路由：本机走 Local，远端按 authority 取后端；不存在时新建未配置后端，让请求以"未连接"失败。
+		YSSUnifiedFileSystemProvider* providerFor(const YSSURI& uri);
 		// 统计使用的 Provider 标识："local" 或 user@host:port。
-		QString providerIdOf(const YSSURI& uri) const {
-			if (uri.isNotRemote()) {
-				return QStringLiteral("local");
-			}
-			const auto path = uri.getSshPath();
-			return path ? path->getAuthority() : QString();
-		}
-		// 只查不建，供 const 查询接口使用。
-		YSSSshFileSystemProvider* findSshProvider(const QString& authority) const {
-			const auto it = SshProviders.constFind(sshKey(authority));
-			return it != SshProviders.constEnd() ? it.value() : nullptr;
-		}
-		// 把一笔已完成读写记到合计与对应 Provider 两个地方。\a providerId 为空时只记合计。
+		QString providerIdOf(const YSSURI& uri) const;
+		// 只查不建。
+		YSSSshFileSystemProvider* findSshProvider(const QString& authority) const;
+		// 累计读写字节；\a providerId 为空时只记合计。
 		void addTransfer(const QString& providerId, YSSUnifiedFileSystem::Operation operation,
-			qint64 readBytes, qint64 writeBytes) {
-			switch (operation) {
-			case YSSUnifiedFileSystem::Operation::Read:
-				BytesRead += readBytes;
-				break;
-			case YSSUnifiedFileSystem::Operation::Write:
-				BytesWritten += writeBytes;
-				break;
-			case YSSUnifiedFileSystem::Operation::Copy:
-			case YSSUnifiedFileSystem::Operation::Move:
-				// 复制与需要搬运数据的移动同时读源、写目标。
-				BytesRead += readBytes;
-				BytesWritten += writeBytes;
-				break;
-			default:
-				return;
-			}
-			if (providerId.isEmpty()) {
-				return;
-			}
-			std::tuple<qint64, qint64>& stats = ProviderStats[providerId];
-			std::get<0>(stats) += readBytes;
-			std::get<1>(stats) += writeBytes;
-		}
+			qint64 readBytes, qint64 writeBytes);
 		YSSLocalFileSystemProvider* Local = nullptr;
-		// 远端后端按连接身份 user@host:port 索引；同一进程可以同时挂多条 SSH 连接。
-		// 键是折叠成小写的 authority，与 URI 的比较规则保持一致。
+		// SSH 后端，按折叠小写的 authority 索引。
 		QHash<QString, YSSSshFileSystemProvider*> SshProviders;
-		// 反向指回门面，创建后端时用来挂信号。
+		// 反向指回门面，用于挂信号与查询能力。
 		YSSUnifiedFileSystem* Owner = nullptr;
 		quint64 NextId = 1;
-		// 按提交顺序保存尚未结束的任务。
+		// 未结束的任务，按提交顺序。
 		QMap<quint64, YSSFileSystemTask> Tasks;
-		// 任务编号 → 结果对象。移除连接时要据此把还在执行中的请求以 Aborted 收尾，
-		// 否则后端销毁后这些 reply 会永远等不到 finished。条目在 reply 销毁时移除，
-		// 因此表中不会留下悬空指针。
+		// 任务编号 → reply；移除连接时据此以 Aborted 收尾，条目随 reply 析构移除。
 		QHash<quint64, YSSFileSystemReply*> TaskReplies;
-		// 任务 → Provider 标识。移除某条连接时要据此清掉它的排队任务与占用键。
+		// 任务 → Provider 标识；移除连接时筛出该连接的任务。
 		QHash<quint64, QString> TaskProviderIds;
-		// 等待调度队列，按提交顺序处理。
+		// 等待放行的请求队列，按提交顺序。
 		QList<PendingTask> Pending;
-		// 正在执行的任务占用的 URI 键。同一键上的请求串行执行。
+		// 正在占用的身份键；同键请求串行执行。
 		QSet<QString> BusyKeys;
+		// 任务 → 它占用的身份键，结束时释放。
 		QHash<quint64, QStringList> RunningKeys;
-		// 正在进行的中继复制/移动，键是外层 reply 的编号。
+		// 进行中的中继，键是外层任务编号。
 		QHash<quint64, TransferTask> Transfers;
+		// 防止 schedulePending() 重入。
 		bool Scheduling = false;
-		// 每条连接上一次"缺少凭据"上报的时间戳，用于节流。
+		// 每条连接上次上报"缺少凭据"的时间，用于节流。
 		QHash<QString, qint64> ConnectionRequiredAt;
-		// 本进程经本类发起、尚未结束的写入计数；计数为正时该 URI 的变更不算外部改动。
+		// 本进程在途写入计数；为正时该 URI 的变更不算外部改动。
 		QHash<QString, int> SelfWriteCounts;
-		// 监听登记的引用计数，键由 watchKeyOf() 生成。多个调用方可以同时监听同一
-		// 路径：只有最后一个登记被解除时才通知后端，否则先解除的一方会把别人的
-		// 监听一起停掉。后端自己丢掉登记（例如被监听的目录被删除）时这里不跟着
-		// 减，下一次 watch 会重新登记并把计数补回来。
+		// 监听引用计数（键由 watchKeyOf 生成）；最后一个解除时才通知后端。
 		QHash<QString, int> WatchedDirectoryRefs;
 		QHash<QString, int> WatchedFileRefs;
-		// 写入结束之后的抑制窗口。文件系统通知往往晚于写入返回，用一个短窗口收尾。
+		// 写入结束后的抑制截止时间：文件系统通知通常晚于写入返回。
 		QHash<QString, qint64> SelfWriteGraceUntil;
-		// 还需要解除抑制窗口的结果对象编号。finished 与 destroyed 都可能触发解除，
-		// 用编号去重：destroyed 时结果对象的私有数据已经析构，不能再碰它。
+		// 还需解除抑制的 reply 编号；finished 与 destroyed 都可能触发，用编号去重。
 		QSet<quint64> SelfWritePending;
 		static constexpr qint64 SelfWriteGraceMs = 1500;
-		// 成功结束的读写操作累计字节数，见 getTransferredBytes()。
-		// 合计与按 Provider 分项各存一份：删除连接后历史统计仍然保留。
+		// 累计读写字节；删除连接后历史统计仍保留。
 		qint64 BytesRead = 0;
 		qint64 BytesWritten = 0;
 		// 值依次是读入、写出字节数。
@@ -318,58 +183,16 @@ namespace YSSCore::General {
 	};
 }
 
-// Internal helpers shared by the facade and every backend implementation.
+// 门面与各后端共用的内部辅助函数。
 namespace YSSCore::__Private__ {
-	// 会修改文件系统的操作。资源（qrc）只读，这类操作在门面层就拒绝，
-	// 不需要每个后端各写一遍。
-	inline bool isWriteOperation(YSSCore::General::YSSUnifiedFileSystem::Operation operation) {
-		using Operation = YSSCore::General::YSSUnifiedFileSystem::Operation;
-		switch (operation) {
-		case Operation::Write:
-		case Operation::Remove:
-		case Operation::Recycle:
-		case Operation::Rename:
-		case Operation::Copy:
-		case Operation::Move:
-		case Operation::Mkdir:
-		case Operation::Rmdir:
-			return true;
-		default:
-			return false;
-		}
-	}
+	// 会修改文件系统的操作；资源只读，这类操作在门面层拒绝。
+	bool isWriteOperation(YSSCore::General::YSSUnifiedFileSystem::Operation operation);
 
 	// 日志里使用的操作名。
-	inline const char* operationName(YSSCore::General::YSSUnifiedFileSystem::Operation operation) {
-		using Operation = YSSCore::General::YSSUnifiedFileSystem::Operation;
-		switch (operation) {
-		case Operation::Stat: return "stat";
-		case Operation::Read: return "read";
-		case Operation::Write: return "write";
-		case Operation::List: return "list";
-		case Operation::Remove: return "remove";
-		case Operation::Recycle: return "recycle";
-		case Operation::Rename: return "rename";
-		case Operation::Copy: return "copy";
-		case Operation::Move: return "move";
-		case Operation::Mkdir: return "mkdir";
-		case Operation::Rmdir: return "rmdir";
-		default: return "unknown";
-		}
-	}
+	const char* operationName(YSSCore::General::YSSUnifiedFileSystem::Operation operation);
 
-	// 日志里统一的任务描述："read #12 ssh://user@host:22/a.txt"，
-	// 重命名再追加目标："rename #7 <from> -> <to>"。
-	inline QString describeRequest(quint64 id, YSSCore::General::YSSUnifiedFileSystem::Operation operation,
-		const YSSCore::General::YSSURI& uri, const YSSCore::General::YSSURI& target = YSSCore::General::YSSURI()) {
-		QString text = QStringLiteral("%1 #%2 %3")
-			.arg(QLatin1String(operationName(operation)))
-			.arg(id)
-			.arg(uri.toString());
-		if (target.isValid()) {
-			text += QStringLiteral(" -> ") + target.toString();
-		}
-		return text;
-	}
+	// 日志中的任务描述：read #12 <uri>；带目标时追加 " -> <target>"。
+	QString describeRequest(quint64 id, YSSCore::General::YSSUnifiedFileSystem::Operation operation,
+		const YSSCore::General::YSSURI& uri, const YSSCore::General::YSSURI& target = YSSCore::General::YSSURI());
 }
 #endif // YSSCore_General_private_YSSUnifiedFileSystemPrivate_p_h

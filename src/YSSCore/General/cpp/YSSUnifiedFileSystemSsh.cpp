@@ -339,6 +339,41 @@ namespace YSSCore::General {
 	*/
 
 	/*!
+		\fn void YSSCore::General::YSSSshFileSystemProvider::disconnected(bool expected)
+		\since YSS 0.18.0
+
+		连接从就绪变为断开。expected 为真表示是本机调用 disconnect() 造成的。
+
+		\a expected 是否由本机主动断开。
+	*/
+
+	/*!
+		\fn void YSSCore::General::YSSSshFileSystemProvider::hostKeyAccepted(const Visindigo::Network::SshHostKeyInfo& info)
+		\since YSS 0.18.0
+
+		远端主机密钥被接受。门面把它转成 YSSUnifiedFileSystem::sshHostKeyAccepted()。
+
+		\a info 主机密钥信息。
+	*/
+
+	/*!
+		\fn void YSSCore::General::YSSSshFileSystemProvider::hostKeyRejected(const Visindigo::Network::SshHostKeyInfo& info)
+		\since YSS 0.18.0
+
+		远端主机密钥被拒绝。门面把它转成 YSSUnifiedFileSystem::sshHostKeyRejected()。
+
+		\a info 主机密钥信息。
+	*/
+
+	/*!
+		\fn void YSSCore::General::YSSSshFileSystemProvider::connectionRequired()
+		\since YSS 0.18.0
+
+		有请求因为本连接不可用而被拒绝，需要凭据。门面转成
+		YSSUnifiedFileSystem::sshConnectionRequired() 并负责节流。
+	*/
+
+	/*!
 		\since YSS 0.18.0
 
 		构造 SSH 后端。
@@ -348,6 +383,8 @@ namespace YSSCore::General {
 	YSSSshFileSystemProvider::YSSSshFileSystemProvider(QObject* parent)
 		: YSSUnifiedFileSystemProvider(parent) {
 		this->d = new YSSSshFileSystemProviderPrivate();
+		// SFTP 没有服务端复制操作，移动用重命名，因此只声明原生移动。
+		this->setBackendAbilities(NativeMove);
 	}
 
 	/*!
@@ -496,11 +533,11 @@ namespace YSSCore::General {
 		提交操作。未连接或路径越界时立刻失败。
 
 		\a request 操作参数。
-		\a range 本次要读写的区间，只对 Read/Write 有意义。
+		\a range 本次的数据区间 (offset, length)，只对 Read/Write 有意义。
 		\a reply 结果对象。
 	*/
 	void YSSSshFileSystemProvider::execute(const YSSFileSystemRequest& request,
-		const YSSFileSystemDataRange& range, YSSFileSystemReply* reply) {
+		const std::tuple<qint64, qint64>& range, YSSFileSystemReply* reply) {
 		if (reply == nullptr) {
 			return;
 		}
@@ -597,10 +634,10 @@ namespace YSSCore::General {
 			sftpRequest.setAutoDelete(false);
 			if (request.getOperation() == FileOperation::Write) {
 				sftpRequest.setData(request.getData());
-				sftpRequest.setRange(range.Offset, -1);
+				sftpRequest.setRange(std::get<0>(range), -1);
 			}
 			else if (request.getOperation() == FileOperation::Read) {
-				sftpRequest.setRange(range.Offset, range.Length);
+				sftpRequest.setRange(std::get<0>(range), std::get<1>(range));
 			}
 			else if (request.getOperation() == FileOperation::Rename
 				|| request.getOperation() == FileOperation::Move) {

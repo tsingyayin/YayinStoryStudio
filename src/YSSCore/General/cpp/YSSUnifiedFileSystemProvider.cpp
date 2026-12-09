@@ -34,6 +34,73 @@ namespace YSSCore::General {
 		实现方只需要在 execute() 里做两件事：把请求里的绝对 URI 换成自己的原生路径并执行操作，
 		然后调用 complete() 或 fail() 结束这一条请求。两者都可以从任意线程调用，
 		内部会投递回结果对象所属线程。
+
+		原生复制、原生移动与监听属于可选能力，由派生类在构造函数里调用
+		setBackendAbilities() 声明，门面据此选择调用路径。
+	*/
+
+	/*!
+		\fn void YSSCore::General::YSSUnifiedFileSystemProvider::execute(const YSSFileSystemRequest& request, const std::tuple<qint64, qint64>& range, YSSFileSystemReply* reply)
+		\since YSS 0.18.0
+
+		执行一条请求，完成后调用 complete() 或 fail() 结束。
+
+		\a request 操作参数。
+		\a range 本次执行的数据区间 (offset, length)，只对 Read/Write 有意义：
+		读从 offset 起最多读 length 字节，length < 0 表示读到末尾；写忽略 length，
+		offset 为 0 表示覆盖截断，非 0 表示续写。只有门面中继分块复制/移动会传
+		非整文件区间，其余操作传 (0, -1)。
+		\a reply 结果对象。
+	*/
+
+	/*!
+		\fn void YSSCore::General::YSSUnifiedFileSystemProvider::started(quint64 id)
+		\since YSS 0.18.0
+
+		后端真正开始处理该请求。只带 id，避免结果对象在排队期间被销毁后留下悬空指针。
+
+		\a id 请求编号。
+	*/
+
+	/*!
+		\fn void YSSCore::General::YSSUnifiedFileSystemProvider::progressed(quint64 id, qint64 transferred, qint64 total)
+		\since YSS 0.18.0
+
+		传输进度。可以从任意线程发出，门面会排队回自己的线程。
+
+		\a id 请求编号。
+		\a transferred 已传输字节数。
+		\a total 总字节数；未知时传 -1。
+	*/
+
+	/*!
+		\fn void YSSCore::General::YSSUnifiedFileSystemProvider::finished(quint64 id, bool ok)
+		\since YSS 0.18.0
+
+		请求已经结束（成功或失败）。
+
+		\a id 请求编号。
+		\a ok 是否成功。
+	*/
+
+	/*!
+		\fn void YSSCore::General::YSSUnifiedFileSystemProvider::watchedDirectoryChanged(const YSSURI& uri)
+		\since YSS 0.18.0
+
+		后端监听的一个目录内容发生了变化。门面把它转成公开的
+		YSSUnifiedFileSystem::directoryChanged()。
+
+		\a uri 发生变化的目录身份。
+	*/
+
+	/*!
+		\fn void YSSCore::General::YSSUnifiedFileSystemProvider::watchedFileChanged(const YSSURI& uri)
+		\since YSS 0.18.0
+
+		后端监听的一个文件内容发生了变化。门面把它转成公开的
+		YSSUnifiedFileSystem::fileChanged()。
+
+		\a uri 发生变化的文件身份。
 	*/
 
 	/*!
@@ -57,7 +124,43 @@ namespace YSSCore::General {
 	/*!
 		\since YSS 0.18.0
 
-		默认实现：本后端不支持目录监听，以 YSSFileError::ErrorType::NotSupported 返回 false。
+		本后端已声明的能力集合。派生类通过 setBackendAbilities() 声明。
+
+		return 能力集合。
+	*/
+	YSSUnifiedFileSystemProvider::BackendAbilities YSSUnifiedFileSystemProvider::getBackendAbilities() const {
+		return this->Abilities;
+	}
+
+	/*!
+		\since YSS 0.18.0
+
+		查询单项能力。
+
+		\a ability 要查询的能力。
+
+		return 已声明返回 true。
+	*/
+	bool YSSUnifiedFileSystemProvider::hasBackendAbility(BackendAbility ability) const {
+		return this->Abilities.testFlag(ability);
+	}
+
+	/*!
+		\since YSS 0.18.0
+
+		声明本后端支持的能力。只在派生类构造函数里调用，之后不应再修改。
+
+		\a abilities 能力集合。
+	*/
+	void YSSUnifiedFileSystemProvider::setBackendAbilities(BackendAbilities abilities) {
+		this->Abilities = abilities;
+	}
+
+	/*!
+		\since YSS 0.18.0
+
+		开始监听一个目录。默认实现不支持，返回 false 并以
+		YSSFileError::ErrorType::NotSupported 填充 \a error。
 
 		\a uri 要监听的目录。
 		\a error 失败原因；成功时不被修改。
@@ -83,7 +186,17 @@ namespace YSSCore::General {
 	/*!
 		\since YSS 0.18.0
 
-		默认实现：本后端不支持文件监听，以 YSSFileError::ErrorType::NotSupported 返回 false。
+		return 该后端当前正在监听的目录，用于门面汇总。
+	*/
+	QList<YSSURI> YSSUnifiedFileSystemProvider::getWatchedDirectories() const {
+		return QList<YSSURI>();
+	}
+
+	/*!
+		\since YSS 0.18.0
+
+		开始监听一个文件。默认实现不支持，返回 false 并以
+		YSSFileError::ErrorType::NotSupported 填充 \a error。
 
 		\a uri 要监听的文件。
 		\a error 失败原因；成功时不被修改。
@@ -104,6 +217,15 @@ namespace YSSCore::General {
 	bool YSSUnifiedFileSystemProvider::unwatchFile(const YSSURI& uri) {
 		Q_UNUSED(uri);
 		return false;
+	}
+
+	/*!
+		\since YSS 0.18.0
+
+		return 该后端当前正在监听的文件，用于门面汇总。
+	*/
+	QList<YSSURI> YSSUnifiedFileSystemProvider::getWatchedFiles() const {
+		return QList<YSSURI>();
 	}
 
 	/*!
@@ -265,7 +387,8 @@ namespace YSSCore::General {
 		以失败结束一条请求。只允许在结果对象所属线程调用。
 
 		\a id 请求编号。
-		\a reply 结果对象，调用方已销毁时传 nullptr；此时仍会发出 finished(id, false)。
+		\a reply 结果对象，调用方已销毁时传 nullptr；此时仍会发出 finished(id, false)，
+		否则门面会把这条请求占用的 URI 一直当成在途。
 		\a error 失败原因。
 	*/
 	void YSSUnifiedFileSystemProvider::fail(quint64 id, YSSFileSystemReply* reply,

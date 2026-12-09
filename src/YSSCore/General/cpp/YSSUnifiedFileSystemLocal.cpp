@@ -871,6 +871,7 @@ namespace YSSCore::General {
 	YSSLocalFileSystemProvider::YSSLocalFileSystemProvider(QObject* parent)
 		: YSSUnifiedFileSystemProvider(parent) {
 		this->d = new YSSLocalFileSystemProviderPrivate();
+		this->setBackendAbilities(NativeCopy | NativeMove | DirectoryWatch | FileWatch);
 	}
 
 	/*!
@@ -1184,11 +1185,11 @@ namespace YSSCore::General {
 		提交操作。实际的读写在工作线程池里执行，结果通过 YSSFileSystemReply 返回。
 
 		\a request 操作参数。
-		\a range 本次要读写的区间，只对 Read/Write 有意义。
+		\a range 本次的数据区间 (offset, length)，只对 Read/Write 有意义。
 		\a reply 结果对象。
 	*/
 	void YSSLocalFileSystemProvider::execute(const YSSFileSystemRequest& request,
-		const YSSFileSystemDataRange& range, YSSFileSystemReply* reply) {
+		const std::tuple<qint64, qint64>& range, YSSFileSystemReply* reply) {
 		if (reply == nullptr) {
 			return;
 		}
@@ -1214,16 +1215,16 @@ namespace YSSCore::General {
 		本函数由线程池调用，不要在调用方线程直接调用。
 
 		\a request 操作参数。
-		\a range 本次要读写的区间。
+		\a range 本次的数据区间 (offset, length)。
 		\a id 请求编号。本函数不持有结果对象指针。
 	*/
 	void YSSLocalFileSystemProvider::runRequest(const YSSFileSystemRequest& request,
-		const YSSFileSystemDataRange& range, quint64 id) {
+		const std::tuple<qint64, qint64>& range, quint64 id) {
 		this->markStarted(id);
 		const YSSLocalOutcome outcome = computeLocal(request,
 			[this, id](qint64 transferred, qint64 total) {
 				this->reportProgress(id, transferred, total);
-			}, range.Offset, range.Length);
+			}, std::get<0>(range), std::get<1>(range));
 		{
 			QMutexLocker locker(&this->d->Mutex);
 			this->d->Outcomes.insert(id, outcome);

@@ -16,6 +16,7 @@
 #include <QtCore/qset.h>
 #include <QtCore/qstring.h>
 #include <QtCore/qtimer.h>
+#include <tuple>
 #include "General/Log.h"
 #include "General/YSSUnifiedFileSystem.h"
 #include "General/private/YSSFileSystemReply_p.h"
@@ -26,8 +27,209 @@
 // 独立日志命名空间：日志前缀只显示 (YSSUnifiedFileSystem)，不带函数签名与行号。
 VI_DECLARE_LOGGER(YSSUnifiedFileSystem, YSSUFS, YSSCore::General);
 
+namespace {
+	// 普通请求的数据区间：整文件。
+	const std::tuple<qint64, qint64> WholeFileRange{ 0, -1 };
+}
+
+namespace YSSCore::__Private__ {
+	bool isWriteOperation(YSSCore::General::YSSUnifiedFileSystem::Operation operation) {
+		using Operation = YSSCore::General::YSSUnifiedFileSystem::Operation;
+		switch (operation) {
+		case Operation::Write:
+		case Operation::Remove:
+		case Operation::Recycle:
+		case Operation::Rename:
+		case Operation::Copy:
+		case Operation::Move:
+		case Operation::Mkdir:
+		case Operation::Rmdir:
+			return true;
+		default:
+			return false;
+		}
+	}
+
+	const char* operationName(YSSCore::General::YSSUnifiedFileSystem::Operation operation) {
+		using Operation = YSSCore::General::YSSUnifiedFileSystem::Operation;
+		switch (operation) {
+		case Operation::Stat: return "stat";
+		case Operation::Read: return "read";
+		case Operation::Write: return "write";
+		case Operation::List: return "list";
+		case Operation::Remove: return "remove";
+		case Operation::Recycle: return "recycle";
+		case Operation::Rename: return "rename";
+		case Operation::Copy: return "copy";
+		case Operation::Move: return "move";
+		case Operation::Mkdir: return "mkdir";
+		case Operation::Rmdir: return "rmdir";
+		default: return "unknown";
+		}
+	}
+
+	QString describeRequest(quint64 id, YSSCore::General::YSSUnifiedFileSystem::Operation operation,
+		const YSSCore::General::YSSURI& uri, const YSSCore::General::YSSURI& target) {
+		QString text = QStringLiteral("%1 #%2 %3")
+			.arg(QLatin1String(operationName(operation)))
+			.arg(id)
+			.arg(uri.toString());
+		if (target.isValid()) {
+			text += QStringLiteral(" -> ") + target.toString();
+		}
+		return text;
+	}
+}
+
 namespace YSSCore::General {
 	YSSUnifiedFileSystem* YSSUnifiedFileSystemPrivate::Instance = nullptr;
+
+	QString YSSUnifiedFileSystemPrivate::watchKeyOf(const YSSURI& uri) const {
+		QString key = uri.toString();
+		if (!this->Owner->getCapabilities(uri).testFlag(
+			YSSUnifiedFileSystem::Capability::PathCaseSensitive)) {
+			key = key.toCaseFolded();
+		}
+		return key;
+	}
+
+	QString YSSUnifiedFileSystemPrivate::sshKey(const QString& authority) {
+		return authority.trimmed().toCaseFolded();
+	}
+
+	bool YSSUnifiedFileSystemPrivate::shouldReportConnectionRequired(const QString& authority) {
+		const QString key = sshKey(authority);
+		if (key.isEmpty()) {
+			return false;
+		}
+		const qint64 now = QDateTime::currentMSecsSinceEpoch();
+		const auto it = ConnectionRequiredAt.constFind(key);
+		if (it != ConnectionRequiredAt.constEnd()
+			&& now - it.value() < ConnectionRequiredIntervalMs) {
+			return false;
+		}
+		ConnectionRequiredAt.insert(key, now);
+		return true;
+	}
+
+	QString YSSUnifiedFileSystemPrivate::authorityOf(YSSSshFileSystemProvider* provider, const QString& key) {
+		return provider->isConfigured() ? provider->getConnectConfig().getAuthority() : key;
+	}
+
+	YSSSshFileSystemProvider* YSSUnifiedFileSystemPrivate::sshProvider(const QString& authority, bool create) {
+		const QString key = sshKey(authority);
+		if (key.isEmpty()) {
+			return nullptr;
+		}
+		const auto it = SshProviders.constFind(key);
+		if (it != SshProviders.constEnd()) {
+			return it.value();
+		}
+		if (!create) {
+			return nullptr;
+		}
+		YSSSshFileSystemProvider* provider = new YSSSshFileSystemProvider(Owner);
+		SshProviders.insert(key, provider);
+		QObject::connect(provider, &YSSSshFileSystemProvider::readyChanged, Owner,
+			[this, provider, key](bool ready) {
+				if (ready) {
+					// 连上之后重置窗口，下次断开再失败时还要能提示。
+					this->ConnectionRequiredAt.remove(key);
+				}
+				emit Owner->sshReadyChanged(authorityOf(provider, key), ready);
+			});
+		QObject::connect(provider, &YSSSshFileSystemProvider::connectFinished, Owner,
+			[this, provider, key](bool ok, const QString& message) {
+				emit Owner->sshConnectFinished(authorityOf(provider, key), ok, message);
+			});
+		QObject::connect(provider, &YSSSshFileSystemProvider::disconnected, Owner,
+			[this, provider, key](bool expected) {
+				emit Owner->sshDisconnected(authorityOf(provider, key), expected);
+			});
+		QObject::connect(provider, &YSSSshFileSystemProvider::hostKeyAccepted, Owner,
+			[this, provider, key](const Visindigo::Network::SshHostKeyInfo& info) {
+				emit Owner->sshHostKeyAccepted(authorityOf(provider, key), info);
+			});
+		QObject::connect(provider, &YSSSshFileSystemProvider::hostKeyRejected, Owner,
+			[this, provider, key](const Visindigo::Network::SshHostKeyInfo& info) {
+				emit Owner->sshHostKeyRejected(authorityOf(provider, key), info);
+			});
+		QObject::connect(provider, &YSSSshFileSystemProvider::connectionRequired, Owner,
+			[this, provider, key]() {
+				const QString authority = authorityOf(provider, key);
+				if (!this->shouldReportConnectionRequired(authority)) {
+					return;
+				}
+				emit Owner->sshConnectionRequired(authority);
+			});
+		QObject::connect(provider, &YSSUnifiedFileSystemProvider::started, Owner,
+			[this](quint64 id) { Owner->d->onProviderStarted(id); });
+		QObject::connect(provider, &YSSUnifiedFileSystemProvider::progressed, Owner,
+			[this](quint64 id, qint64 transferred, qint64 total) {
+				Owner->d->onProviderProgressed(id, transferred, total);
+			});
+		QObject::connect(provider, &YSSUnifiedFileSystemProvider::finished, Owner,
+			[this](quint64 id, bool ok) { Owner->d->onProviderFinished(id, ok); });
+		QObject::connect(provider, &YSSUnifiedFileSystemProvider::watchedDirectoryChanged, Owner,
+			[this](const YSSURI& uri) { emit Owner->directoryChanged(uri); });
+		QObject::connect(provider, &YSSUnifiedFileSystemProvider::watchedFileChanged, Owner,
+			[this](const YSSURI& uri) { this->onWatchedFileChanged(uri); });
+		return provider;
+	}
+
+	YSSUnifiedFileSystemProvider* YSSUnifiedFileSystemPrivate::providerFor(const YSSURI& uri) {
+		if (uri.isNotRemote()) {
+			return Local;
+		}
+		if (!uri.isRemote()) {
+			return nullptr;
+		}
+		const auto path = uri.getSshPath();
+		if (!path) {
+			return nullptr;
+		}
+		return sshProvider(path->getAuthority(), true);
+	}
+
+	QString YSSUnifiedFileSystemPrivate::providerIdOf(const YSSURI& uri) const {
+		if (uri.isNotRemote()) {
+			return QStringLiteral("local");
+		}
+		const auto path = uri.getSshPath();
+		return path ? path->getAuthority() : QString();
+	}
+
+	YSSSshFileSystemProvider* YSSUnifiedFileSystemPrivate::findSshProvider(const QString& authority) const {
+		const auto it = SshProviders.constFind(sshKey(authority));
+		return it != SshProviders.constEnd() ? it.value() : nullptr;
+	}
+
+	void YSSUnifiedFileSystemPrivate::addTransfer(const QString& providerId, YSSUnifiedFileSystem::Operation operation,
+		qint64 readBytes, qint64 writeBytes) {
+		switch (operation) {
+		case YSSUnifiedFileSystem::Operation::Read:
+			BytesRead += readBytes;
+			break;
+		case YSSUnifiedFileSystem::Operation::Write:
+			BytesWritten += writeBytes;
+			break;
+		case YSSUnifiedFileSystem::Operation::Copy:
+		case YSSUnifiedFileSystem::Operation::Move:
+			// 复制与需要搬运数据的移动同时读源、写目标。
+			BytesRead += readBytes;
+			BytesWritten += writeBytes;
+			break;
+		default:
+			return;
+		}
+		if (providerId.isEmpty()) {
+			return;
+		}
+		std::tuple<qint64, qint64>& stats = ProviderStats[providerId];
+		std::get<0>(stats) += readBytes;
+		std::get<1>(stats) += writeBytes;
+	}
+
 
 	/*
 		\since YSS 0.18.0
@@ -251,7 +453,7 @@ namespace YSSCore::General {
 				}
 				this->beginTransferStat(id);
 			});
-		targetProvider->execute(targetStat, YSSFileSystemDataRange(), targetStatReply);
+		targetProvider->execute(targetStat, WholeFileRange, targetStatReply);
 	}
 
 	// 目标确认不存在之后，先确认源的类型：文件按字节流搬运，目录展开成遍历栈。
@@ -311,14 +513,14 @@ namespace YSSCore::General {
 				this->finishTransfer(id, false, error);
 				return;
 			}
-			YSSUnifiedFileSystemPrivate::RelayNode root;
+			RelayNode root;
 			root.Source = current->Source;
 			root.Target = current->Target;
 			root.IsDirectory = isDirectory;
 			current->Steps.append(root);
 			this->processNextTransferStep(id);
 		});
-		provider->execute(statRequest, YSSFileSystemDataRange(), statReply);
+		provider->execute(statRequest, WholeFileRange, statReply);
 	}
 
 	// 从遍历栈里取下一个节点。栈空表示整棵树已经搬完，进入收尾（移动时删源）。
@@ -331,7 +533,7 @@ namespace YSSCore::General {
 			this->submitSourceRemoval(id);
 			return;
 		}
-		const YSSUnifiedFileSystemPrivate::RelayNode node = it->Steps.takeLast();
+		const RelayNode node = it->Steps.takeLast();
 		if (node.IsSymlink) {
 			YSSFileError error;
 			error.setType(YSSFileError::ErrorType::NotSupported);
@@ -353,7 +555,7 @@ namespace YSSCore::General {
 	// 在目标上建立目录。根目标在开始时已经确认不存在，子目录也由本次中继逐个创建，
 	// 因此出现 AlreadyExists 说明有并发写或被别人抢先占了位置，直接失败而不是覆盖。
 	void YSSUnifiedFileSystemPrivate::submitRelayDirectory(quint64 id,
-		const YSSUnifiedFileSystemPrivate::RelayNode& node) {
+		const RelayNode& node) {
 		auto it = this->Transfers.find(id);
 		if (it == this->Transfers.end()) {
 			return;
@@ -385,11 +587,11 @@ namespace YSSCore::General {
 				current->TargetWritten = true;
 				this->submitRelayList(id, node);
 			});
-		targetProvider->execute(mkdirRequest, YSSFileSystemDataRange(), mkdirReply);
+		targetProvider->execute(mkdirRequest, WholeFileRange, mkdirReply);
 	}
 
 	void YSSUnifiedFileSystemPrivate::submitRelayList(quint64 id,
-		const YSSUnifiedFileSystemPrivate::RelayNode& node) {
+		const RelayNode& node) {
 		auto it = this->Transfers.find(id);
 		if (it == this->Transfers.end()) {
 			return;
@@ -416,7 +618,7 @@ namespace YSSCore::General {
 					this->finishTransfer(id, false, listReply->getError());
 					return;
 				}
-				QList<YSSUnifiedFileSystemPrivate::RelayNode> children;
+				QList<RelayNode> children;
 				const QList<YSSFileEntry> entries = listReply->getEntries();
 				for (const YSSFileEntry& entry : entries) {
 					const QString name = entry.getName();
@@ -425,7 +627,7 @@ namespace YSSCore::General {
 						|| name == QLatin1String("..")) {
 						continue;
 					}
-					YSSUnifiedFileSystemPrivate::RelayNode child;
+					RelayNode child;
 					child.Source = entry.getUri().isValid()
 						? entry.getUri()
 						: node.Source.resolve(name);
@@ -443,7 +645,7 @@ namespace YSSCore::General {
 				}
 				this->processNextTransferStep(id);
 			});
-		sourceProvider->execute(listRequest, YSSFileSystemDataRange(), listReply);
+		sourceProvider->execute(listRequest, WholeFileRange, listReply);
 	}
 
 	// 从当前源文件读下一块。空块表示这个文件读完，继续处理下一个节点。
@@ -461,9 +663,7 @@ namespace YSSCore::General {
 		request.setUri(source);
 		request.setAutoDelete(true);
 
-		YSSFileSystemDataRange range;
-		range.Offset = offset;
-		range.Length = RelayChunkBytes;
+		const std::tuple<qint64, qint64> range = std::make_tuple(offset, RelayChunkBytes);
 
 		YSSFileSystemReply* chunk = new YSSFileSystemReply(this->NextId++);
 		chunk->d->Uri = source;
@@ -513,9 +713,8 @@ namespace YSSCore::General {
 		request.setData(data);
 		request.setAutoDelete(true);
 
-		// 偏移 0 处覆盖并截断，后续块接着写；写操作不用 Length，长度由 Data 决定。
-		YSSFileSystemDataRange range;
-		range.Offset = offset;
+		// 写操作忽略 length，长度由 Data 决定；偏移 0 覆盖截断，后续块续写。
+		const std::tuple<qint64, qint64> range = std::make_tuple(offset, qint64(-1));
 
 		YSSFileSystemReply* chunk = new YSSFileSystemReply(this->NextId++);
 		chunk->d->Uri = target;
@@ -589,7 +788,7 @@ namespace YSSCore::General {
 			}
 			this->finishTransfer(id, true, YSSFileError());
 		});
-		provider->execute(request, YSSFileSystemDataRange(), removal);
+		provider->execute(request, WholeFileRange, removal);
 	}
 
 	void YSSUnifiedFileSystemPrivate::reportTransferProgress(quint64 id) {
@@ -643,7 +842,7 @@ namespace YSSCore::General {
 			}
 			this->finishTransfer(id, false, error);
 		});
-		provider->execute(request, YSSFileSystemDataRange(), removal);
+		provider->execute(request, WholeFileRange, removal);
 	}
 
 	// 在门面线程里直接以失败结束 reply，不经过 provider。移除连接时 provider 马上
@@ -673,7 +872,7 @@ namespace YSSCore::General {
 		if (found == this->Transfers.end()) {
 			return;
 		}
-		const YSSUnifiedFileSystemPrivate::TransferTask transfer = found.value();
+		const TransferTask transfer = found.value();
 		this->Transfers.erase(found);
 
 		const QStringList keys = this->RunningKeys.take(id);
@@ -700,13 +899,13 @@ namespace YSSCore::General {
 		}
 		if (!ok && found->TargetWritten) {
 			// 先把状态换成"已经在清理"，避免重复进入。
-			YSSUnifiedFileSystemPrivate::TransferTask snapshot = found.value();
+			TransferTask snapshot = found.value();
 			snapshot.TargetWritten = false;
 			this->Transfers.insert(id, snapshot);
 			this->discardTransferTarget(id, error);
 			return;
 		}
-		const YSSUnifiedFileSystemPrivate::TransferTask transfer = found.value();
+		const TransferTask transfer = found.value();
 		this->Transfers.remove(id);
 
 		const QStringList keys = this->RunningKeys.take(id);
@@ -817,7 +1016,7 @@ namespace YSSCore::General {
 					this->startTransfer(item.Id);
 					continue;
 				}
-				item.Provider->execute(item.Request, YSSFileSystemDataRange(), item.Reply);
+				item.Provider->execute(item.Request, WholeFileRange, item.Reply);
 			}
 		}
 		this->Scheduling = false;

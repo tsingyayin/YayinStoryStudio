@@ -27,49 +27,35 @@ VI_DECLARE_LOGGER(YSSUnifiedFileSystem, YSSUFS, YSSCore::General);
 namespace YSSCore::General {
 	/*!
 		\class YSSCore::General::YSSUnifiedFileSystem
+		\brief 统一文件系统门面.
 		\inheaderfile General/YSSUnifiedFileSystem.h
 		\since YSS 0.18.0
 		\inmodule YSSCore
-		\brief 统一文件系统门面.
 
-		进程内单例。调用方只面对这一层：给它 YSSURI，它按 scheme 把请求交给对应的
-		后端，所有操作都是异步的。本机与远端的差异被 YSSUnifiedFileSystemProvider
-		完全吸收，因此"把项目放到 SSH 上"不会让上层代码分叉。
+		进程内单例，按 URI 的 scheme 把异步请求路由到本机或 SSH 后端。所有接口只接受
+		绝对 URI，本层没有“根”的概念；虚拟文档（\c{@ext!name?param}）走
+		YSSCore::Editor::VirtualFilePath 与 FileServer 体系，不在此类范围内。
 
-		两个后端共存，不是二选一：本机后端始终可用；SSH 后端只有在
-		addSshConnection() 配好连接信息并且 connectSsh(authority) 成功之后才参与路由。
-		在它可用之前，\c{ssh:} 的请求会以
-		YSSFileError::ErrorType::NeedsCredentials 立刻失败，而不是排队等待，
-		同时发出 sshConnectionRequired() 提示界面去登录。
+		本机后端始终可用；SSH 后端由 addSshConnection() 按 authority 登记，连接就绪
+		之前 \c{ssh:} 请求以 YSSFileError::ErrorType::NeedsCredentials 立刻失败并发出
+		sshConnectionRequired()，不会排队等连接。
 
-		虚拟文档不在本类范围内：\c{@ext!name?param} 这类标识没有文件系统语义，
-		它们走 YSSCore::Editor::VirtualFilePath 与 FileServer 体系。
+		\section1 并发与任务
+		同一 URI（复制/移动含目标 URI）上的请求严格按提交顺序串行执行，不同 URI
+		互不阻塞。未结束的请求都登记在任务表里，可用 getTasks() / getTaskCount() /
+		getQueuedTaskCount() 查询，状态变化由 taskQueued()、taskStarted()、
+		taskProgressed()、taskFinished() 通知。
 
-		路径语义：URI 自带 scheme 与 authority，因此本层没有"根"的概念。限定范围
-		（工作区、项目）属于上层的语义，由上层自己换算成绝对 URI。
-
-		任务视图：所有已提交但未结束的请求都登记在门面里，可用 getTasks() /
-		getTaskCount() / getQueuedTaskCount() 查看；进出队列、开始执行、进度
-		和结束分别由 taskQueued()、taskStarted()、taskProgressed()、
-		taskFinished() 告知，因此上层可以在不持有 reply 的情况下做队列界面或
-		进度条。
-
-		并发语义：同一个 URI 上的请求严格按提交顺序串行执行，后一个要等前一个结束
-		才会开始；重命名按源与目标两个 URI 一起判定。不同 URI 之间不互相阻塞。因此
-		对同一文件先写后读一定读到新内容，不会读到被覆盖一半的文件。
-
-		同步便捷接口：readSync()、writeSync()、removeSync() 在内部等待请求
-		结束，适合启动、退出这类本来就要阻塞的流程；界面线程上的常规读写请用异步
-		版本，否则读远端文件会卡住界面。
+		\section1 同步接口
+		readSync() / writeSync() / removeSync() / recycleSync() 内部阻塞等待，只适合
+		启动、退出这类本来就要阻塞的流程；界面线程请用对应的异步接口。
 	*/
-
 
 	/*!
 		\enum YSSCore::General::YSSUnifiedFileSystem::Capability
 		\since YSS 0.18.0
 
-		后端支持的能力集合，用 \c{Capabilities} 做位运算判断。不同后端的支持范围不同，
-		上层可以据此决定某个操作是否可用，而不是试一次再报错。
+		后端能力位，用 \c{Capabilities} 组合后判断。
 
 		\value NoCapability 什么都不支持。
 		\value CanRead 支持读文件。
@@ -79,42 +65,40 @@ namespace YSSCore::General {
 		\value CanRename 支持重命名。
 		\value CanMakeDirectory 支持建目录。
 		\value PathCaseSensitive 路径区分大小写。
-		\value ReadOnly 只读后端，写类操作一律以 NotSupported 失败。
-		\value CanRecycle 该位置可以把文件移入回收站。逐 URI 判定，不在 AllCapabilities 里；
-		没置位时 Recycle 请求以 NotSupported 失败，绝不退化成永久删除。
+		\value ReadOnly 只读后端，写类操作以 NotSupported 失败。
+		\value CanRecycle 该位置可以移入回收站，逐 URI 判定；未置位时 Recycle 以
+		NotSupported 失败，不会退化为永久删除。
 		\value CanWatchDirectory 支持监听目录内容变化。
 		\value CanWatchFile 支持监听单个文件内容变化。
-		\value AllCapabilities 全部操作能力，不含 PathCaseSensitive / ReadOnly / CanRecycle /
-		CanWatchDirectory / CanWatchFile。
+		\value AllCapabilities 全部操作能力，不含 PathCaseSensitive / ReadOnly /
+		CanRecycle / CanWatchDirectory / CanWatchFile。
 	*/
 
 	/*!
 		\fn void YSSCore::General::YSSUnifiedFileSystem::fileChanged(const YSSURI& uri)
 		\since YSS 0.18.0
 
-		一个被监听的文件内容发生了变化。
+		经 watchFile() 登记的文件发生了外部改动。本进程经本类发起的写入不会触发，
+		因此这里报的都是外部变化。
 
-		只有经 watchFile() 登记过、且变化来自本进程之外时才会发出；本进程通过本类
-		自己写盘引起的改动不会通知，因此调用方不需要再自行区分"是不是我写的"。
-
-		\a uri 发生变化的文件身份。
+		\a uri 文件身份。
 	*/
 
 	/*!
 		\fn void YSSCore::General::YSSUnifiedFileSystem::sshReadyChanged(const QString& authority, bool ready)
 		\since YSS 0.18.0
 
-		某条 SSH 连接的就绪状态变化。界面可借此启用/禁用对应的远端操作。
+		某条 SSH 连接的就绪状态变化。
 
 		\a authority 连接身份 user@host:port。
-		\a ready 是否已就绪。
+		\a ready 是否就绪。
 	*/
 
 	/*!
 		\fn void YSSCore::General::YSSUnifiedFileSystem::sshConnectFinished(const QString& authority, bool ok, const QString& message)
 		\since YSS 0.18.0
 
-		某条 SSH 连接尝试结束。
+		一次 SSH 连接尝试结束。
 
 		\a authority 连接身份 user@host:port。
 		\a ok 是否连接成功。
@@ -125,13 +109,11 @@ namespace YSSCore::General {
 		\fn void YSSCore::General::YSSUnifiedFileSystem::sshDisconnected(const QString& authority, bool expected)
 		\since YSS 0.18.0
 
-		某条原本已建立的 SSH 连接断开。
-
-		只在“已连接 -> 未连接”时发出，并且与 sshReadyChanged()(authority, false)
-		成对出现：后者表达状态变化，本信号额外说明这是不是本机主动断开。
+		一条已建立的 SSH 连接断开。只在“已连接 -> 未连接”时发出，并与
+		sshReadyChanged(authority, false) 成对。
 
 		\a authority 连接身份 user@host:port。
-		\a expected 为真表示由 disconnectSsh(authority) / removeSshConnection() 发起；
+		\a expected 是否由本机 disconnectSsh(authority) / removeSshConnection() 发起；
 		为假表示对端关闭、保活超时或网络中断。
 	*/
 
@@ -139,8 +121,7 @@ namespace YSSCore::General {
 		\fn void YSSCore::General::YSSUnifiedFileSystem::taskQueued(const YSSFileSystemTask& task)
 		\since YSS 0.18.0
 
-		任务已被受理，进入队列。此时 YSSFileSystemTask::isRunning() 为假。
-		同一 URI 上已有任务在跑时，新任务会先停在这个状态等待。
+		任务已受理，进入等待队列；此时 YSSFileSystemTask::isRunning() 为假。
 
 		\a task 任务快照。
 	*/
@@ -149,7 +130,7 @@ namespace YSSCore::General {
 		\fn void YSSCore::General::YSSUnifiedFileSystem::taskStarted(const YSSFileSystemTask& task)
 		\since YSS 0.18.0
 
-		后端真正开始处理该任务。
+		后端开始处理该任务。
 
 		\a task 任务快照，YSSFileSystemTask::getStartedAtMs() 已填充。
 	*/
@@ -158,7 +139,7 @@ namespace YSSCore::General {
 		\fn void YSSCore::General::YSSUnifiedFileSystem::taskProgressed(quint64 id, qint64 transferred, qint64 total)
 		\since YSS 0.18.0
 
-		读写进度。仅 Read / Write 会发；\a total 为 -1 表示总长度未知。
+		读写进度，仅 Read / Write 会发；\a total 为 -1 表示总长度未知。
 
 		\a id 任务编号。
 		\a transferred 已传输字节数。
@@ -169,7 +150,7 @@ namespace YSSCore::General {
 		\fn void YSSCore::General::YSSUnifiedFileSystem::taskFinished(quint64 id, bool ok)
 		\since YSS 0.18.0
 
-		任务结束。发出时该任务已经不在 getTasks() 里。
+		任务结束。发出时该任务已不在 getTasks() 里。
 
 		\a id 任务编号。
 		\a ok 是否成功。
@@ -178,7 +159,7 @@ namespace YSSCore::General {
 	/*!
 		\since YSS 0.18.0
 
-		取单例。首次调用时创建，进程内只有一份；对象没有父对象，随进程退出。
+		取进程内单例。对象无父对象，随进程退出。
 
 		return 单例指针。
 	*/
@@ -192,8 +173,7 @@ namespace YSSCore::General {
 	/*!
 		\since YSS 0.18.0
 
-		构造单例。本机后端在这里创建并且始终存在；SSH 后端按需创建——每当出现
-		一条新的远端连接身份或一个指向未登记 authority 的请求时才会新建。
+		构造单例并创建本机后端；SSH 后端在需要时按 authority 创建。
 	*/
 	YSSUnifiedFileSystem::YSSUnifiedFileSystem() : QObject(nullptr) {
 		this->d = new YSSUnifiedFileSystemPrivate();
@@ -219,7 +199,7 @@ namespace YSSCore::General {
 	/*!
 		\since YSS 0.18.0
 
-		析构函数。本机后端与所有 SSH 后端会被一并销毁。
+		销毁本机后端与所有 SSH 后端。
 	*/
 	YSSUnifiedFileSystem::~YSSUnifiedFileSystem() {
 		delete this->d->Local;
@@ -234,11 +214,10 @@ namespace YSSCore::General {
 	/*!
 		\since YSS 0.18.0
 
-		取指定 URI 所属后端的能力集合。虚拟文件不属于任何后端，返回
-		NoCapability。
+		取 URI 所属后端的能力集合。虚拟文件不属于任何后端，返回 NoCapability。
 
-		Qt 资源（\c{qrc}）由本机后端读取，但永远不可写，因此额外去掉写类能力
-		并置 ReadOnly。资源路径区分大小写。
+		qrc 资源由本机后端读取但永远只读：写类能力会被去掉并置 ReadOnly，且路径
+		区分大小写。
 
 		\a uri 文件身份。
 
@@ -265,8 +244,7 @@ namespace YSSCore::General {
 	/*!
 		\since YSS 0.18.0
 
-		判断指定 URI 现在能否执行操作。本机 URI 恒为 true；SSH URI 需要对应那条
-		连接已经建立。
+		判断 URI 现在能否执行操作：本机恒为 true，SSH 需要对应连接已建立。
 
 		\a uri 文件身份。
 
@@ -288,12 +266,12 @@ namespace YSSCore::General {
 	/*!
 		\since YSS 0.18.0
 
-		添加（或更新）一条 SSH 连接。同一个 authority 重复添加只更新配置，
-		已建立的会话不受影响。
+		添加或更新一条 SSH 连接。同一 authority 重复调用只更新配置，已建立的会话
+		不受影响。
 
 		\a config 连接配置。
 
-		return 配置是否自洽；不自洽时不会创建任何后端。
+		return 配置是否自洽；不自洽时不会创建后端。
 	*/
 	bool YSSUnifiedFileSystem::addSshConnection(const Visindigo::Network::SshConnectConfig& config) {
 		if (!config.isValid()) {
@@ -313,12 +291,12 @@ namespace YSSCore::General {
 	/*!
 		\since YSS 0.18.0
 
-		关闭并移除一条 SSH 连接。该连接上正在进行的请求会随会话断开而失败，
-		已经累计的读写统计会保留。
+		断开并移除一条 SSH 连接。该连接上的排队与在途请求以 Aborted 结束，
+		已累计的统计保留。
 
 		\a authority 连接身份 user@host:port。
 
-		return 该连接存在并已移除返回 true。
+		return 连接存在并已移除返回 true。
 	*/
 	bool YSSUnifiedFileSystem::removeSshConnection(const QString& authority) {
 		const QString key = YSSUnifiedFileSystemPrivate::sshKey(authority);
@@ -337,7 +315,7 @@ namespace YSSCore::General {
 		// 还排着队的请求不可能再执行了，直接以 Aborted 结束。
 		// 这里不走 provider->fail()：provider 马上会被销毁，投递给它的任务不一定还能执行。
 		for (int i = this->d->Pending.size() - 1; i >= 0; --i) {
-			const YSSUnifiedFileSystemPrivate::PendingTask item = this->d->Pending.at(i);
+			const PendingTask item = this->d->Pending.at(i);
 			if (item.Provider != provider) {
 				continue;
 			}
@@ -397,10 +375,8 @@ namespace YSSCore::General {
 	/*!
 		\since YSS 0.18.0
 
-		return 当前登记的所有 SSH 连接身份 user@host:port。
-
-		只列出真正配置过的连接；为某个未登记 authority 路由请求时临时创建的后端
-		不算连接，不会出现在这里。
+		return 已登记的所有 SSH 连接身份。为路由请求临时创建、从未配置过的后端
+		不在其中。
 	*/
 	QStringList YSSUnifiedFileSystem::getSshAuthorities() const {
 		QStringList authorities;
@@ -417,7 +393,7 @@ namespace YSSCore::General {
 	/*!
 		\since YSS 0.18.0
 
-		判断指定 SSH 连接的配置是否完整。配置完整不代表已经连上。
+		判断连接的配置是否完整。配置完整不代表已经连上。
 
 		\a authority 连接身份。
 
@@ -432,7 +408,7 @@ namespace YSSCore::General {
 	/*!
 		\since YSS 0.18.0
 
-		判断指定 SSH 连接是否已经建立。
+		判断连接是否已经建立。
 
 		\a authority 连接身份。
 
@@ -447,8 +423,8 @@ namespace YSSCore::General {
 	/*!
 		\since YSS 0.18.0
 
-		开始连接指定的远端。配置不完整时不会发起连接，而是立刻发出
-		sshConnectFinished() 失败信号。
+		开始连接指定远端。配置不完整时不发起连接，直接发出
+		sshConnectFinished(authority, false, ...)。
 
 		\a authority 连接身份。
 	*/
@@ -466,7 +442,7 @@ namespace YSSCore::General {
 	/*!
 		\since YSS 0.18.0
 
-		关闭指定的远端连接。之后的请求在该连接上以失败返回。
+		断开指定连接；之后的请求在该连接上以失败返回。
 
 		\a authority 连接身份。
 	*/
@@ -480,19 +456,16 @@ namespace YSSCore::General {
 	/*!
 		\since YSS 0.18.0
 
-		提交一条请求。参数不合法、或者请求没有携带绝对 URI 时返回空指针。
+		提交一条请求。
 
-		请求必须自带 URI：本层没有根，无法从相对路径推出文件身份。
-		只读后端上的写操作不会被提交，而是返回一个以
-		YSSFileError::ErrorType::NotSupported 完成的 reply——调用方拿到的始终
-		是一个可连接的结果对象，不需要额外判断空指针。
-
-		提交成功不代表立刻执行：与同一 URI 上已有任务冲突时，请求会先进入等待队列，
-		此时 getTasks() 能看到它，YSSFileSystemTask::getStartedAtMs() 为 0。
+		请求必须携带绝对 URI，否则返回 nullptr。只读位置上的写操作不会提交，而是
+		返回一个以 NotSupported 完成的 reply，因此除 nullptr 外调用方总能拿到结果
+		对象。提交后立即返回：与同一 URI 上已有任务冲突时请求先进入队列，此时它在
+		getTasks() 里可见且 getStartedAtMs() 为 0。
 
 		\a request 操作参数。
 
-		return 结果句柄；无法提交时为空。
+		return 结果句柄；参数不合法时为空。
 	*/
 	YSSFileSystemReply* YSSUnifiedFileSystem::execute(const YSSFileSystemRequest& request) {
 		if (!request.isValid() || !request.hasUri()) {
@@ -640,10 +613,10 @@ namespace YSSCore::General {
 			}
 			const bool native = provider == targetProvider
 				&& (operation == Operation::Copy
-					? provider->supportsNativeCopy()
-					: provider->supportsNativeMove());
+					? provider->hasBackendAbility(YSSUnifiedFileSystemProvider::NativeCopy)
+					: provider->hasBackendAbility(YSSUnifiedFileSystemProvider::NativeMove));
 			if (!native) {
-				YSSUnifiedFileSystemPrivate::TransferTask transfer;
+				TransferTask transfer;
 				transfer.Id = task.getId();
 				transfer.Source = uri;
 				transfer.Target = targetUri;
@@ -655,7 +628,7 @@ namespace YSSCore::General {
 			}
 		}
 
-		YSSUnifiedFileSystemPrivate::PendingTask pending;
+		PendingTask pending;
 		pending.Id = task.getId();
 		pending.Request = request;
 		pending.Reply = reply;
@@ -700,14 +673,14 @@ namespace YSSCore::General {
 	/*!
 		\since YSS 0.18.0
 
-		用绝对 URI 提交一条请求。这是本类的主入口。
+		按 URI 提交请求。只有 Rename / Copy / Move 会带上 \a target。
 
 		\a uri 操作目标。
 		\a operation 操作类型。
-		\a data 写入内容，仅 YSSFileSystemRequest::Operation::Write 使用。
-		\a target 重命名的目标 URI，仅 YSSFileSystemRequest::Operation::Rename 使用。
+		\a data 写入内容，仅 Write 使用。
+		\a target 目标 URI，仅 Rename / Copy / Move 使用。
 
-		return 结果句柄；URI 无效或 scheme 不受支持时为空。
+		return 结果句柄。
 	*/
 	YSSFileSystemReply* YSSUnifiedFileSystem::execute(const YSSURI& uri, YSSUnifiedFileSystem::Operation operation,
 		const QByteArray& data, const YSSURI& target) {
@@ -726,7 +699,7 @@ namespace YSSCore::General {
 	/*!
 		\since YSS 0.18.0
 
-		读取属性。等价于提交一条 YSSFileSystemRequest::Operation::Stat 请求。
+		读取文件属性（Stat 请求）。
 
 		\a uri 文件身份。
 
@@ -739,7 +712,7 @@ namespace YSSCore::General {
 	/*!
 		\since YSS 0.18.0
 
-		读取整个文件。等价于提交一条 YSSFileSystemRequest::Operation::Read 请求。
+		读取整个文件（Read 请求）。
 
 		\a uri 文件身份。
 
@@ -752,7 +725,7 @@ namespace YSSCore::General {
 	/*!
 		\since YSS 0.18.0
 
-		整体覆盖写入文件。等价于提交一条 YSSFileSystemRequest::Operation::Write 请求。
+		整体覆盖写入文件（Write 请求）。
 
 		\a uri 文件身份。
 		\a data 内容。
@@ -766,7 +739,7 @@ namespace YSSCore::General {
 	/*!
 		\since YSS 0.18.0
 
-		列出目录。等价于提交一条 YSSFileSystemRequest::Operation::List 请求。
+		列出目录内容（List 请求）。
 
 		\a uri 目录身份。
 
@@ -779,11 +752,10 @@ namespace YSSCore::General {
 	/*!
 		\since YSS 0.18.0
 
-		删除文件或符号链接，或者是整个目录树。等价于提交一条
-		YSSFileSystemRequest::Operation::Remove 请求。
+		删除文件、符号链接或整个目录树（Remove 请求）。
 
-		目录是递归删除的：先删子项，最后删自己。符号链接本身会被删除，链接指向的
-		目标不受影响。删除不经过回收站，不可恢复；需要回收语义请用 recycle()。
+		目录按深度优先递归删除；符号链接只删链接本身。删除不可恢复，需要回收站
+		语义请用 recycle()。
 
 		\a uri 文件身份。
 
@@ -796,16 +768,11 @@ namespace YSSCore::General {
 	/*!
 		\since YSS 0.18.0
 
-		把文件、符号链接或整个目录树移入后端提供的回收站。等价于提交一条
-		YSSFileSystemRequest::Operation::Recycle 请求。
+		把文件、符号链接或目录树移入回收站（Recycle 请求）。
 
-		只有 getCapabilities() 里带 CanRecycle 的位置才可能成功。不支持回收的
-		位置会以 YSSFileError::ErrorType::NotSupported 失败，而**不会**退化成永久
-		删除——是否改为永久删除由调用方询问用户之后自己决定。
-
-		能进回收站不代表能恢复：多数平台上回收站里的真实位置是拿不到的（Windows 的
-		Shell 只回一个成功/失败），因此这里不提供 restore，也不回传位置。真正的"可撤销
-		删除"请在项目内自己留副本（例如先把文件 rename 到项目内的 trash 目录）。
+		只在 getCapabilities() 带 CanRecycle 的位置可能成功；否则以 NotSupported
+		失败，绝不退化为永久删除。本接口不提供恢复，也不回传回收站位置——需要
+		可撤销的删除请在项目内自行留副本。
 
 		\a uri 文件身份。
 
@@ -818,7 +785,7 @@ namespace YSSCore::General {
 	/*!
 		\since YSS 0.18.0
 
-		重命名或移动。等价于提交一条 YSSFileSystemRequest::Operation::Rename 请求。
+		重命名或移动（Rename 请求）。后端直接改名，不搬运数据。
 
 		\a uri 源身份。
 		\a target 目标身份。
@@ -832,15 +799,12 @@ namespace YSSCore::General {
 	/*!
 		\since YSS 0.18.0
 
-		复制文件、符号链接或整个目录树。等价于提交一条
-		YSSFileSystemRequest::Operation::Copy 请求。
+		复制文件、符号链接或目录树（Copy 请求）。
 
-		目标必须不存在，目录不会与已有目标合并。同一后端内由后端直接完成；跨后端时
-		由门面递归展开目录树，按块逐个文件中继，因此本机与远端之间、两条 SSH 连接
-		之间都可以复制目录，内存占用只有一块数据。符号链接无法跨后端原样重建，
-		遇到链接会以 NotSupported 失败并回滚目标。把目录复制到自身内部会以
-		InvalidConfiguration 失败，因为目标目录会出现在源目录的列表里，导致无休止
-		的递归。
+		目标必须不存在，不会与已有目标合并。同后端且后端支持时直接复制；否则由
+		门面按块递归中继，内存只占一块数据。符号链接无法跨后端重建，遇到时以
+		NotSupported 失败并回滚目标；复制目录到自身内部以 InvalidConfiguration
+		失败。
 
 		\a uri 源身份。
 		\a target 目标身份。
@@ -854,22 +818,14 @@ namespace YSSCore::General {
 	/*!
 		\since YSS 0.18.0
 
-		移动文件、符号链接或整个目录树。等价于提交一条
-		YSSFileSystemRequest::Operation::Move 请求。
+		移动文件、符号链接或目录树（Move 请求）。
 
-		同一后端内优先使用后端的重命名（SSH 上不搬运任何数据）；跨后端时退化为复制
-		后删除源，目录树同样会被递归搬运，但符号链接无法跨后端重建，遇到链接会以
-		NotSupported 失败并回滚目标。中途失败会保留源，只清理写在目标上的半成品。
+		同后端时用重命名，不搬运数据；跨后端时复制后删源，目录按块递归中继。
+		符号链接无法跨后端重建，以 NotSupported 失败并回滚目标。目标必须不存在；
+		移动目录到自身内部以 InvalidConfiguration 失败。
 
-		删除源是最后一步，且只有复制阶段整体成功之后才会开始。这一步失败时不会回滚
-		目标——递归删除可能已经删掉了一部分源内容，此时目标上的完整副本是唯一还
-		完整的版本。因此"返回失败"不等于"什么都没发生"：调用方应当按
-		YSSFileSystemResult 的语义检查目标是否已经存在。
-
-		把目录移动到自己内部会以 InvalidConfiguration 失败：复制阶段会先把目标目录
-		建在源目录里，随后删除源时会把刚复制出来的内容一起删掉。
-
-		目标必须不存在。
+		删源只在复制整体成功之后开始。删源失败时不会回滚目标：源可能已被部分删除，
+		目标上的完整副本是仅存的完整版本，因此返回失败不代表什么都没发生。
 
 		\a uri 源身份。
 		\a target 目标身份。
@@ -883,7 +839,7 @@ namespace YSSCore::General {
 	/*!
 		\since YSS 0.18.0
 
-		创建目录。等价于提交一条 YSSFileSystemRequest::Operation::Mkdir 请求。
+		创建目录（Mkdir 请求）。
 
 		\a uri 目录身份。
 
@@ -896,7 +852,7 @@ namespace YSSCore::General {
 	/*!
 		\since YSS 0.18.0
 
-		删除空目录。等价于提交一条 YSSFileSystemRequest::Operation::Rmdir 请求。
+		删除空目录（Rmdir 请求）。
 
 		\a uri 目录身份。
 
@@ -909,14 +865,11 @@ namespace YSSCore::General {
 	/*!
 		\since YSS 0.18.0
 
-		同步读取整个文件。
-
-		内部提交一条 YSSFileSystemRequest::Operation::Read 请求并等待它结束，
-		因此会阻塞调用线程。界面线程上读远端文件应当改用 read() 异步版本。
+		同步读取整个文件。内部提交 Read 请求并阻塞等待，界面线程请用 read()。
 
 		\a uri 文件身份。
 		\a data 输出参数，读到的内容。
-		\a error 输出参数，失败原因，可为 nullptr。
+		\a error 失败原因，可为 nullptr。
 
 		return 读取成功返回 true。
 	*/
@@ -948,14 +901,11 @@ namespace YSSCore::General {
 	/*!
 		\since YSS 0.18.0
 
-		同步整体覆盖写入文件。
-
-		内部提交一条 YSSFileSystemRequest::Operation::Write 请求并等待它结束，
-		因此会阻塞调用线程。界面线程上写远端文件应当改用 write() 异步版本。
+		同步整体覆盖写入。内部提交 Write 请求并阻塞等待，界面线程请用 write()。
 
 		\a uri 文件身份。
 		\a data 内容。
-		\a error 输出参数，失败原因，可为 nullptr。
+		\a error 失败原因，可为 nullptr。
 
 		return 写入成功返回 true。
 	*/
@@ -981,13 +931,11 @@ namespace YSSCore::General {
 	/*!
 		\since YSS 0.18.0
 
-		同步删除文件/链接，或者是整个目录树。
-
-		内部提交一条 YSSFileSystemRequest::Operation::Remove 请求并等待它结束，
-		因此会阻塞调用线程。界面线程上删远端文件应当改用 remove() 异步版本。
+		同步删除文件、链接或目录树。内部提交 Remove 请求并阻塞等待，界面线程
+		请用 remove()。
 
 		\a uri 文件身份。
-		\a error 输出参数，失败原因，可为 nullptr。
+		\a error 失败原因，可为 nullptr。
 
 		return 删除成功返回 true。
 	*/
@@ -1012,16 +960,13 @@ namespace YSSCore::General {
 	/*!
 		\since YSS 0.18.0
 
-		同步移入回收站。
-
-		内部提交一条 YSSFileSystemRequest::Operation::Recycle 请求并等待它结束，
-		因此会阻塞调用线程。语义与 recycle() 相同：不支持回收的位置以
-		YSSFileError::ErrorType::NotSupported 失败，不会退化成永久删除。
+		同步移入回收站。内部提交 Recycle 请求并阻塞等待；不支持回收的位置以
+		NotSupported 失败，不会退化为永久删除。
 
 		\a uri 文件身份。
-		\a error 输出参数，失败原因，可为 nullptr。
+		\a error 失败原因，可为 nullptr。
 
-		return 移入回收站成功返回 true。
+		return 移入成功返回 true。
 	*/
 	bool YSSUnifiedFileSystem::recycleSync(const YSSURI& uri, YSSFileError* error) {
 		YSSFileSystemRequest request;
@@ -1044,25 +989,22 @@ namespace YSSCore::General {
 	/*!
 		\since YSS 0.18.0
 
-		开始监听一个目录。
+		开始监听目录的直接内容变化（不递归）。同步接口，登记只是本地操作。
 
-		只监听该目录自身的直接内容变化，不递归。登记按调用方计数：多个组件可以
-		同时监听同一个目录，任何一方调用 unwatchDirectory() 只解除自己那一份，
-		不会让其它组件失去通知，只有最后一份登记被解除时才真正停止监听。
-		目录树仍应当随展开/折叠成对调用，避免累积无用监听。
+		按调用方引用计数：多个组件可同时监听同一目录，任何一方解除只减自己那份，
+		最后一份登记解除时才停止底层监听，因此监听应当成对解除。
 
-		不支持监听的位置（getCapabilities() 里没有 CanWatchDirectory）返回
-		false，并以 YSSFileError::ErrorType::NotSupported 填充 error。登记是纯本地
-		操作，因此这是同步接口。
+		不支持监听的位置（没有 CanWatchDirectory）返回 false 并填充 NotSupported。
 
 		\a uri 目录身份。
-		\a error 输出参数，失败原因，可为 nullptr。
+		\a error 失败原因，可为 nullptr。
 
 		return 登记成功返回 true。
 	*/
 	bool YSSUnifiedFileSystem::watchDirectory(const YSSURI& uri, YSSFileError* error) {
 		YSSUnifiedFileSystemProvider* provider = this->d->providerFor(uri);
-		if (provider == nullptr || !provider->supportsDirectoryWatch()) {
+		if (provider == nullptr
+			|| !provider->hasBackendAbility(YSSUnifiedFileSystemProvider::DirectoryWatch)) {
 			if (error) {
 				YSSFileError value;
 				value.setType(YSSFileError::ErrorType::NotSupported);
@@ -1084,14 +1026,12 @@ namespace YSSCore::General {
 	/*!
 		\since YSS 0.18.0
 
-		解除自己的一份目录监听登记。没有登记过的目录返回 false，不报错。
-
-		与 watchDirectory() 一样按调用方计数：只要还有别的调用方在监听同一个
-		目录，本次调用就不会停掉底层监听。
+		解除自己的一份目录监听登记；未登记过时返回 false，不报错。引用计数未归零
+		前不会停止底层监听。
 
 		\a uri 目录身份。
 
-		return 确实消掉了一条登记时返回 true。
+		return 确实消掉一条登记时返回 true。
 	*/
 	bool YSSUnifiedFileSystem::unwatchDirectory(const YSSURI& uri) {
 		const QString key = this->d->watchKeyOf(uri);
@@ -1107,7 +1047,8 @@ namespace YSSCore::General {
 		}
 		this->d->WatchedDirectoryRefs.erase(it);
 		YSSUnifiedFileSystemProvider* provider = this->d->providerFor(uri);
-		if (provider != nullptr && provider->supportsDirectoryWatch()) {
+		if (provider != nullptr
+			&& provider->hasBackendAbility(YSSUnifiedFileSystemProvider::DirectoryWatch)) {
 			provider->unwatchDirectory(uri);
 		}
 		return true;
@@ -1132,26 +1073,21 @@ namespace YSSCore::General {
 	/*!
 		\since YSS 0.18.0
 
-		开始监听一个文件。
+		开始监听单个文件的内容变化。同步接口，登记只是本地操作。
 
-		只在该文件内容被改动时通知，不看它所在目录的其它变化。登记按调用方计数：
-		多个组件可以同时监听同一个文件，任何一方调用 unwatchFile() 只解除自己
-		那一份，只有最后一份登记被解除时才真正停止监听。
-
-		由本进程自己经本类发起的写入（保存、删除、改名、复制、移动等）不会触发通知，
-		因此 fileChanged() 报的都是外部改动。
-
-		不支持监听的位置（getCapabilities() 里没有 CanWatchFile）返回 false，并以
-		YSSFileError::ErrorType::NotSupported 填充 error。登记是纯本地操作，因此这是同步接口。
+		按调用方引用计数，多份登记共享同一次底层监听。本进程经本类发起的写入不会
+		触发通知。不支持监听的位置（没有 CanWatchFile）返回 false 并填充
+		NotSupported。
 
 		\a uri 文件身份。
-		\a error 输出参数，失败原因，可为 nullptr。
+		\a error 失败原因，可为 nullptr。
 
 		return 登记成功返回 true。
 	*/
 	bool YSSUnifiedFileSystem::watchFile(const YSSURI& uri, YSSFileError* error) {
 		YSSUnifiedFileSystemProvider* provider = this->d->providerFor(uri);
-		if (provider == nullptr || !provider->supportsFileWatch()) {
+		if (provider == nullptr
+			|| !provider->hasBackendAbility(YSSUnifiedFileSystemProvider::FileWatch)) {
 			if (error) {
 				YSSFileError value;
 				value.setType(YSSFileError::ErrorType::NotSupported);
@@ -1172,14 +1108,12 @@ namespace YSSCore::General {
 	/*!
 		\since YSS 0.18.0
 
-		解除自己的一份文件监听登记。没有登记过的文件返回 false，不报错。
-
-		与 watchFile() 一样按调用方计数：只要还有别的调用方在监听同一个文件，
-		本次调用就不会停掉底层监听。
+		解除自己的一份文件监听登记；未登记过时返回 false，不报错。引用计数未归零
+		前不会停止底层监听。
 
 		\a uri 文件身份。
 
-		return 确实消掉了一条登记时返回 true。
+		return 确实消掉一条登记时返回 true。
 	*/
 	bool YSSUnifiedFileSystem::unwatchFile(const YSSURI& uri) {
 		const QString key = this->d->watchKeyOf(uri);
@@ -1193,7 +1127,8 @@ namespace YSSCore::General {
 		}
 		this->d->WatchedFileRefs.erase(it);
 		YSSUnifiedFileSystemProvider* provider = this->d->providerFor(uri);
-		if (provider != nullptr && provider->supportsFileWatch()) {
+		if (provider != nullptr
+			&& provider->hasBackendAbility(YSSUnifiedFileSystemProvider::FileWatch)) {
 			provider->unwatchFile(uri);
 		}
 		return true;
@@ -1218,10 +1153,8 @@ namespace YSSCore::General {
 	/*!
 		\since YSS 0.18.0
 
-		取尚未结束的任务快照，按提交顺序（编号）排列。只能在门面对象所属线程调用。
-
-		YSSFileSystemTask::getStartedAtMs() 为 0 的任务可能在等线程池，也可能在等同一个 URI 上的前一个
-		任务结束——两者对外都是"排队"，用 getQueuedTaskCount() 一并统计。
+		取未结束任务的快照，按提交顺序排列。只能在门面对象所属线程调用。
+		getStartedAtMs() 为 0 表示仍在排队：等线程池或等同一 URI 上的前一个任务。
 
 		return 任务列表；没有未结束任务时为空。
 	*/
@@ -1260,23 +1193,15 @@ namespace YSSCore::General {
 	/*!
 		\since YSS 0.18.0
 
-		取自本对象创建以来成功读入与写出的字节总数。
+		取自本对象创建以来成功读写的字节总数。
 
-		return 顺序为 (read, write) 的字节数。
+		return (read, write) 字节数。
 
-		这是在总线上跑过的数据量的粗略计数，用于状态展示或排查"到底传了多少"：
-		\list
-		\li 只在操作**成功结束**时把整笔大小加进去，进行中的传输不计入；
-		\li 失败、中止、只读被拒的操作不计入；
-		\li 读写以外（stat / list / remove / rename / mkdir / rmdir）不计数；
-		\li 重命名不搬运数据，因此也不算写出。
-		\endlist
+		只统计经本类成功结束的 Read / Write / Copy / Move：失败与进行中的传输不计，
+		stat / list / remove / rename 等不搬运数据的操作也不计。合计在操作结束时
+		一次性累加，读数可能略滞后于实际传输量。
 
-		因为采用"结束时一次性累加"，同一时刻读取到的值可能比实际已传输的字节略少，
-		这正是本函数不保证实时精确的原因。它只统计经本类门面发起并完成的请求，
-		不包含其它途径（例如旧的文件工具）产生的 IO。
-
-		\note 与其它查询接口一样，请在门面对象所属线程调用。
+		\note 请在门面对象所属线程调用。
 	*/
 	std::tuple<qint64, qint64> YSSUnifiedFileSystem::getTransferredBytes() const {
 		return std::make_tuple(this->d->BytesRead, this->d->BytesWritten);
@@ -1285,12 +1210,11 @@ namespace YSSCore::General {
 	/*!
 		\since YSS 0.18.0
 
-		把 getTransferredBytes() 的数字按 Provider 拆开。
+		按 Provider 拆分 getTransferredBytes()。
 
-		return 每个 Provider 一条记录，按 Provider 标识的字母序排列。元组依次是
-		Provider 标识、读入字节数、写出字节数。本机资源与 Qt 资源的标识都是
-		\c{"local"}，每条 SSH 连接是自己的 \c{user@host:port}。各项之和等于合计值；
-		连接被移除后它的历史统计仍留在列表里。
+		return 每项为 (Provider 标识, 读入字节数, 写出字节数)，按标识字母序排列。
+		本机与 Qt 资源为 \c{"local"}，SSH 连接为 \c{user@host:port}；连接移除后
+		历史统计仍保留。
 	*/
 	QList<std::tuple<QString, qint64, qint64>> YSSUnifiedFileSystem::getTransferredBytesByProvider() const {
 		QList<std::tuple<QString, qint64, qint64>> stats;
@@ -1310,8 +1234,8 @@ namespace YSSCore::General {
 
 		\a uri 文件身份。
 
-		return 该 URI 会交给哪个 Provider 处理：本机资源为 \c{"local"}，
-		远端为 \c{user@host:port}；无法归类时返回空字符串。
+		return 处理该 URI 的 Provider 标识：\c{"local"} 或 \c{user@host:port}；
+		无法归类时为空。
 	*/
 	QString YSSUnifiedFileSystem::providerIdOf(const YSSURI& uri) const {
 		return this->d->providerIdOf(uri);
