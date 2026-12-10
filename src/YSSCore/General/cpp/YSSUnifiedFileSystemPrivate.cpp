@@ -12,11 +12,13 @@
 */
 #include <QtCore/qdatetime.h>
 #include <QtCore/qeventloop.h>
+#include <QtCore/qfileinfo.h>
 #include <QtCore/qmap.h>
 #include <QtCore/qset.h>
 #include <QtCore/qstring.h>
 #include <QtCore/qtimer.h>
 #include <tuple>
+#include <utility>
 #include "General/Log.h"
 #include "General/YSSUnifiedFileSystem.h"
 #include "General/private/YSSFileSystemReply_p.h"
@@ -84,15 +86,6 @@ namespace YSSCore::__Private__ {
 namespace YSSCore::General {
 	YSSUnifiedFileSystem* YSSUnifiedFileSystemPrivate::Instance = nullptr;
 
-	QString YSSUnifiedFileSystemPrivate::watchKeyOf(const YSSURI& uri) const {
-		QString key = uri.toString();
-		if (!this->Owner->getCapabilities(uri).testFlag(
-			YSSUnifiedFileSystem::Capability::PathCaseSensitive)) {
-			key = key.toCaseFolded();
-		}
-		return key;
-	}
-
 	QString YSSUnifiedFileSystemPrivate::sshKey(const QString& authority) {
 		return authority.trimmed().toCaseFolded();
 	}
@@ -128,51 +121,51 @@ namespace YSSCore::General {
 		if (!create) {
 			return nullptr;
 		}
-		YSSSshFileSystemProvider* provider = new YSSSshFileSystemProvider(Owner);
+		YSSSshFileSystemProvider* provider = new YSSSshFileSystemProvider(Instance);
 		SshProviders.insert(key, provider);
-		QObject::connect(provider, &YSSSshFileSystemProvider::readyChanged, Owner,
+		QObject::connect(provider, &YSSSshFileSystemProvider::readyChanged, Instance,
 			[this, provider, key](bool ready) {
 				if (ready) {
 					// 连上之后重置窗口，下次断开再失败时还要能提示。
 					this->ConnectionRequiredAt.remove(key);
 				}
-				emit Owner->sshReadyChanged(authorityOf(provider, key), ready);
+				emit Instance->sshReadyChanged(authorityOf(provider, key), ready);
 			});
-		QObject::connect(provider, &YSSSshFileSystemProvider::connectFinished, Owner,
+		QObject::connect(provider, &YSSSshFileSystemProvider::connectFinished, Instance,
 			[this, provider, key](bool ok, const QString& message) {
-				emit Owner->sshConnectFinished(authorityOf(provider, key), ok, message);
+				emit Instance->sshConnectFinished(authorityOf(provider, key), ok, message);
 			});
-		QObject::connect(provider, &YSSSshFileSystemProvider::disconnected, Owner,
+		QObject::connect(provider, &YSSSshFileSystemProvider::disconnected, Instance,
 			[this, provider, key](bool expected) {
-				emit Owner->sshDisconnected(authorityOf(provider, key), expected);
+				emit Instance->sshDisconnected(authorityOf(provider, key), expected);
 			});
-		QObject::connect(provider, &YSSSshFileSystemProvider::hostKeyAccepted, Owner,
+		QObject::connect(provider, &YSSSshFileSystemProvider::hostKeyAccepted, Instance,
 			[this, provider, key](const Visindigo::Network::SshHostKeyInfo& info) {
-				emit Owner->sshHostKeyAccepted(authorityOf(provider, key), info);
+				emit Instance->sshHostKeyAccepted(authorityOf(provider, key), info);
 			});
-		QObject::connect(provider, &YSSSshFileSystemProvider::hostKeyRejected, Owner,
+		QObject::connect(provider, &YSSSshFileSystemProvider::hostKeyRejected, Instance,
 			[this, provider, key](const Visindigo::Network::SshHostKeyInfo& info) {
-				emit Owner->sshHostKeyRejected(authorityOf(provider, key), info);
+				emit Instance->sshHostKeyRejected(authorityOf(provider, key), info);
 			});
-		QObject::connect(provider, &YSSSshFileSystemProvider::connectionRequired, Owner,
+		QObject::connect(provider, &YSSSshFileSystemProvider::connectionRequired, Instance,
 			[this, provider, key]() {
 				const QString authority = authorityOf(provider, key);
 				if (!this->shouldReportConnectionRequired(authority)) {
 					return;
 				}
-				emit Owner->sshConnectionRequired(authority);
+				emit Instance->sshConnectionRequired(authority);
 			});
-		QObject::connect(provider, &YSSUnifiedFileSystemProvider::started, Owner,
-			[this](quint64 id) { Owner->d->onProviderStarted(id); });
-		QObject::connect(provider, &YSSUnifiedFileSystemProvider::progressed, Owner,
+		QObject::connect(provider, &YSSUnifiedFileSystemProvider::started, Instance,
+			[this](quint64 id) { Instance->d->onProviderStarted(id); });
+		QObject::connect(provider, &YSSUnifiedFileSystemProvider::progressed, Instance,
 			[this](quint64 id, qint64 transferred, qint64 total) {
-				Owner->d->onProviderProgressed(id, transferred, total);
+				Instance->d->onProviderProgressed(id, transferred, total);
 			});
-		QObject::connect(provider, &YSSUnifiedFileSystemProvider::finished, Owner,
-			[this](quint64 id, bool ok) { Owner->d->onProviderFinished(id, ok); });
-		QObject::connect(provider, &YSSUnifiedFileSystemProvider::watchedDirectoryChanged, Owner,
-			[this](const YSSURI& uri) { emit Owner->directoryChanged(uri); });
-		QObject::connect(provider, &YSSUnifiedFileSystemProvider::watchedFileChanged, Owner,
+		QObject::connect(provider, &YSSUnifiedFileSystemProvider::finished, Instance,
+			[this](quint64 id, bool ok) { Instance->d->onProviderFinished(id, ok); });
+		QObject::connect(provider, &YSSUnifiedFileSystemProvider::watchedDirectoryChanged, Instance,
+			[this](const YSSURI& uri) { emit Instance->directoryChanged(uri); });
+		QObject::connect(provider, &YSSUnifiedFileSystemProvider::watchedFileChanged, Instance,
 			[this](const YSSURI& uri) { this->onWatchedFileChanged(uri); });
 		return provider;
 	}
@@ -290,7 +283,7 @@ namespace YSSCore::General {
 			return;
 		}
 		it->d->StartedAtMs = QDateTime::currentMSecsSinceEpoch();
-		emit this->Owner->taskStarted(it.value());
+		emit Instance->taskStarted(it.value());
 	}
 	void YSSUnifiedFileSystemPrivate::onProviderProgressed(quint64 id, qint64 transferred, qint64 total) {
 		auto it = this->Tasks.find(id);
@@ -301,12 +294,12 @@ namespace YSSCore::General {
 		if (total >= 0) {
 			it->d->TotalBytes = total;
 		}
-		emit this->Owner->taskProgressed(id, transferred, it->d->TotalBytes);
+		emit Instance->taskProgressed(id, transferred, it->d->TotalBytes);
 	}
 
 	void YSSUnifiedFileSystemPrivate::onProviderFinished(quint64 id, bool ok) {
-		const QStringList keys = this->RunningKeys.take(id);
-		for (const QString& key : keys) {
+		const QList<YSSURI> keys = this->RunningKeys.take(id);
+		for (const YSSURI& key : keys) {
 			this->BusyKeys.remove(key);
 		}
 		if (this->Tasks.remove(id) == 0) {
@@ -314,80 +307,143 @@ namespace YSSCore::General {
 		}
 		this->TaskProviderIds.remove(id);
 		this->TaskReplies.remove(id);
-		emit this->Owner->taskFinished(id, ok);
+		emit Instance->taskFinished(id, ok);
 		this->schedulePending();
 	}
 
-	// 本进程正在写这个 URI：记一次占用。写入期间与结束后的短窗口内，
-	// 后端报告的变化都当作自身写入，不再向上转发。
+	// 本进程正在写这个 URI：记一次占用。写入期间上报的变化都算作自身写入。
 	void YSSUnifiedFileSystemPrivate::addSelfWrite(const YSSURI& uri) {
 		if (!uri.isValid()) {
 			return;
 		}
-		const QString key = uri.toString();
-		this->SelfWriteCounts[key] += 1;
+		this->SelfWriteCounts[uri] += 1;
 	}
 
-	void YSSUnifiedFileSystemPrivate::releaseSelfWrite(const QStringList& keys) {
-		if (keys.isEmpty()) {
-			return;
+	// 取 URI 当前的本机版本。远端与虚拟文件没有统一的本地元数据，交由各自的后端
+	// 提供；在只有本机后端支持监听的阶段，这里返回 Unknown 就足够了。
+	FileVersion YSSUnifiedFileSystemPrivate::fileVersionOf(const YSSURI& uri) {
+		FileVersion version;
+		const QString path = uri.getLocalPath();
+		if (path.isEmpty()) {
+			return version;
 		}
-		const qint64 until = QDateTime::currentMSecsSinceEpoch() + SelfWriteGraceMs;
-		for (const QString& key : keys) {
-			auto it = this->SelfWriteCounts.find(key);
-			if (it != this->SelfWriteCounts.end()) {
-				it.value() -= 1;
-				if (it.value() <= 0) {
-					this->SelfWriteCounts.erase(it);
+		const QFileInfo info(path);
+		if (!info.exists()) {
+			version.State = FileVersion::Kind::Missing;
+			return version;
+		}
+		if (!info.lastModified().isValid()) {
+			return version;
+		}
+		version.State = FileVersion::Kind::Present;
+		version.ModifiedMs = info.lastModified().toMSecsSinceEpoch();
+		version.Size = static_cast<quint64>(info.size());
+		return version;
+	}
+
+	void YSSUnifiedFileSystemPrivate::releaseSelfWrite(const QList<YSSURI>& keys) {
+		for (const YSSURI& key : keys) {
+			auto counts = this->SelfWriteCounts.find(key);
+			if (counts != this->SelfWriteCounts.end()) {
+				counts.value() -= 1;
+				if (counts.value() > 0) {
+					// 还有别的写在途，等最后一个结束时再取版本。
+					continue;
 				}
+				this->SelfWriteCounts.erase(counts);
 			}
-			this->SelfWriteGraceUntil.insert(key, until);
-		}
-	}
-
-	void YSSUnifiedFileSystemPrivate::onWatchedFileChanged(const YSSURI& uri) {
-		const QString key = uri.toString();
-		const qint64 now = QDateTime::currentMSecsSinceEpoch();
-		// 顺手清掉过期的窗口，避免这张表随保存次数无限增长。
-		for (auto it = this->SelfWriteGraceUntil.begin(); it != this->SelfWriteGraceUntil.end();) {
-			if (it.value() <= now) {
-				it = this->SelfWriteGraceUntil.erase(it);
+			// 只有被监听的文件才会有通知需要过滤，其余路径记下来只会让表随着
+			// 写过的文件数一直增长。
+			if (!this->WatchedFileRefs.contains(key)) {
+				this->SelfWriteVersions.remove(key);
+				continue;
+			}
+			const FileVersion version = fileVersionOf(key);
+			if (version.State == FileVersion::Kind::Unknown) {
+				this->SelfWriteVersions.remove(key);
 			}
 			else {
-				++it;
+				this->SelfWriteVersions.insert(key, version);
 			}
 		}
-		if (this->SelfWriteCounts.contains(key) || this->SelfWriteGraceUntil.contains(key)) {
-			YSSUFS->debug() << "ignored self-initiated change of" << key;
+	}
+
+	// 登记监听时记下版本基线，稍后补一次比对。
+	//
+	// QFileSystemWatcher 的登记不是瞬时的：调完 addPath 之后紧接着发生的改写，
+	// 原生通知可能永远收不到（实测裸 watcher 十次里丢六次）。这段时间里发生的
+	// 变化靠一次性的版本比对补回来；如果原生通知先到了，说明 watcher 已经就绪，
+	// onWatchedFileChanged() 会先把基线丢掉，这里就不再重复上报。
+	void YSSUnifiedFileSystemPrivate::scheduleWatchArmCheck(const YSSURI& uri) {
+		const FileVersion baseline = fileVersionOf(uri);
+		if (baseline.State == FileVersion::Kind::Unknown) {
+			this->WatchArmBaseline.remove(uri);
 			return;
 		}
-		YSSUFS->debug() << "file changed externally" << key;
-		emit this->Owner->fileChanged(uri);
+		this->WatchArmBaseline.insert(uri, baseline);
+		QTimer::singleShot(WatchArmCheckMs, Instance, [this, uri]() {
+			const auto it = this->WatchArmBaseline.find(uri);
+			if (it == this->WatchArmBaseline.end()) {
+				return;
+			}
+			const FileVersion armed = it.value();
+			this->WatchArmBaseline.erase(it);
+			if (!this->WatchedFileRefs.contains(uri)) {
+				return;
+			}
+			if (armed.sameAs(fileVersionOf(uri))) {
+				return;
+			}
+			YSSUFS->debug() << "caught a change missed while arming watch of" << uri.toString();
+			this->onWatchedFileChanged(uri);
+		});
+	}
+
+	// 判定一条文件变更通知是不是本进程自己写出来的。
+	//
+	// 不靠"刚刚写过"的时间窗：通知可能在写入返回后很久才到（慢盘、去抖），也可能
+	// 在别处改动之后紧接着到。这里比较磁盘上的版本：与写入结束时记下的版本一致，
+	// 说明自那次写入以来没有人动过它，可以丢弃；不一致就是真的外部改动。
+	//
+	// 记录在匹配后保留而不是立刻删掉：一次保存可能引出多条通知（去抖窗口切分），
+	// 每一条都应当被同一条记录挡下。
+	void YSSUnifiedFileSystemPrivate::onWatchedFileChanged(const YSSURI& uri) {
+		// 原生通知到达说明 watcher 已经就绪，补偿比对不必再做。
+		this->WatchArmBaseline.remove(uri);
+		if (this->SelfWriteCounts.contains(uri)) {
+			YSSUFS->debug() << "ignored change during in-flight write of" << uri.toString();
+			return;
+		}
+		const auto recorded = this->SelfWriteVersions.constFind(uri);
+		if (recorded != this->SelfWriteVersions.constEnd()) {
+			if (recorded.value().sameAs(fileVersionOf(uri))) {
+				YSSUFS->debug() << "ignored self-initiated change of" << uri.toString();
+				return;
+			}
+			// 文件确实变了，这条记录已经过期；下面照常上报。
+			this->SelfWriteVersions.remove(uri);
+		}
+		YSSUFS->debug() << "file changed externally" << uri.toString();
+		emit Instance->fileChanged(uri);
 	}
 
 	/*
 		\since YSS 0.18.0
 
 		计算一个请求用于串行化的身份键。同一 URI 上的请求共用同一个键；重命名与
-		复制/移动还会占用目标 URI 的键。后端不区分大小写时把键折叠成小写，避免
-		\c{C:/A.txt} 与 \c{c:/a.txt} 被当成两个目标。
+		复制/移动还会占用目标 URI 的键。键直接是 YSSURI：它的相等语义已经按 scheme
+		处理了大小写（本机 Windows 上不区分，SSH 与 QRC 区分），因此 \c{C:/a.txt}
+		与 \c{c:/a.txt} 自然落在同一个键上。
 	*/
-	void YSSUnifiedFileSystemPrivate::appendTaskKey(QStringList& keys, const YSSURI& value) const {
-		if (!value.isValid()) {
+	void YSSUnifiedFileSystemPrivate::appendTaskKey(QList<YSSURI>& keys, const YSSURI& value) const {
+		if (!value.isValid() || keys.contains(value)) {
 			return;
 		}
-		QString key = value.toString();
-		if (!this->Owner->getCapabilities(value).testFlag(
-			YSSUnifiedFileSystem::Capability::PathCaseSensitive)) {
-			key = key.toCaseFolded();
-		}
-		if (!keys.contains(key)) {
-			keys.append(key);
-		}
+		keys.append(value);
 	}
 
-	QStringList YSSUnifiedFileSystemPrivate::taskKeysOf(const YSSURI& uri, const YSSURI& targetUri) const {
-		QStringList keys;
+	QList<YSSURI> YSSUnifiedFileSystemPrivate::taskKeysOf(const YSSURI& uri, const YSSURI& targetUri) const {
+		QList<YSSURI> keys;
 		appendTaskKey(keys, uri);
 		appendTaskKey(keys, targetUri);
 		return keys;
@@ -433,7 +489,7 @@ namespace YSSCore::General {
 		targetStatReply->d->Operation = YSSUnifiedFileSystem::Operation::Stat;
 		targetStatReply->d->AutoDelete = true;
 		it->InFlightReply = targetStatReply;
-		QObject::connect(targetStatReply, &YSSFileSystemReply::finished, this->Owner,
+		QObject::connect(targetStatReply, &YSSFileSystemReply::finished, Instance,
 			[this, id, targetStatReply]() {
 				auto current = this->Transfers.find(id);
 				if (current == this->Transfers.end()) {
@@ -473,7 +529,7 @@ namespace YSSCore::General {
 		statReply->d->Operation = YSSUnifiedFileSystem::Operation::Stat;
 		statReply->d->AutoDelete = true;
 		it->InFlightReply = statReply;
-		QObject::connect(statReply, &YSSFileSystemReply::finished, this->Owner, [this, id, statReply]() {
+		QObject::connect(statReply, &YSSFileSystemReply::finished, Instance, [this, id, statReply]() {
 			auto current = this->Transfers.find(id);
 			if (current == this->Transfers.end()) {
 				return;
@@ -571,7 +627,7 @@ namespace YSSCore::General {
 		mkdirReply->d->Operation = YSSUnifiedFileSystem::Operation::Mkdir;
 		mkdirReply->d->AutoDelete = true;
 		it->InFlightReply = mkdirReply;
-		QObject::connect(mkdirReply, &YSSFileSystemReply::finished, this->Owner,
+		QObject::connect(mkdirReply, &YSSFileSystemReply::finished, Instance,
 			[this, id, mkdirReply, node]() {
 				auto current = this->Transfers.find(id);
 				if (current == this->Transfers.end()) {
@@ -607,7 +663,7 @@ namespace YSSCore::General {
 		listReply->d->Operation = YSSUnifiedFileSystem::Operation::List;
 		listReply->d->AutoDelete = true;
 		it->InFlightReply = listReply;
-		QObject::connect(listReply, &YSSFileSystemReply::finished, this->Owner,
+		QObject::connect(listReply, &YSSFileSystemReply::finished, Instance,
 			[this, id, listReply, node]() {
 				auto current = this->Transfers.find(id);
 				if (current == this->Transfers.end()) {
@@ -670,7 +726,7 @@ namespace YSSCore::General {
 		chunk->d->Operation = YSSUnifiedFileSystem::Operation::Read;
 		chunk->d->AutoDelete = true;
 		it->InFlightReply = chunk;
-		QObject::connect(chunk, &YSSFileSystemReply::finished, this->Owner, [this, id, chunk]() {
+		QObject::connect(chunk, &YSSFileSystemReply::finished, Instance, [this, id, chunk]() {
 			auto current = this->Transfers.find(id);
 			if (current == this->Transfers.end()) {
 				return;
@@ -721,7 +777,7 @@ namespace YSSCore::General {
 		chunk->d->Operation = YSSUnifiedFileSystem::Operation::Write;
 		chunk->d->AutoDelete = true;
 		it->InFlightReply = chunk;
-		QObject::connect(chunk, &YSSFileSystemReply::finished, this->Owner, [this, id, chunk, chunkBytes]() {
+		QObject::connect(chunk, &YSSFileSystemReply::finished, Instance, [this, id, chunk, chunkBytes]() {
 			auto current = this->Transfers.find(id);
 			if (current == this->Transfers.end()) {
 				return;
@@ -772,7 +828,7 @@ namespace YSSCore::General {
 		removal->d->Operation = YSSUnifiedFileSystem::Operation::Remove;
 		removal->d->AutoDelete = true;
 		it->InFlightReply = removal;
-		QObject::connect(removal, &YSSFileSystemReply::finished, this->Owner, [this, id, removal]() {
+		QObject::connect(removal, &YSSFileSystemReply::finished, Instance, [this, id, removal]() {
 			auto current = this->Transfers.find(id);
 			if (current == this->Transfers.end()) {
 				return;
@@ -804,7 +860,7 @@ namespace YSSCore::General {
 			if (total >= 0) {
 				taskIt->d->TotalBytes = total;
 			}
-			emit this->Owner->taskProgressed(id, transferred, taskIt->d->TotalBytes);
+			emit Instance->taskProgressed(id, transferred, taskIt->d->TotalBytes);
 		}
 		YSSFileSystemReply* reply = it->Reply;
 		if (reply != nullptr) {
@@ -835,7 +891,7 @@ namespace YSSCore::General {
 		removal->d->Operation = YSSUnifiedFileSystem::Operation::Remove;
 		removal->d->AutoDelete = true;
 		it->InFlightReply = removal;
-		QObject::connect(removal, &YSSFileSystemReply::finished, this->Owner, [this, id, error]() {
+		QObject::connect(removal, &YSSFileSystemReply::finished, Instance, [this, id, error]() {
 			auto current = this->Transfers.find(id);
 			if (current != this->Transfers.end()) {
 				current->InFlightReply = nullptr;
@@ -875,8 +931,8 @@ namespace YSSCore::General {
 		const TransferTask transfer = found.value();
 		this->Transfers.erase(found);
 
-		const QStringList keys = this->RunningKeys.take(id);
-		for (const QString& key : keys) {
+		const QList<YSSURI> keys = this->RunningKeys.take(id);
+		for (const YSSURI& key : keys) {
 			this->BusyKeys.remove(key);
 		}
 		const bool tracked = this->Tasks.remove(id) > 0;
@@ -888,7 +944,7 @@ namespace YSSCore::General {
 		this->abortReply(transfer.InFlightReply, error);
 		this->abortReply(transfer.Reply, error);
 		if (tracked) {
-			emit this->Owner->taskFinished(id, false);
+			emit Instance->taskFinished(id, false);
 		}
 	}
 
@@ -908,8 +964,8 @@ namespace YSSCore::General {
 		const TransferTask transfer = found.value();
 		this->Transfers.remove(id);
 
-		const QStringList keys = this->RunningKeys.take(id);
-		for (const QString& key : keys) {
+		const QList<YSSURI> keys = this->RunningKeys.take(id);
+		for (const YSSURI& key : keys) {
 			this->BusyKeys.remove(key);
 		}
 		const bool tracked = this->Tasks.remove(id) > 0;
@@ -943,7 +999,7 @@ namespace YSSCore::General {
 				transfer.Offset, transfer.Offset);
 		}
 		if (tracked) {
-			emit this->Owner->taskFinished(id, ok);
+			emit Instance->taskFinished(id, ok);
 		}
 		this->schedulePending();
 	}
@@ -971,34 +1027,39 @@ namespace YSSCore::General {
 		bool dispatched = true;
 		while (dispatched and !this->Pending.isEmpty() and budget > 0) {
 			dispatched = false;
-			QSet<QString> blockedKeys;
+			QSet<YSSURI> blockedKeys;
 			for (int i = 0; i < this->Pending.size();) {
-				const PendingTask item = this->Pending.at(i);
-				if (!item.Reply) {
+				if (!this->Pending.at(i).Reply) {
+					const quint64 id = this->Pending.at(i).Id;
 					this->Pending.removeAt(i);
-					this->Tasks.remove(item.Id);
-					this->TaskProviderIds.remove(item.Id);
+					this->Tasks.remove(id);
+					this->TaskProviderIds.remove(id);
 					continue;
 				}
+				// 阻塞判断只读引用：被阻塞的请求留在队列里，不需要复制条目，
+				// 也不需要复制它的 Keys。
 				bool blocked = false;
-				for (const QString& key : item.Keys) {
+				for (const YSSURI& key : this->Pending.at(i).Keys) {
 					if (this->BusyKeys.contains(key) || blockedKeys.contains(key)) {
 						blocked = true;
 						break;
 					}
 				}
 				if (blocked) {
-					for (const QString& key : item.Keys) {
+					for (const YSSURI& key : this->Pending.at(i).Keys) {
 						blockedKeys.insert(key);
 					}
 					++i;
 					continue;
 				}
-				this->Pending.removeAt(i);
-				for (const QString& key : item.Keys) {
+				// takeAt() 把条目移出队列：与 at() + removeAt() 相比，少一次
+				// PendingTask（连同 Keys 里的 URI）的深拷贝。
+				PendingTask item = this->Pending.takeAt(i);
+				for (const YSSURI& key : item.Keys) {
 					this->BusyKeys.insert(key);
 				}
-				this->RunningKeys.insert(item.Id, item.Keys);
+				// Keys 之后不再使用，直接移交给运行表。
+				this->RunningKeys.insert(item.Id, std::move(item.Keys));
 				dispatched = true;
 				--budget;
 				{

@@ -65,6 +65,9 @@ namespace YSSCore::General {
 	protected:
 		YSSURI::Scheme SchemeType = YSSURI::Scheme::Unknown;
 		Storage Value;
+		// 身份文本：toString() 的结果，本机路径在不区分大小写的平台上已折叠。
+		// 构造时算一次，hash() 与日志都复用它，避免每次哈希重新拼接。
+		QString Identity;
 	protected:
 		const QFileInfo* local() const {
 			return std::get_if<QFileInfo>(&Value);
@@ -183,6 +186,12 @@ namespace YSSCore::General {
 	// 接管一份已经解析好的私有数据，工厂函数内部使用。
 	YSSURI::YSSURI(YSSURIPrivate* data) {
 		this->d = data;
+		// 身份文本在这里定型：此后 YSSURI 不再变化，所以缓存是安全的。
+		// 本机路径在不区分大小写的平台上折叠一次，供 hash() 直接使用。
+		this->d->Identity = this->toString();
+		if (this->d->SchemeType == Scheme::Local and not localPathsAreCaseSensitive()) {
+			this->d->Identity = this->d->Identity.toCaseFolded();
+		}
 	}
 
 	/*!
@@ -730,15 +739,16 @@ namespace YSSCore::General {
 		\a seed 哈希种子。
 		return 与 qHash() 一致的哈希值。
 
-		取值来自 toString()。Windows 上的本机路径不区分大小写，因此这里对哈希输入
-		也做同样的折叠，保证 \c{a == b} 蕴含 \c{hash(a) == hash(b)}。
+		取值来自构造时缓存的身份文本：本机路径在不区分大小写的平台上已经折叠过，
+		因此 \c{a == b} 蕴含 \c{hash(a) == hash(b)}。
+
+		折叠用的是 \c{toCaseFolded()} 而不是 \c{toLower()}：operator==() 走的是
+		\c{QString::compare(..., Qt::CaseInsensitive)}，它按大小写折叠比较，两者对
+		希腊字母 sigma（U+03A3 与 U+03C2）这类字符结论不同，用 toLower() 会得到
+		"相等但哈希不同"的结果，破坏 QHash 的前提。
 	*/
 	std::size_t YSSURI::hash(std::size_t seed) const {
-		const QString text = this->toString();
-		if (d->SchemeType == Scheme::Local and not localPathsAreCaseSensitive()) {
-			return ::qHash(text.toLower(), seed);
-		}
-		return ::qHash(text, seed);
+		return ::qHash(d->Identity, seed);
 	}
 
 	/*!
@@ -748,11 +758,13 @@ namespace YSSCore::General {
 
 		先比较 scheme，再交给该 scheme 自己的相等语义：
 		\list
-		\li Scheme::Local 用 \c{QFileInfo::absoluteFilePath()}，Windows 上不区分大小写。
-		\li Scheme::SSH 用 \c{SshPath::operator==()}。
-		\li Scheme::VirtualFile 逐项比较扩展名、名称与参数。
-		\li Scheme::Resource 比较 \c{:} 前缀的资源路径，区分大小写。
+		\li Scheme::Local、Scheme::SSH、Scheme::Resource 直接比较构造时缓存的身份文本：
+		本机路径在 Windows 上已经折叠过大小写，SSH 与资源路径保持区分大小写。
+		\li Scheme::VirtualFile 逐项比较扩展名、名称与参数（不走文本，避免分隔符歧义）。
 		\endlist
+
+		文本比较与逐项比较等价，但不需要每次重新构造 \c{absoluteFilePath()} 或
+		\c{SshPath::toKey()}，因此哈希容器里的每次查表都省掉两次字符串分配。
 
 		scheme 不同一律不相等；两个无效URI相等。
 	*/
@@ -761,22 +773,10 @@ namespace YSSCore::General {
 			return false;
 		}
 		switch (d->SchemeType) {
-		case Scheme::Local: {
-			const QFileInfo* left = d->local();
-			const QFileInfo* right = other.d->local();
-			if (left == nullptr or right == nullptr) {
-				return left == right;
-			}
-			return left->absoluteFilePath().compare(right->absoluteFilePath(), localCaseSensitivity()) == 0;
-		}
-		case Scheme::SSH: {
-			const Visindigo::Network::SshPath* left = d->sshPath();
-			const Visindigo::Network::SshPath* right = other.d->sshPath();
-			if (left == nullptr or right == nullptr) {
-				return left == right;
-			}
-			return *left == *right;
-		}
+		case Scheme::Local:
+		case Scheme::SSH:
+		case Scheme::Resource:
+			return d->Identity == other.d->Identity;
 		case Scheme::VirtualFile: {
 			const YSSCore::Editor::VirtualFilePath* left = d->virtualPath();
 			const YSSCore::Editor::VirtualFilePath* right = other.d->virtualPath();
@@ -787,8 +787,6 @@ namespace YSSCore::General {
 				and left->getFileName() == right->getFileName()
 				and left->getParam() == right->getParam();
 		}
-		case Scheme::Resource:
-			return d->resourcePathText() == other.d->resourcePathText();
 		default:
 			return true;
 		}

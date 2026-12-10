@@ -30,7 +30,7 @@ namespace YSSCore::General {
 		YSSFileSystemRequest Request;
 		YSSFileSystemReply* Reply = nullptr;
 		YSSUnifiedFileSystemProvider* Provider = nullptr;
-		QStringList Keys;
+		QList<YSSURI> Keys;
 	};
 
 	// 中继遍历栈里的一个文件或目录节点。
@@ -70,7 +70,35 @@ namespace YSSCore::General {
 		qint64 FileOffset = 0;
 	};
 
+	// 一次写入在磁盘上留下的版本标记：是否存在、修改时间与大小。用它判断"这条变更
+	// 通知是不是自己写出来的"：通知到来时重新取一次版本，与写入结束时记下的相同，
+	// 就说明自那次写入之后没有人动过这个文件。
+	//
+	// 只比修改时间不够：同一次系统时钟 tick 内的两次写入会拿到同一个时间戳。
+	// VS Code 的 etag 与 Qt Creator 的文件监视都把大小一并纳入比较，原因相同。
+	struct FileVersion {
+		enum class Kind {
+			Unknown,   // 不是本机路径，或取不到元数据
+			Present,   // 文件存在：比较修改时间与大小
+			Missing    // 本进程把它删掉或移走了：期望它不存在
+		};
+		Kind State = Kind::Unknown;
+		qint64 ModifiedMs = -1;
+		quint64 Size = 0;
+		bool sameAs(const FileVersion& other) const {
+			if (State == Kind::Unknown or other.State == Kind::Unknown or State != other.State) {
+				return false;
+			}
+			if (State == Kind::Missing) {
+				return true;
+			}
+			return ModifiedMs == other.ModifiedMs and Size == other.Size;
+		}
+	};
+
 	// 门面私有实现：请求调度、同 URI 串行化、跨后端中继、监听去重与统计。
+	// 所有"同一文件"的判定都用 YSSURI 作键：它的相等语义已按 scheme 区分大小写
+	// （本机跟随平台、SSH 与 QRC 区分），与各后端的能力位一致，无需再手工折叠。
 	class YSSUnifiedFileSystemPrivate {
 		friend class YSSUnifiedFileSystem;
 	protected:
@@ -82,17 +110,19 @@ namespace YSSCore::General {
 		void onProviderStarted(quint64 id);
 		void onProviderProgressed(quint64 id, qint64 transferred, qint64 total);
 		void onProviderFinished(quint64 id, bool ok);
-		// 处理被监听文件的变化；自身写入在抑制窗口内被忽略。
+		// 处理被监听文件的变化；自身写入引起的通知在这里被识别并丢弃。
 		void onWatchedFileChanged(const YSSURI& uri);
 		// 记录/解除本进程对该 URI 的在途写入，用于过滤自身变更通知。
 		void addSelfWrite(const YSSURI& uri);
-		void releaseSelfWrite(const QStringList& keys);
-		// 请求的串行化身份键：源 URI 与目标 URI。
-		QStringList taskKeysOf(const YSSURI& uri, const YSSURI& targetUri) const;
-		// 追加 URI 的身份键；不区分大小写时折叠并去重。
-		void appendTaskKey(QStringList& keys, const YSSURI& value) const;
-		// 监听登记表的键：不区分大小写时折叠成小写。
-		QString watchKeyOf(const YSSURI& uri) const;
+		void releaseSelfWrite(const QList<YSSURI>& keys);
+		// 取 URI 当前的本机版本；非本机路径或元数据不可用时返回 Unknown。
+		static FileVersion fileVersionOf(const YSSURI& uri);
+		// 登记监听后补一次版本比对：捕捉 watcher 尚未就绪期间丢掉的变化。
+		void scheduleWatchArmCheck(const YSSURI& uri);
+		// 请求的串行化身份键：源 URI 与目标 URI，按 YSSURI 的相等语义去重。
+		QList<YSSURI> taskKeysOf(const YSSURI& uri, const YSSURI& targetUri) const;
+		// 追加 URI 身份键；无效或已存在时跳过。
+		void appendTaskKey(QList<YSSURI>& keys, const YSSURI& value) const;
 		// 按提交顺序放行不与运行中任务冲突的请求；同键请求保持 FIFO。
 		void schedulePending();
 		// 先确认目标不存在，再按源类型开始搬运。
@@ -143,8 +173,6 @@ namespace YSSCore::General {
 		YSSLocalFileSystemProvider* Local = nullptr;
 		// SSH 后端，按折叠小写的 authority 索引。
 		QHash<QString, YSSSshFileSystemProvider*> SshProviders;
-		// 反向指回门面，用于挂信号与查询能力。
-		YSSUnifiedFileSystem* Owner = nullptr;
 		quint64 NextId = 1;
 		// 未结束的任务，按提交顺序。
 		QMap<quint64, YSSFileSystemTask> Tasks;
@@ -155,9 +183,9 @@ namespace YSSCore::General {
 		// 等待放行的请求队列，按提交顺序。
 		QList<PendingTask> Pending;
 		// 正在占用的身份键；同键请求串行执行。
-		QSet<QString> BusyKeys;
+		QSet<YSSURI> BusyKeys;
 		// 任务 → 它占用的身份键，结束时释放。
-		QHash<quint64, QStringList> RunningKeys;
+		QHash<quint64, QList<YSSURI>> RunningKeys;
 		// 进行中的中继，键是外层任务编号。
 		QHash<quint64, TransferTask> Transfers;
 		// 防止 schedulePending() 重入。
@@ -165,20 +193,25 @@ namespace YSSCore::General {
 		// 每条连接上次上报"缺少凭据"的时间，用于节流。
 		QHash<QString, qint64> ConnectionRequiredAt;
 		// 本进程在途写入计数；为正时该 URI 的变更不算外部改动。
-		QHash<QString, int> SelfWriteCounts;
-		// 监听引用计数（键由 watchKeyOf 生成）；最后一个解除时才通知后端。
-		QHash<QString, int> WatchedDirectoryRefs;
-		QHash<QString, int> WatchedFileRefs;
-		// 写入结束后的抑制截止时间：文件系统通知通常晚于写入返回。
-		QHash<QString, qint64> SelfWriteGraceUntil;
-		// 还需解除抑制的 reply 编号；finished 与 destroyed 都可能触发，用编号去重。
+		QHash<YSSURI, int> SelfWriteCounts;
+		// 监听引用计数；最后一个解除时才通知后端。
+		QHash<YSSURI, int> WatchedDirectoryRefs;
+		QHash<YSSURI, int> WatchedFileRefs;
+		// 写入结束后记下的磁盘版本；通知到来时与当前版本比较，相同即视为自身写入
+		// 引起的通知。只保留被监听文件的条目。
+		QHash<YSSURI, FileVersion> SelfWriteVersions;
+		// 登记监听时的版本基线，用于补偿 watcher 就绪前丢掉的通知；原生通知到达
+		// 或补偿完成即移除。
+		QHash<YSSURI, FileVersion> WatchArmBaseline;
+		static constexpr int WatchArmCheckMs = 300;
+		// 还需解除在途标记的 reply 编号；finished 与 destroyed 都可能触发，用编号去重。
 		QSet<quint64> SelfWritePending;
-		static constexpr qint64 SelfWriteGraceMs = 1500;
 		// 累计读写字节；删除连接后历史统计仍保留。
 		qint64 BytesRead = 0;
 		qint64 BytesWritten = 0;
 		// 值依次是读入、写出字节数。
 		QHash<QString, std::tuple<qint64, qint64>> ProviderStats;
+		// 门面单例；私有实现经由它发信号、挂连接与查询能力。
 		static YSSUnifiedFileSystem* Instance;
 	};
 }

@@ -177,7 +177,6 @@ namespace YSSCore::General {
 	*/
 	YSSUnifiedFileSystem::YSSUnifiedFileSystem() : QObject(nullptr) {
 		this->d = new YSSUnifiedFileSystemPrivate();
-		this->d->Owner = this;
 		this->d->Local = new YSSLocalFileSystemProvider(this);
 		// 后端可能在任意线程上发出这三个信号：同一线程内直接更新，跨线程自动排队。
 		QObject::connect(this->d->Local, &YSSUnifiedFileSystemProvider::started, this,
@@ -354,8 +353,8 @@ namespace YSSCore::General {
 				!= YSSUnifiedFileSystemPrivate::sshKey(providerId)) {
 				continue;
 			}
-			const QStringList keys = this->d->RunningKeys.take(id);
-			for (const QString& busyKey : keys) {
+			const QList<YSSURI> keys = this->d->RunningKeys.take(id);
+			for (const YSSURI& busyKey : keys) {
 				this->d->BusyKeys.remove(busyKey);
 			}
 			const bool tracked = this->d->Tasks.remove(id) > 0;
@@ -486,13 +485,13 @@ namespace YSSCore::General {
 		reply->d->AutoDelete = request.isAutoDelete();
 		// 自己写盘期间与结束后的一小段时间内，被监听文件的变化不当作外部改动上报。
 		{
-			QStringList selfWriteKeys;
+			QList<YSSURI> selfWriteKeys;
 			if (__Private__::isWriteOperation(request.getOperation())) {
 				this->d->addSelfWrite(uri);
-				selfWriteKeys.append(uri.toString());
+				selfWriteKeys.append(uri);
 				if (request.hasTargetUri()) {
 					this->d->addSelfWrite(request.getTargetUri());
-					selfWriteKeys.append(request.getTargetUri().toString());
+					selfWriteKeys.append(request.getTargetUri());
 				}
 			}
 			if (!selfWriteKeys.isEmpty()) {
@@ -1019,7 +1018,7 @@ namespace YSSCore::General {
 		if (!provider->watchDirectory(uri, error)) {
 			return false;
 		}
-		this->d->WatchedDirectoryRefs[this->d->watchKeyOf(uri)] += 1;
+		this->d->WatchedDirectoryRefs[uri] += 1;
 		return true;
 	}
 
@@ -1034,8 +1033,7 @@ namespace YSSCore::General {
 		return 确实消掉一条登记时返回 true。
 	*/
 	bool YSSUnifiedFileSystem::unwatchDirectory(const YSSURI& uri) {
-		const QString key = this->d->watchKeyOf(uri);
-		auto it = this->d->WatchedDirectoryRefs.find(key);
+		auto it = this->d->WatchedDirectoryRefs.find(uri);
 		if (it == this->d->WatchedDirectoryRefs.end()) {
 			// 没在本层登记过的路径不往下转发：那可能是别的调用方的登记，
 			// 直接 unwatch 会把它的监听一起关掉。
@@ -1101,7 +1099,15 @@ namespace YSSCore::General {
 		if (!provider->watchFile(uri, error)) {
 			return false;
 		}
-		this->d->WatchedFileRefs[this->d->watchKeyOf(uri)] += 1;
+		// 重新登记时丢掉上一轮留下的版本：文件可能已经被删掉又重建过，
+		// 拿旧版本去比会把真实改动误判成自己写的。
+		if (!this->d->WatchedFileRefs.contains(uri)) {
+			this->d->SelfWriteVersions.remove(uri);
+		}
+		this->d->WatchedFileRefs[uri] += 1;
+		if (this->d->WatchedFileRefs.value(uri) == 1) {
+			this->d->scheduleWatchArmCheck(uri);
+		}
 		return true;
 	}
 
@@ -1116,8 +1122,7 @@ namespace YSSCore::General {
 		return 确实消掉一条登记时返回 true。
 	*/
 	bool YSSUnifiedFileSystem::unwatchFile(const YSSURI& uri) {
-		const QString key = this->d->watchKeyOf(uri);
-		auto it = this->d->WatchedFileRefs.find(key);
+		auto it = this->d->WatchedFileRefs.find(uri);
 		if (it == this->d->WatchedFileRefs.end()) {
 			return false;
 		}
@@ -1126,6 +1131,9 @@ namespace YSSCore::General {
 			return true;
 		}
 		this->d->WatchedFileRefs.erase(it);
+		// 没有监听了就不会再有通知需要过滤，顺手丢掉这条版本记录。
+		this->d->SelfWriteVersions.remove(uri);
+		this->d->WatchArmBaseline.remove(uri);
 		YSSUnifiedFileSystemProvider* provider = this->d->providerFor(uri);
 		if (provider != nullptr
 			&& provider->hasBackendAbility(YSSUnifiedFileSystemProvider::FileWatch)) {
