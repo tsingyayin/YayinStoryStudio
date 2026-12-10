@@ -88,9 +88,12 @@ namespace YSSCore::General {
 		void removeAllEditorOpenedFiles();
 		void removeEditorOpenedFilesInArea(const QString& areaID);
 		void setFocusedFile(const YSSURI& uri);
+		void setFocusedFileNotTool(const YSSURI& uri);
 		QString getFileAreaID(const YSSURI& uri);
 		YSSURI getFocusedFile();
 		QString getFocusedFileName(); // return only file name
+		YSSURI getFocusedFileNotTool();
+		QString getFocusedFileNameNotTool(); // return only file name
 		void refreshLastModifyTime();
 		void createFileBackup(const QString& inProjRelativePth);
 		QList<QDateTime> getFileBackupList(const QString& inProjRelativePth);

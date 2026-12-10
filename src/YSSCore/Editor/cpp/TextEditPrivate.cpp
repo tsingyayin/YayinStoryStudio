@@ -46,6 +46,21 @@ namespace YSSCore::__Private__ {
 			if (TabCompleterWidget->isVisible()) {
 				TabCompleterWidget->hide();
 			}
+			// 右键菜单等外部控件抢走焦点时，悬停提示和补全提示一起收起。
+			// 焦点进入悬停提示自身（其内部的 QTextBrowser）时除外，否则无法在
+			// 提示框里滚动或选择文本。
+			QWidget* newFocus = QApplication::focusWidget();
+			const bool focusInHoverInfo = HoverInfoWidget != nullptr
+				&& (newFocus == HoverInfoWidget
+					|| (newFocus != nullptr && HoverInfoWidget->isAncestorOf(newFocus)));
+			if (not focusInHoverInfo) {
+				if (HoverTimer != nullptr && HoverTimer->isActive()) {
+					HoverTimer->stop();
+				}
+				if (HoverInfoWidget != nullptr && HoverInfoWidget->isVisible()) {
+					HoverInfoWidget->hide();
+				}
+			}
 			// 焦点进入图片提示浮窗内部的输入控件时不能收起浮窗，否则浮窗里的交互控件无法使用。
 			if (not isFocusInInlayHintHoverWidget()) {
 				hideInlayHintHover();

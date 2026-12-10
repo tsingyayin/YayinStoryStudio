@@ -140,6 +140,9 @@ namespace YSS {
 
 	void Main::onApplicationInit() {
 		VISTM->changeColorTheme(getPluginConfig()->getString("Settings.General.Theme"));
+		// 主题已经切换完成，此时装上的菜单玻璃会以最终的应用样式为底；
+		// 顶栏菜单、控件右键菜单和 QTextEdit 的默认右键菜单都走这里，不用逐个替换 QMenu。
+		Visindigo::Widgets::LiquidGlassMenuHelper::install();
 		// 所有插件的 FileServer 都已注册完成，现在才能把用户保存的打开方式顺序应用回去。
 		YSS::Editor::FileTypeOpenWith::applySavedOrders();
 		const QMap<QString, Visindigo::General::PluginManager::LoadPluginResult> loadResults = VIPLM->getAllPluginLoadResults();
@@ -158,6 +161,7 @@ namespace YSS {
 
 	void Main::onPluginDisable() {
 		savePluginConfig();
+		Visindigo::Widgets::LiquidGlassMenuHelper::uninstall();
 	}
 
 	void Main::onTest() {

@@ -273,6 +273,26 @@ namespace YSSCore::General {
 		}
 
 		/*
+			写入一条编辑器焦点文件记录。传入无效 URI 表示清空。
+
+			只负责修改项目配置数据，不会切换编辑器焦点；键名由调用方决定，
+			供 FocusedFile 与 FocusedFileNotTool 两条独立记录复用。
+		*/
+		void writeFocusedFile(const QString& key, const YSSURI& uri) {
+			if (not uri.isValid()) {
+				ProjectConfig.setString(key, "");
+				return;
+			}
+			// 虚拟文档没有文件系统实体；只有本机路径能同步探查存在性，远端 URI 由打开它的
+			// FileServer 保证存在（isFile() 对 ssh:// 恒为 false，不能拿来当校验）。
+			if (uri.isLocal() and not uri.isFile()) {
+				yErrorF << "Focused file does not exist:" << uri.toString();
+				return;
+			}
+			ProjectConfig.setString(key, uriToStr(uri));
+		}
+
+		/*
 			将路径中的 "." 替换为 "|"（Windows 路径非法字符），
 			避免 JsonConfig 的 "." 键分隔符误切路径段。
 			由于 "|" 不会出现在任何合法项目路径中，转换完全可逆。
@@ -354,6 +374,10 @@ namespace YSSCore::General {
 		譬如，如果调用此类的setFocusedFile函数，它只会修改对应yssp文件中记录的数据，
 		不会真的使YSS编辑器变更当前打开的文件。这个需求需要用户调用FileServerManager
 		的changeFocusedFile信号进行。稍后，YSS会根据是否实际变更了打开的文件来读写YSSP。
+
+		setFocusedFileNotTool与setFocusedFile类似，但它记录的是最后一个获得焦点的
+		非工具文件，语义与FileServerManager的getCurrentFocusedFileEditWidgetNotTool一致。
+		焦点落在工具页时，这条记录应保持最近一次聚焦的文档不变。
 
 		YSSProject不是单例类，你可以根据需要在程序各个地方创建
 		任意多的YSSProject示例，但YSSProject语义上只允许一个YSSProject作为
@@ -1059,17 +1083,24 @@ namespace YSSCore::General {
 		如果你希望YSS更改聚焦的文件，应该使用上面提到的这个信号。
 	*/
 	void YSSProject::setFocusedFile(const YSSURI& uri) {
-		if (not uri.isValid()) {
-			d->ProjectConfig.setString("Editor.FocusedFile", "");
-			return;
-		}
-		// 虚拟文档没有文件系统实体；只有本机路径能同步探查存在性，远端 URI 由打开它的
-		// FileServer 保证存在（isFile() 对 ssh:// 恒为 false，不能拿来当校验）。
-		if (uri.isLocal() and not uri.isFile()) {
-			yErrorF << "Focused file does not exist:" << uri.toString();
-			return;
-		}
-		d->ProjectConfig.setString("Editor.FocusedFile", d->uriToStr(uri));
+		d->writeFocusedFile("Editor.FocusedFile", uri);
+	}
+
+	/*!
+		\since YSS 0.18.0
+		\a uri 编辑器聚焦的非工具文件。
+
+		设置项目中最后一个获得焦点的非工具文件。传入无效URI表示清空。
+
+		这与 YSSCore::Editor::FileServerManager::getCurrentFocusedFileEditWidgetNotTool
+		的语义一致：焦点落在工具页（isListAsTool() 为 true 的 FileServer）时，
+		这里应保持最近一次聚焦的文档不变。
+
+		和 setFocusedFile 一样，这个API只修改项目文件中的数据，不会真的使编辑器
+		聚焦这个文件。
+	*/
+	void YSSProject::setFocusedFileNotTool(const YSSURI& uri) {
+		d->writeFocusedFile("Editor.FocusedFileNotTool", uri);
 	}
 
 	/*!
@@ -1125,6 +1156,28 @@ namespace YSSCore::General {
 	*/
 	QString YSSProject::getFocusedFileName() {
 		return getFocusedFile().getFileName();
+	}
+
+	/*!
+		\since YSS 0.18.0
+
+		return 项目中最后一个获得焦点的非工具文件。没有记录时返回无效URI。
+
+		这与 YSSCore::Editor::FileServerManager::getCurrentFocusedFileEditWidgetNotTool
+		的语义一致，不会包含工具页。
+	*/
+	YSSURI YSSProject::getFocusedFileNotTool() {
+		return d->strToUri(d->ProjectConfig.getString("Editor.FocusedFileNotTool"));
+	}
+
+	/*!
+		\since YSS 0.18.0
+
+		return 项目中最后一个获得焦点的非工具文件的文件名（不带路径）。
+		对于虚拟文件路径，返回虚拟文件路径的名称部分。对于真实文件路径，返回真实文件的文件名。
+	*/
+	QString YSSProject::getFocusedFileNameNotTool() {
+		return getFocusedFileNotTool().getFileName();
 	}
 
 	/*!

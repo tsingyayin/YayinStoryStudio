@@ -204,6 +204,14 @@ namespace YSS::Editor {
 					BottomFrame->setEditorInfoEnable(false);
 				}
 			});
+		// 项目侧另存一份"最后一个非工具焦点文件"，供插件（如调试器）读取。
+		// 只跟随 FileServerManager 的 NotTool 语义，不改变原有 FocusedFile 的写入规则。
+		connect(YSSFSM, &YSSCore::Editor::FileServerManager::currentFileEditWidgetChangedNotTool, this,
+			[](YSSCore::Editor::FileEditWidget* widget) {
+				if (YSSCore::General::YSSProject* project = YSSCore::General::YSSProject::getCurrentProject()) {
+					project->setFocusedFileNotTool(widget ? widget->getUri() : YSSCore::General::YSSURI());
+				}
+			});
 		connect(YSSFSM, &YSSCore::Editor::FileServerManager::fileOpened, this, &MainWin::onFileEditOpened);
 
 		initTreeLayout();
@@ -238,12 +246,24 @@ namespace YSS::Editor {
 			if (auto* current = FileEditWidgetArea::getCurrentFocusedWidget(); current && current->getUri() == uri) {
 				FileEditWidgetArea::setCurrentFocusedWidget(FileEditWidgetArea::getCurrentArea(), nullptr);
 			}
+			// FileServerManager 对"最后一个非工具焦点编辑器"的关闭是静默清除的，
+			// 项目侧记录需要在这里同步清掉。
+			if (YSSCore::General::YSSProject* project = YSSCore::General::YSSProject::getCurrentProject()) {
+				if (project->getFocusedFileNotTool() == uri) {
+					project->setFocusedFileNotTool(YSSCore::General::YSSURI());
+				}
+			}
 			});
 		connect(YSSFSM, &YSSCore::Editor::FileServerManager::fileRenamed, this,
 			[this](const YSSCore::General::YSSURI& rawUri, const YSSCore::General::YSSURI& changedUri) {
 				// 改名后旧路径不再存在，监听要跟着换到新身份上。
 				unwatchFileForExternalChange(rawUri);
 				watchFileForExternalChange(changedUri);
+				if (YSSCore::General::YSSProject* project = YSSCore::General::YSSProject::getCurrentProject()) {
+					if (project->getFocusedFileNotTool() == rawUri) {
+						project->setFocusedFileNotTool(changedUri);
+					}
+				}
 			});
 		// 外部改动监视：1 秒内没有新的改动才集中询问，避免一次保存触发一串提示。
 		ExternalChangeTimer = new QTimer(this);
@@ -1310,6 +1330,8 @@ namespace YSS::Editor {
 		}
 		YSSCore::General::YSSProject::getCurrentProject()->setTreeLayoutConfig(treeConfig);
 
+		// FocusedFileNotTool 由构造时连接的非工具焦点信号持续同步，这里不再重复写入；
+		// 下面这条保持 FocusedFile 原有的保存语义。
 		YSSCore::Editor::FileEditWidget* focusedNotTool = YSSFSM->getCurrentFocusedFileEditWidgetNotTool();
 		YSSCore::General::YSSProject::getCurrentProject()->setFocusedFile(
 			focusedNotTool ? focusedNotTool->getUri() : YSSCore::General::YSSURI());

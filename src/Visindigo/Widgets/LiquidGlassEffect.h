@@ -1,5 +1,6 @@
 #ifndef Visindigo_Widgets_LiquidGlassEffect_h
 #define Visindigo_Widgets_LiquidGlassEffect_h
+#include <QtCore/qobject.h>
 #include <QtCore/qpoint.h>
 #include <QtCore/qrect.h>
 #include <QtCore/qsize.h>
@@ -7,6 +8,8 @@
 #include <QtGui/qimage.h>
 #include <QtWidgets/qgraphicseffect.h>
 #include "VICompileMacro.h"
+class QApplication;
+class QMenu;
 namespace Visindigo::Widgets {
 	class LiquidGlassEffectPrivate;
 	class VisindigoAPI LiquidGlassEffect : public QGraphicsEffect {
@@ -74,6 +77,35 @@ namespace Visindigo::Widgets {
 		LiquidGlassEffectPrivate* d;
 	};
 	Q_DECLARE_OPERATORS_FOR_FLAGS(LiquidGlassEffect::EffectTypes)
+
+	class LiquidGlassMenuHelperPrivate;
+	class VisindigoAPI LiquidGlassMenuHelper : public QObject {
+		Q_OBJECT;
+	public:
+		explicit LiquidGlassMenuHelper(QObject* parent = nullptr);
+		~LiquidGlassMenuHelper() override;
+		static LiquidGlassMenuHelper* install(QApplication* app = nullptr);
+		static LiquidGlassMenuHelper* instance();
+		static void uninstall();
+		static bool applyToMenu(QMenu* menu);
+		static bool refreshMenu(QMenu* menu);
+		void setPanelOpacity(qreal opacity);
+		qreal panelOpacity() const;
+		void setBorderRadius(int radius);
+		int borderRadius() const;
+		void setBlurRadius(int radius);
+		int blurRadius() const;
+		void setLiquidDistortRadius(int radius);
+		int liquidDistortRadius() const;
+		void setLiquidDistortStrength(qreal strength);
+		qreal liquidDistortStrength() const;
+		void setEffectTypes(LiquidGlassEffect::EffectTypes effects);
+		LiquidGlassEffect::EffectTypes effectTypes() const;
+	protected:
+		bool eventFilter(QObject* watched, QEvent* event) override;
+	private:
+		LiquidGlassMenuHelperPrivate* d;
+	};
 }
 
 #endif // Visindigo_Widgets_LiquidGlassEffect_h

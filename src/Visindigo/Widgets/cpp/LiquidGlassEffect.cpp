@@ -3,9 +3,12 @@
 #include <cstring>
 #include <limits>
 #include <QtCore/qhashfunctions.h>
+#include <QtCore/qlist.h>
 #include <QtCore/qpointer.h>
 #include <QtCore/qscopeguard.h>
 #include <QtCore/qset.h>
+#include <QtCore/qstring.h>
+#include <QtCore/qtimer.h>
 #include <QtCore/qvector.h>
 #include <QtGui/qcursor.h>
 #include <QtGui/qevent.h>
@@ -13,7 +16,12 @@
 #include <QtGui/qpainter.h>
 #include <QtGui/qpainterpath.h>
 #include <QtGui/qwindow.h>
+#include <QtWidgets/qapplication.h>
 #include <QtWidgets/qlabel.h>
+#include <QtWidgets/qmenu.h>
+#include <QtWidgets/qproxystyle.h>
+#include <QtWidgets/qstylefactory.h>
+#include <QtWidgets/qstyleoption.h>
 #include <QtWidgets/qwidget.h>
 #include "General/Log.h"
 #include "Widgets/LiquidGlassEffect.h"
@@ -2069,5 +2077,577 @@ namespace Visindigo::Widgets {
 
 	bool LiquidGlassEffectPrivate::watchesRenderWidget(const QObject* object) const {
 		return renderWatchedSet.contains(static_cast<QWidget*>(const_cast<QObject*>(object)));
+	}
+
+	class LiquidGlassMenuHelperPrivate {
+		friend class LiquidGlassMenuHelper;
+	public:
+		QApplication* app = nullptr;
+		qreal panelOpacity = 0.55;
+		int borderRadius = 8;
+		int blurRadius = 20;
+		int liquidDistortRadius = 5;
+		qreal liquidDistortStrength = 10.0;
+		LiquidGlassEffect::EffectTypes effectTypes =
+			LiquidGlassEffect::EffectType::Blur
+			| LiquidGlassEffect::EffectType::NormalDistort
+			| LiquidGlassEffect::EffectType::RimLight
+			| LiquidGlassEffect::EffectType::GlobalRim;
+		QProxyStyle* style = nullptr;
+	};
+
+	namespace {
+		LiquidGlassMenuHelper* MenuHelper = nullptr;
+		QProxyStyle* MenuStyle = nullptr;
+		constexpr char MenuConfiguredProperty[] = "_vi_liquidGlassMenuConfigured";
+		constexpr char MenuStyleAppliedProperty[] = "_vi_liquidGlassMenuStyleApplied";
+		constexpr char MenuStylePendingProperty[] = "_vi_liquidGlassMenuStylePending";
+		constexpr char MenuReadyProperty[] = "_vi_liquidGlassMenuReady";
+		constexpr char MenuOpacityProperty[] = "_vi_liquidGlassMenuOpacity";
+		constexpr char MenuRadiusProperty[] = "_vi_liquidGlassMenuRadius";
+
+		/*
+			QMenu 的底由样式绘制。Windows 11 样式固定用不透明色填充菜单面板，
+			applyForegroundAlpha() 改的调色板在那里不起作用，玻璃会整个被盖住。
+			所以这里只拦 QMenu 的 PE_PanelMenu，按调色板颜色画一层半透明底，
+			其余绘制仍旧委托给当前应用样式，菜单项的图标、勾选、快捷键都不变。
+		*/
+		class LiquidGlassMenuStyle : public QProxyStyle {
+		public:
+			explicit LiquidGlassMenuStyle(const QString& baseStyleName)
+				: QProxyStyle(baseStyleName.isEmpty() ? nullptr
+					: QStyleFactory::create(baseStyleName)) {
+			}
+			void polish(QWidget* widget) override {
+				QProxyStyle::polish(widget);
+				// Windows 11 样式会在 polish() 里给菜单挂一层 QGraphicsDropShadowEffect，
+				// 它会把我们之前装好的玻璃效果整个顶掉；而且这层阴影还会把菜单底
+				// 画成不透明的一块。polish 结束后重新装回玻璃。
+				QMenu* menu = qobject_cast<QMenu*>(widget);
+				if (menu && qobject_cast<QGraphicsDropShadowEffect*>(menu->graphicsEffect())) {
+					menu->setGraphicsEffect(nullptr);
+					LiquidGlassMenuHelper::applyToMenu(menu);
+				}
+			}
+			void drawPrimitive(PrimitiveElement element, const QStyleOption* option,
+				QPainter* painter, const QWidget* widget) const override {
+				if (element == QStyle::PE_PanelMenu) {
+					const QMenu* menu = qobject_cast<const QMenu*>(widget);
+					if (menu && menu->property(MenuReadyProperty).toBool()) {
+						QColor fill = option->palette.color(QPalette::Window);
+						if (fill.alpha() == 0) {
+							fill = option->palette.color(QPalette::Base);
+						}
+						if (fill.alpha() == 0) {
+							fill = option->palette.color(QPalette::WindowText).lightness() > 127
+								? QColor(0, 0, 0) : QColor(255, 255, 255);
+						}
+						const qreal opacity = menu->property(MenuOpacityProperty).toReal();
+						const qreal radius = menu->property(MenuRadiusProperty).toReal();
+						fill.setAlphaF(fill.alphaF() * opacity);
+						const QRectF rect = QRectF(option->rect).adjusted(0.5, 0.5, -0.5, -0.5);
+						painter->save();
+						painter->setRenderHint(QPainter::Antialiasing, true);
+						painter->setPen(Qt::NoPen);
+						painter->setBrush(fill);
+						painter->drawRoundedRect(rect, radius, radius);
+						QColor border = option->palette.color(QPalette::WindowText);
+						border.setAlphaF(0.10);
+						painter->setBrush(Qt::NoBrush);
+						painter->setPen(QPen(border, 1.0));
+						painter->drawRoundedRect(rect, radius, radius);
+						painter->restore();
+						return;
+					}
+				}
+				else if (element == QStyle::PE_FrameMenu) {
+					if (qobject_cast<const QMenu*>(widget)
+						&& widget->property(MenuReadyProperty).toBool()) {
+						return;
+					}
+				}
+				QProxyStyle::drawPrimitive(element, option, painter, widget);
+			}
+		};
+
+		QPoint widgetGlobalTopLeft(const QWidget* widget) {
+			return widget ? widget->mapToGlobal(QPoint(0, 0)) : QPoint();
+		}
+
+		/*
+			弹出菜单是顶层窗口，它的 parentWidget() 只是 QObject 意义上的父对象。
+			直接按 parentWidget()->window() 找，对子菜单会得到父菜单自己；
+			对 QTextEdit 的标准右键菜单则会得到编辑器所在窗口。所以先沿父对象链
+			跳过弹出菜单，再退回当前活动窗口。
+		*/
+		QWidget* sourceWindowForMenu(QMenu* menu) {
+			if (menu == nullptr) {
+				return nullptr;
+			}
+			QWidget* anchor = menu->parentWidget();
+			while (anchor && anchor->isWindow()
+				&& (anchor->windowType() == Qt::Popup || anchor->windowType() == Qt::ToolTip)) {
+				anchor = anchor->parentWidget();
+			}
+			QWidget* source = anchor ? anchor->window() : nullptr;
+			if (source == nullptr || source == menu) {
+				QWidget* active = QApplication::activeWindow();
+				if (active && active != menu && active->windowType() != Qt::Popup) {
+					source = active;
+				}
+			}
+			if (source == nullptr || source == menu) {
+				QWidget* focus = QApplication::focusWidget();
+				if (focus && focus->window() != menu) {
+					source = focus->window();
+				}
+			}
+			return source && source != menu ? source : nullptr;
+		}
+
+		void clearMenuBackground(QMenu* menu) {
+			menu->setProperty(MenuReadyProperty, false);
+			if (auto* glass = qobject_cast<LiquidGlassEffect*>(menu->graphicsEffect())) {
+				glass->setBackgroundImage(QImage());
+			}
+		}
+
+		bool updateMenuGeometry(QMenu* menu, LiquidGlassEffect* glass, QWidget* source) {
+			if (menu == nullptr || glass == nullptr || source == nullptr) {
+				return false;
+			}
+			// 采样图统一缩到逻辑像素，所以几何也一律用逻辑坐标。
+			// LiquidGlassEffect 的模糊过程不保留 QImage 的 DPR，直接按设备像素传几何
+			// 会在 150%/200% 缩放下把背景放大，位置和尺寸都对不上。
+			const QRect geometry(widgetGlobalTopLeft(menu) - widgetGlobalTopLeft(source), menu->size());
+			glass->setCustomGeometry(geometry);
+			return true;
+		}
+
+		/*
+			菜单的玻璃底来自菜单弹出瞬间所在窗口的截图。QWidget::grab() 不会把
+			顶层弹出菜单自己画进去（paintSiblingsRecursive 会跳过 isWindow() 的子控件），
+			所以不需要像 Render 策略那样先隐藏自己。
+
+			子菜单还要把父菜单叠回截图里，否则它会把父菜单当成不存在、直接透出主窗口。
+			父菜单自己也是同样的截图玻璃，grab() 一次就能拿到它连同更上层菜单的完整样子。
+		*/
+		bool refreshMenuBackground(QMenu* menu, LiquidGlassEffect* glass) {
+			if (menu == nullptr || glass == nullptr) {
+				return false;
+			}
+			QWidget* source = sourceWindowForMenu(menu);
+			if (source == nullptr) {
+				clearMenuBackground(menu);
+				return false;
+			}
+			const QPixmap shot = source->grab();
+			if (shot.isNull()) {
+				clearMenuBackground(menu);
+				return false;
+			}
+			QImage background = shot.toImage();
+			if (background.size() != source->size()) {
+				background = background.scaled(source->size(), Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
+			}
+			// 下面全部按逻辑像素合成，不依赖 QImage 的 DPR 元数据
+			background.setDevicePixelRatio(1.0);
+			const QPoint sourceGlobal = widgetGlobalTopLeft(source);
+			QMenu* parentMenu = qobject_cast<QMenu*>(menu->parentWidget());
+			if (parentMenu && parentMenu != menu && parentMenu->isVisible()) {
+				const QPixmap parentShot = parentMenu->grab();
+				if (!parentShot.isNull()) {
+					const QPoint parentOrigin = widgetGlobalTopLeft(parentMenu) - sourceGlobal;
+					const QRect targetRect(parentOrigin, parentMenu->size());
+					QPainter painter(&background);
+					painter.setRenderHint(QPainter::SmoothPixmapTransform, true);
+					painter.drawPixmap(targetRect, parentShot);
+				}
+			}
+			glass->setBackgroundImage(background);
+			updateMenuGeometry(menu, glass, source);
+			menu->setProperty(MenuReadyProperty, true);
+			menu->update();
+			return true;
+		}
+
+		/*
+			不能在 Polish 事件里同步调用 setStyle()：这时 QWidget::ensurePolished()
+			正在执行，setStyle() 会再进一次 polish，重入样式表代理后可能在
+			QWidgetPrivate::setStyle_helper() 里崩溃（QMenu::exec() 走的就是这条路）。
+			把换样式推迟到当前事件处理完，菜单第一次绘制前基本就会执行到。
+		*/
+		void scheduleMenuStyle(QMenu* menu) {
+			if (menu == nullptr || MenuStyle == nullptr
+				|| menu->property(MenuStyleAppliedProperty).toBool()
+				|| menu->property(MenuStylePendingProperty).toBool()) {
+				return;
+			}
+			menu->setProperty(MenuStylePendingProperty, true);
+			QTimer::singleShot(0, menu, [menu] {
+				menu->setProperty(MenuStylePendingProperty, false);
+				if (MenuStyle == nullptr
+					|| menu->property(MenuStyleAppliedProperty).toBool()) {
+					return;
+				}
+				// 先标记再 setStyle：setStyle() 会同步 polish，期间我们的样式
+				// 会回调 applyToMenu()，这个标记可以阻止再排一次。
+				menu->setProperty(MenuStyleAppliedProperty, true);
+				menu->setStyle(MenuStyle);
+				menu->update();
+			});
+		}
+
+		bool configureMenu(LiquidGlassMenuHelperPrivate* d, QMenu* menu) {
+			if (d == nullptr || menu == nullptr) {
+				return false;
+			}
+			// setStyle() 会同步触发 polish()，而 polish() 又会回到这里；
+			// 不拦一下会无限递归。
+			static thread_local QSet<QMenu*> configuringMenus;
+			if (configuringMenus.contains(menu)) {
+				return true;
+			}
+			configuringMenus.insert(menu);
+			const auto configuringGuard = qScopeGuard([menu] {
+				configuringMenus.remove(menu);
+			});
+			// 用户显式设置过自定义样式时不要抢走它，否则菜单原本的绘制会被换掉
+			if (!menu->property(MenuConfiguredProperty).toBool()
+				&& menu->testAttribute(Qt::WA_SetStyle) && menu->style() != d->style) {
+				return false;
+			}
+			if (QGraphicsEffect* existing = menu->graphicsEffect()) {
+				if (qobject_cast<LiquidGlassEffect*>(existing) == nullptr) {
+					// Windows 11 样式加的菜单阴影不属于用户自定义效果，直接换掉
+					if (qobject_cast<QGraphicsDropShadowEffect*>(existing) != nullptr) {
+						menu->setGraphicsEffect(nullptr);
+					}
+					else {
+						return false;
+					}
+				}
+			}
+			menu->setAttribute(Qt::WA_TranslucentBackground, true);
+			// 带父级样式表的菜单会被 QStyleSheetStyle 再包一层，menu->style()
+			// 永远不会等于我们的代理样式，所以用属性记住是否已经换过样式。
+			scheduleMenuStyle(menu);
+			LiquidGlassEffect* glass = qobject_cast<LiquidGlassEffect*>(menu->graphicsEffect());
+			if (glass == nullptr) {
+				glass = new LiquidGlassEffect(menu);
+				glass->setBackgroundPolicy(LiquidGlassEffect::BackgroundPolicy::CustomImage);
+				glass->setPositionPolicy(LiquidGlassEffect::PositionPolicy::CustomGeometry);
+				menu->setGraphicsEffect(glass);
+			}
+			glass->setEffectTypes(d->effectTypes);
+			glass->setBorderRadius(d->borderRadius);
+			glass->setBlurRadius(d->blurRadius);
+			glass->setLiquidDistortRadius(d->liquidDistortRadius);
+			glass->setLiquidDistortStrength(d->liquidDistortStrength);
+			menu->setProperty(MenuConfiguredProperty, true);
+			menu->setProperty(MenuOpacityProperty, d->panelOpacity);
+			menu->setProperty(MenuRadiusProperty, d->borderRadius);
+			menu->update();
+			return true;
+		}
+
+		QList<QMenu*> configuredMenus(QApplication* app) {
+			QList<QMenu*> result;
+			if (app == nullptr) {
+				return result;
+			}
+			const QWidgetList widgets = app->allWidgets();
+			for (QWidget* widget : widgets) {
+				QMenu* menu = qobject_cast<QMenu*>(widget);
+				if (menu && menu->property(MenuConfiguredProperty).toBool()) {
+					result.append(menu);
+				}
+			}
+			return result;
+		}
+
+		void updateConfiguredMenus(LiquidGlassMenuHelperPrivate* d) {
+			const QList<QMenu*> menus = configuredMenus(d ? d->app : nullptr);
+			for (QMenu* menu : menus) {
+				LiquidGlassEffect* glass = qobject_cast<LiquidGlassEffect*>(menu->graphicsEffect());
+				if (glass == nullptr) {
+					continue;
+				}
+				glass->setEffectTypes(d->effectTypes);
+				glass->setBorderRadius(d->borderRadius);
+				glass->setBlurRadius(d->blurRadius);
+				glass->setLiquidDistortRadius(d->liquidDistortRadius);
+				glass->setLiquidDistortStrength(d->liquidDistortStrength);
+				menu->setProperty(MenuOpacityProperty, d->panelOpacity);
+				menu->setProperty(MenuRadiusProperty, d->borderRadius);
+				menu->update();
+			}
+		}
+	}
+
+	/*!
+		\class Visindigo::Widgets::LiquidGlassMenuHelper
+		\inheaderfile Widgets/LiquidGlassEffect.h
+		\inmodule Visindigo
+		\brief 为任意 QMenu 自动套用液态玻璃效果.
+		\since Visindigo 0.18.0
+
+		LiquidGlassMenuHelper 在 QApplication 上安装事件过滤器，在 QMenu 第一次显示前
+		为它设置 Qt::WA_TranslucentBackground、半透明菜单面板和 LiquidGlassEffect。
+		顶栏菜单、控件的右键菜单以及 QTextEdit 默认的右键菜单都会被覆盖，不需要逐个
+		替换成自定义 QMenu 子类。
+
+		\section1 限制
+		\list
+		\li 只处理 Qt 自己绘制的 QMenu。macOS 原生菜单栏、原生上下文菜单不会经过 QMenu。
+		\li 背景取自菜单所在窗口的 QWidget::grab()。如果菜单弹在程序窗口之外，
+		超出窗口的部分没有可采样的内容；被其他窗口遮挡时也不会把遮挡窗口采进来。
+		\li 已经安装其它 QGraphicsEffect 或显式设置过自定义样式的菜单会被跳过；
+		Windows 11 样式自动挂上的菜单阴影除外，它会被替换掉，否则玻璃会被那层
+		不透明菜单底盖住。
+		\li 截图只在菜单显示时更新。菜单打开期间下层内容的变化不会实时反映到玻璃里。
+		\endlist
+
+		\section1 用法
+		\badcode
+		Visindigo::Widgets::LiquidGlassMenuHelper::install(qApp);
+		\endcode
+	*/
+	LiquidGlassMenuHelper::LiquidGlassMenuHelper(QObject* parent)
+		: QObject(parent), d(new LiquidGlassMenuHelperPrivate()) {
+	}
+
+	LiquidGlassMenuHelper::~LiquidGlassMenuHelper() {
+		if (d->app) {
+			d->app->removeEventFilter(this);
+		}
+		if (d->style) {
+			// 析构时仍有菜单引用这个样式的话，先摘掉再删，避免留下悬空指针
+			MenuStyle = nullptr;
+			const QList<QMenu*> menus = configuredMenus(d->app);
+			for (QMenu* menu : menus) {
+				if (qobject_cast<LiquidGlassEffect*>(menu->graphicsEffect())) {
+					menu->setGraphicsEffect(nullptr);
+				}
+				if (menu->property(MenuStyleAppliedProperty).toBool()) {
+					menu->setStyle(nullptr);
+					menu->setProperty(MenuStyleAppliedProperty, false);
+				}
+			}
+			delete d->style;
+		}
+		delete d;
+	}
+
+	LiquidGlassMenuHelper* LiquidGlassMenuHelper::install(QApplication* app) {
+		if (MenuHelper) {
+			return MenuHelper;
+		}
+		if (app == nullptr) {
+			app = qobject_cast<QApplication*>(QCoreApplication::instance());
+		}
+		if (app == nullptr) {
+			return nullptr;
+		}
+		LiquidGlassMenuHelper* helper = new LiquidGlassMenuHelper();
+		helper->d->app = app;
+		// 以安装时的应用样式为底，主题切换时由 QProxyStyle 转发给这个底样式；
+		// 如果直接让 QProxyStyle 自己找桌面样式，Windows 10 上强制切换的 windows11
+		// 样式会被漏掉，菜单和程序其它部分的外观会对不上。
+		helper->d->style = new LiquidGlassMenuStyle(app->style()->name());
+		MenuStyle = helper->d->style;
+		app->installEventFilter(helper);
+		MenuHelper = helper;
+		// 安装前已经创建（甚至已经 polish 过）的菜单也要补上
+		const QWidgetList widgets = app->allWidgets();
+		for (QWidget* widget : widgets) {
+			QMenu* menu = qobject_cast<QMenu*>(widget);
+			if (menu) {
+				applyToMenu(menu);
+			}
+		}
+		return helper;
+	}
+
+	LiquidGlassMenuHelper* LiquidGlassMenuHelper::instance() {
+		return MenuHelper;
+	}
+
+	void LiquidGlassMenuHelper::uninstall() {
+		if (MenuHelper == nullptr) {
+			return;
+		}
+		LiquidGlassMenuHelper* helper = MenuHelper;
+		MenuHelper = nullptr;
+		MenuStyle = nullptr;
+		const QList<QMenu*> menus = configuredMenus(helper->d->app);
+		for (QMenu* menu : menus) {
+			if (qobject_cast<LiquidGlassEffect*>(menu->graphicsEffect())) {
+				menu->setGraphicsEffect(nullptr);
+			}
+			if (menu->property(MenuStyleAppliedProperty).toBool()) {
+				menu->setStyle(nullptr);
+				menu->setProperty(MenuStyleAppliedProperty, false);
+			}
+			menu->setAttribute(Qt::WA_TranslucentBackground, false);
+			menu->setProperty(MenuConfiguredProperty, false);
+			menu->setProperty(MenuReadyProperty, false);
+			menu->update();
+		}
+		delete helper;
+	}
+
+	bool LiquidGlassMenuHelper::applyToMenu(QMenu* menu) {
+		if (MenuHelper == nullptr || menu == nullptr) {
+			return false;
+		}
+		if (!configureMenu(MenuHelper->d, menu)) {
+			return false;
+		}
+		// 还没显示的菜单没有可采样的窗口内容，Show 时再补背景。
+		// 对未显示的主窗口做 grab() 在部分平台上会直接崩溃。
+		if (!menu->isVisible()) {
+			return true;
+		}
+		return refreshMenu(menu);
+	}
+
+	bool LiquidGlassMenuHelper::refreshMenu(QMenu* menu) {
+		if (MenuHelper == nullptr || menu == nullptr) {
+			return false;
+		}
+		LiquidGlassEffect* glass = qobject_cast<LiquidGlassEffect*>(menu->graphicsEffect());
+		if (glass == nullptr) {
+			return false;
+		}
+		return refreshMenuBackground(menu, glass);
+	}
+
+	/*!
+		\since Visindigo 0.18.0
+		\a opacity 菜单自身面板的底色不透明度，取值0到1，默认0.55。
+
+		这个值只影响菜单自己画在玻璃上面的那层半透明底；越低越透出模糊背景，
+		越高菜单文字的可读性越好。设为0时菜单底完全透明。
+	*/
+	void LiquidGlassMenuHelper::setPanelOpacity(qreal opacity) {
+		opacity = std::clamp(opacity, 0.0, 1.0);
+		if (qFuzzyCompare(d->panelOpacity, opacity)) {
+			return;
+		}
+		d->panelOpacity = opacity;
+		for (QMenu* menu : configuredMenus(d->app)) {
+			menu->setProperty(MenuOpacityProperty, opacity);
+			menu->update();
+		}
+	}
+
+	qreal LiquidGlassMenuHelper::panelOpacity() const {
+		return d->panelOpacity;
+	}
+
+	void LiquidGlassMenuHelper::setBorderRadius(int radius) {
+		radius = std::max(0, radius);
+		if (d->borderRadius == radius) {
+			return;
+		}
+		d->borderRadius = radius;
+		updateConfiguredMenus(d);
+	}
+
+	int LiquidGlassMenuHelper::borderRadius() const {
+		return d->borderRadius;
+	}
+
+	void LiquidGlassMenuHelper::setBlurRadius(int radius) {
+		radius = std::max(0, radius);
+		if (d->blurRadius == radius) {
+			return;
+		}
+		d->blurRadius = radius;
+		updateConfiguredMenus(d);
+	}
+
+	int LiquidGlassMenuHelper::blurRadius() const {
+		return d->blurRadius;
+	}
+
+	void LiquidGlassMenuHelper::setLiquidDistortRadius(int radius) {
+		radius = std::max(1, radius);
+		if (d->liquidDistortRadius == radius) {
+			return;
+		}
+		d->liquidDistortRadius = radius;
+		updateConfiguredMenus(d);
+	}
+
+	int LiquidGlassMenuHelper::liquidDistortRadius() const {
+		return d->liquidDistortRadius;
+	}
+
+	void LiquidGlassMenuHelper::setLiquidDistortStrength(qreal strength) {
+		if (qFuzzyCompare(d->liquidDistortStrength, strength)) {
+			return;
+		}
+		d->liquidDistortStrength = strength;
+		updateConfiguredMenus(d);
+	}
+
+	qreal LiquidGlassMenuHelper::liquidDistortStrength() const {
+		return d->liquidDistortStrength;
+	}
+
+	void LiquidGlassMenuHelper::setEffectTypes(LiquidGlassEffect::EffectTypes effects) {
+		if (d->effectTypes == effects) {
+			return;
+		}
+		d->effectTypes = effects;
+		updateConfiguredMenus(d);
+	}
+
+	LiquidGlassEffect::EffectTypes LiquidGlassMenuHelper::effectTypes() const {
+		return d->effectTypes;
+	}
+
+	bool LiquidGlassMenuHelper::eventFilter(QObject* watched, QEvent* event) {
+		switch (event->type()) {
+		case QEvent::PolishRequest:
+		case QEvent::Polish:
+		case QEvent::Show:
+		case QEvent::Resize:
+		case QEvent::Move:
+		case QEvent::Hide: {
+			QMenu* menu = qobject_cast<QMenu*>(watched);
+			if (menu == nullptr) {
+				break;
+			}
+			if (event->type() == QEvent::PolishRequest || event->type() == QEvent::Polish) {
+				configureMenu(d, menu);
+			}
+			else if (event->type() == QEvent::Show) {
+				if (configureMenu(d, menu)) {
+					refreshMenuBackground(menu,
+						qobject_cast<LiquidGlassEffect*>(menu->graphicsEffect()));
+				}
+			}
+			else if (event->type() == QEvent::Resize || event->type() == QEvent::Move) {
+				if (!menu->property(MenuReadyProperty).toBool()) {
+					break;
+				}
+				LiquidGlassEffect* glass = qobject_cast<LiquidGlassEffect*>(menu->graphicsEffect());
+				QWidget* source = sourceWindowForMenu(menu);
+				if (glass && source) {
+					updateMenuGeometry(menu, glass, source);
+				}
+			}
+			else if (event->type() == QEvent::Hide) {
+				clearMenuBackground(menu);
+			}
+			break;
+		}
+		default:
+			break;
+		}
+		return QObject::eventFilter(watched, event);
 	}
 }
