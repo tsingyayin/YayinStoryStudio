@@ -1,6 +1,8 @@
 #include <QtGui/qevent.h>
+#include <QtCore/qcoreapplication.h>
 #include <QtCore/qjsonvalue.h>
 #include <QtCore/qpointer.h>
+#include <QtCore/qsharedpointer.h>
 #include <QtCore/qtimer.h>
 #include <QtWidgets/qapplication.h>
 #include <QtWidgets/qboxlayout.h>
@@ -54,6 +56,49 @@ namespace YSS::Editor {
 	// 关闭时退出进程，这里临时关掉该行为；新窗口显示（或退回项目页）后恢复原设置。
 	static bool ProjectReloadKeepAlive = false;
 	static bool ProjectReloadSavedQuitOnLastWindowClosed = true;
+	// 重载是异步的，读取一直不返回时必须自己收场，不能让程序停在无窗口状态。
+	static constexpr int ProjectReloadTimeoutMS = 30000;
+
+	// 与 Qt 的判定口径保持一致：提示条、弹出菜单不算，隐藏窗口不算，
+	// 有 owner 的次要窗口（对话框）也不算。
+	static bool HasVisibleTopLevelWindow() {
+		const QWidgetList widgets = QApplication::topLevelWidgets();
+		for (QWidget* widget : widgets) {
+			if (not widget->isVisible()) {
+				continue;
+			}
+			const Qt::WindowType type = widget->windowType();
+			if (type == Qt::ToolTip or type == Qt::Popup) {
+				continue;
+			}
+			if (widget->parentWidget() != nullptr) {
+				continue;
+			}
+			return true;
+		}
+		return false;
+	}
+
+	/*
+		Qt 只在窗口处理 Close 事件的那一刻判断“最后一个窗口是否已关闭”，
+		重新打开 quitOnLastWindowClosed 时不会补判。重载期间这个开关被关掉了，
+		所以重载失败、超时以及关窗流程结束后一旦没有窗口，就得自己补一次判断，
+		否则进程会留在没有窗口的空转状态。
+	*/
+	static void QuitIfNoWindowLeft() {
+		if (not QApplication::quitOnLastWindowClosed()) {
+			return;
+		}
+		if (HasVisibleTopLevelWindow()) {
+			return;
+		}
+		QCoreApplication::quit();
+	}
+
+	// 关窗流程里窗口还没有真正隐藏，必须等这一轮事件处理完再判断。
+	static void ScheduleQuitCheckIfNoWindowLeft() {
+		QTimer::singleShot(0, qApp, []() { QuitIfNoWindowLeft(); });
+	}
 
 	static void SetProjectReloadKeepAlive(bool enable) {
 		if (enable) {
@@ -70,6 +115,8 @@ namespace YSS::Editor {
 		}
 		QApplication::setQuitOnLastWindowClosed(ProjectReloadSavedQuitOnLastWindowClosed);
 		ProjectReloadKeepAlive = false;
+		// 重载以失败或超时收场时没有新窗口，这里补一次退出判断。
+		ScheduleQuitCheckIfNoWindowLeft();
 	}
 
 	/*
@@ -1163,30 +1210,63 @@ namespace YSS::Editor {
 		}
 	}
 
-	/*
-		项目按磁盘内容重载：窗口已经关掉、旧项目也已销毁，这里重新建一个项目并直接
-		打开编辑器窗口。加载失败时退回项目页面，避免留下一个没有任何内容的空窗口。
-	*/
-	static void ReopenProjectAfterReload(const YSSCore::General::YSSURI& uri) {
-		YSSCore::General::YSSProject* project = new YSSCore::General::YSSProject();
-		QObject::connect(project, &YSSCore::General::YSSProject::projectLoaded, project, [project]() {
-			YSSCore::General::YSSProject::setCurrentProject(project);
+	// 重载只有一次结果：成功就重建编辑器窗口，失败或超时则提示并退回项目页面。
+	namespace {
+	struct ProjectReloadContext {
+		YSSCore::General::YSSProject* Project = nullptr;
+		YSSCore::General::YSSURI Uri;
+		bool Settled = false;
+	};
+	}
+
+	static void finishProjectReload(const QSharedPointer<ProjectReloadContext>& context, bool loaded) {
+		if (context->Settled) {
+			return;
+		}
+		context->Settled = true;
+		if (loaded) {
+			YSSCore::General::YSSProject::setCurrentProject(context->Project);
 			YSS::Editor::MainWin* win = new YSS::Editor::MainWin();
 			win->show();
 			SetProjectReloadKeepAlive(false);
+			return;
+		}
+		QMessageBox::critical(nullptr,
+			VITRL("YSS::editor.externalChange.reopenFailed.title"),
+			VITRL("YSS::editor.externalChange.reopenFailed.message").arg(context->Uri.toString()));
+		context->Project->deleteLater();
+		YSS::ProjectPage::ProjectWin* win = new YSS::ProjectPage::ProjectWin();
+		win->show();
+		SetProjectReloadKeepAlive(false);
+	}
+
+	/*
+		项目按磁盘内容重载：窗口已经关掉、旧项目也已销毁，这里重新建一个项目并直接
+		打开编辑器窗口。加载失败或超时都退回项目页面，避免留下一个没有任何内容的空窗口。
+	*/
+	static void ReopenProjectAfterReload(const YSSCore::General::YSSURI& uri) {
+		QSharedPointer<ProjectReloadContext> context = QSharedPointer<ProjectReloadContext>::create();
+		context->Project = new YSSCore::General::YSSProject();
+		context->Uri = uri;
+		YSSCore::General::YSSProject* project = context->Project;
+		QObject::connect(project, &YSSCore::General::YSSProject::projectLoaded, project,
+			[context]() {
+				finishProjectReload(context, true);
 			});
 		QObject::connect(project, &YSSCore::General::YSSProject::projectLoadFailed, project,
-			[project](YSSCore::General::YSSProject::LoadError error) {
-				yErrorF << "Failed to reload project" << project->getProjectPath().toString()
+			[context](YSSCore::General::YSSProject::LoadError error) {
+				yErrorF << "Failed to reload project" << context->Uri.toString()
 					<< "error:" << static_cast<int>(error);
-				QMessageBox::critical(nullptr,
-					VITRL("YSS::editor.externalChange.reopenFailed.title"),
-					VITRL("YSS::editor.externalChange.reopenFailed.message")
-						.arg(project->getProjectPath().toString()));
-				project->deleteLater();
-				YSS::ProjectPage::ProjectWin* win = new YSS::ProjectPage::ProjectWin();
-				win->show();
-				SetProjectReloadKeepAlive(false);
+				finishProjectReload(context, false);
+			});
+		// 读取可能一直不返回（远端文件系统断线、请求被取消等）。此时既没有新窗口，
+		// 也不会恢复“最后窗口关闭即退出”，程序就会停在无窗口状态，所以必须超时收场。
+		QTimer::singleShot(ProjectReloadTimeoutMS, project, [context]() {
+			if (context->Settled) {
+				return;
+			}
+			yErrorF << "Timed out reloading project" << context->Uri.toString();
+			finishProjectReload(context, false);
 			});
 		project->loadProject(uri);
 	}
@@ -1303,6 +1383,9 @@ namespace YSS::Editor {
 			return;
 		}
 		this->deleteLater();
+		// Qt 只在窗口处理 Close 事件时判定一次，销毁窗口不会触发；等窗口真正隐藏后
+		// 自己确认一次，避免关掉最后窗口却留在后台。
+		ScheduleQuitCheckIfNoWindowLeft();
 		if (CloseForBack) {
 			YSS::ProjectPage::ProjectWin* win = new YSS::ProjectPage::ProjectWin();
 			win->show();
