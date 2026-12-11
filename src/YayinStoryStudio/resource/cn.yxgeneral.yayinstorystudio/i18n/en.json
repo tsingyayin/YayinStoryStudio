@@ -36,6 +36,46 @@
 				"tp": "Technical Preview"
 			}
 		},
+		"appearance": {
+			"title": "General Appearance",
+			"text": "Adjust the liquid glass effect of interface popups and choose the application color theme here",
+			"panelOpacity": {
+				"title": "Menu Panel Opacity",
+				"text": "Strength of the translucent panel drawn by the menu itself. Lower values reveal more of the blurred backdrop; higher values keep text clearer"
+			},
+			"borderRadius": {
+				"title": "Corner Radius",
+				"text": "Corner radius of menus and other glass popups"
+			},
+			"blurRadius": {
+				"title": "Blur Radius",
+				"text": "Strength of the background blur. Higher values blur more"
+			},
+			"distortRadius": {
+				"title": "Distortion Radius",
+				"text": "How far the liquid refraction reaches from the edge"
+			},
+			"distortStrength": {
+				"title": "Distortion Strength",
+				"text": "Compression of the liquid refraction. Higher values bend the edge more"
+			},
+			"blur": {
+				"title": "Background Blur",
+				"text": "Blur the content behind glass popups"
+			},
+			"distort": {
+				"title": "Liquid Distortion",
+				"text": "Refract the edges of glass popups"
+			},
+			"rimLight": {
+				"title": "Pointer Rim Light",
+				"text": "Highlight that follows the mouse near the edge of popups"
+			},
+			"globalRim": {
+				"title": "Global Lighting",
+				"text": "Add light and shadow edges using a fixed light direction"
+			}
+		},
 		"editor": {
 			"title": "Editor",
 			"text": "Editor related settings",

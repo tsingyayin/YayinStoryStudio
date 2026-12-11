@@ -36,6 +36,46 @@
 				"tp": "Aperçu technique"
 			}
 		},
+		"appearance": {
+			"title": "Apparence générale",
+			"text": "Régler l'effet de verre liquide des fenêtres flottantes et choisir ici le thème de couleurs de l'application",
+			"panelOpacity": {
+				"title": "Opacité du panneau de menu",
+				"text": "Intensité du fond translucide dessiné par le menu lui-même. Plus la valeur est basse, plus le flou transparaît ; plus elle est haute, plus le texte reste lisible"
+			},
+			"borderRadius": {
+				"title": "Rayon des coins",
+				"text": "Rayon des coins des menus et autres fenêtres en verre"
+			},
+			"blurRadius": {
+				"title": "Rayon de flou",
+				"text": "Intensité du flou d'arrière-plan. Plus la valeur est grande, plus le flou est fort"
+			},
+			"distortRadius": {
+				"title": "Rayon de distorsion",
+				"text": "Distance sur laquelle la réfraction liquide s'étend depuis le bord"
+			},
+			"distortStrength": {
+				"title": "Force de distorsion",
+				"text": "Compression de la réfraction liquide. Plus la valeur est grande, plus le bord se déforme"
+			},
+			"blur": {
+				"title": "Flou d'arrière-plan",
+				"text": "Flouter le contenu derrière les fenêtres en verre"
+			},
+			"distort": {
+				"title": "Distorsion liquide",
+				"text": "Ajouter une réfraction liquide sur les bords des fenêtres en verre"
+			},
+			"rimLight": {
+				"title": "Reflet au pointeur",
+				"text": "Reflet qui suit la souris près du bord des fenêtres"
+			},
+			"globalRim": {
+				"title": "Éclairage global",
+				"text": "Ajouter des bords clairs et sombres selon une direction de lumière fixe"
+			}
+		},
 		"editor": {
 			"title": "Éditeur",
 			"text": "Paramètres de l'éditeur",

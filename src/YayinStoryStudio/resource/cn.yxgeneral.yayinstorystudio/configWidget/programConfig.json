@@ -61,6 +61,39 @@
                     }
                 },
                 {
+                    "node": "UpdateChannel",
+                    "type": "ComboBox",
+                    "icon": "",
+                    "title": "i18n:YSS::config.general.updateChannel.title",
+                    "text": "i18n:YSS::config.general.updateChannel.text",
+                    "data": {
+                        "comboBox": [
+                            {
+                                "data": "release",
+                                "key": "i18n:YSS::config.general.updateChannel.release"
+                            },
+                            {
+                                "data": "tp",
+                                "key": "i18n:YSS::config.general.updateChannel.tp"
+                            },
+                            {
+                                "data": "beta",
+                                "key": "i18n:YSS::config.general.updateChannel.beta"
+                            }
+                        ],
+                        "default": "release"
+                    }
+                }
+            ]
+        },
+        {
+            "node": "Appearance",
+            "type": "Frame",
+            "icon": "",
+            "title": "i18n:YSS::config.appearance.title",
+            "text": "i18n:YSS::config.appearance.text",
+            "children": [
+                {
                     "node": "Theme",
                     "type": "ComboBox",
                     "icon": "",
@@ -85,27 +118,112 @@
                     }
                 },
                 {
-                    "node": "UpdateChannel",
-                    "type": "ComboBox",
+                    "node": "GlassPanelOpacity",
+                    "type": "Slider",
                     "icon": "",
-                    "title": "i18n:YSS::config.general.updateChannel.title",
-                    "text": "i18n:YSS::config.general.updateChannel.text",
+                    "title": "i18n:YSS::config.appearance.panelOpacity.title",
+                    "text": "i18n:YSS::config.appearance.panelOpacity.text",
                     "data": {
-                        "comboBox": [
-                            {
-                                "data": "release",
-                                "key": "i18n:YSS::config.general.updateChannel.release"
-                            },
-                            {
-                                "data": "tp",
-                                "key": "i18n:YSS::config.general.updateChannel.tp"
-                            },
-                            {
-                                "data": "beta",
-                                "key": "i18n:YSS::config.general.updateChannel.beta"
-                            }
-                        ],
-                        "default": "release"
+                        "min": 0,
+                        "max": 100,
+                        "step": 5,
+                        "suffix": "%",
+                        "default": 55
+                    }
+                },
+                {
+                    "node": "GlassBorderRadius",
+                    "type": "Slider",
+                    "icon": "",
+                    "title": "i18n:YSS::config.appearance.borderRadius.title",
+                    "text": "i18n:YSS::config.appearance.borderRadius.text",
+                    "data": {
+                        "min": 0,
+                        "max": 24,
+                        "step": 1,
+                        "suffix": " px",
+                        "default": 8
+                    }
+                },
+                {
+                    "node": "GlassBlurRadius",
+                    "type": "Slider",
+                    "icon": "",
+                    "title": "i18n:YSS::config.appearance.blurRadius.title",
+                    "text": "i18n:YSS::config.appearance.blurRadius.text",
+                    "data": {
+                        "min": 0,
+                        "max": 60,
+                        "step": 1,
+                        "suffix": " px",
+                        "default": 20
+                    }
+                },
+                {
+                    "node": "GlassDistortRadius",
+                    "type": "Slider",
+                    "icon": "",
+                    "title": "i18n:YSS::config.appearance.distortRadius.title",
+                    "text": "i18n:YSS::config.appearance.distortRadius.text",
+                    "data": {
+                        "min": 0,
+                        "max": 30,
+                        "step": 1,
+                        "suffix": " px",
+                        "default": 5
+                    }
+                },
+                {
+                    "node": "GlassDistortStrength",
+                    "type": "Slider",
+                    "icon": "",
+                    "title": "i18n:YSS::config.appearance.distortStrength.title",
+                    "text": "i18n:YSS::config.appearance.distortStrength.text",
+                    "data": {
+                        "min": 1,
+                        "max": 64,
+                        "step": 1,
+                        "default": 10
+                    }
+                },
+                {
+                    "node": "GlassBlur",
+                    "type": "CheckBox",
+                    "icon": "",
+                    "title": "i18n:YSS::config.appearance.blur.title",
+                    "text": "i18n:YSS::config.appearance.blur.text",
+                    "data": {
+                        "default": true
+                    }
+                },
+                {
+                    "node": "GlassDistort",
+                    "type": "CheckBox",
+                    "icon": "",
+                    "title": "i18n:YSS::config.appearance.distort.title",
+                    "text": "i18n:YSS::config.appearance.distort.text",
+                    "data": {
+                        "default": true
+                    }
+                },
+                {
+                    "node": "GlassRimLight",
+                    "type": "CheckBox",
+                    "icon": "",
+                    "title": "i18n:YSS::config.appearance.rimLight.title",
+                    "text": "i18n:YSS::config.appearance.rimLight.text",
+                    "data": {
+                        "default": true
+                    }
+                },
+                {
+                    "node": "GlassGlobalRim",
+                    "type": "CheckBox",
+                    "icon": "",
+                    "title": "i18n:YSS::config.appearance.globalRim.title",
+                    "text": "i18n:YSS::config.appearance.globalRim.text",
+                    "data": {
+                        "default": true
                     }
                 }
             ]

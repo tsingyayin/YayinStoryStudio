@@ -16,6 +16,9 @@ class QLabel;
 class QPushButton;
 class QHBoxLayout;
 class QToolButton;
+class QSlider;
+class QCheckBox;
+class QScrollArea;
 namespace Visindigo::Widgets {
 	class ConfigWidget;
 }
@@ -28,6 +31,11 @@ namespace Visindigo::__Private__ {
 		QString TargetConfigPath;
 		QString TargetConfigNode;
 		QVBoxLayout* Layout = nullptr;
+		// 配置项区域放在滚动区里：条目多起来之后必须能滚动，
+		// 否则布局会把各卡片压到最小高度，标题和描述会被挤没。
+		QScrollArea* ScrollArea = nullptr;
+		QWidget* ContentWidget = nullptr;
+		QVBoxLayout* ContentLayout = nullptr;
 		Visindigo::Utility::JsonConfig Config = Visindigo::Utility::JsonConfig();
 		QMap<QComboBox*, QString> ComboBoxDefault;
 		QMap<QRadioButton*, bool> RadioButtonDefault;
@@ -35,6 +43,8 @@ namespace Visindigo::__Private__ {
 		QMap<QLineEdit*, QComboBox*> LineEditPrefabricatedComboBox;
 		QMap<QTextEdit*, QString> TextEditDefault;
 		QMap<QLabel*, QString> ColorDialogDefault;
+		QMap<QSlider*, int> SliderDefault;
+		QMap<QCheckBox*, bool> CheckBoxDefault;
 		// 每个右侧控件的首选宽度，由对应的 widget_XXX 在构造时算好
 		QMap<QWidget*, int> ControlPreferredWidth;
 		QList<QWidget*> SettingsWidget;
@@ -64,6 +74,8 @@ namespace Visindigo::__Private__ {
 		QWidget* widget_LineEdit(const QString& node, Visindigo::Utility::JsonConfig& config, bool readOnly);
 		QWidget* widget_TextEdit(const QString& node, Visindigo::Utility::JsonConfig& config, bool readOnly);
 		QWidget* widget_ColorDialog(const QString& node, Visindigo::Utility::JsonConfig& config, bool readOnly);
+		QWidget* widget_Slider(const QString& node, Visindigo::Utility::JsonConfig& config, bool readOnly);
+		QWidget* widget_CheckBox(const QString& node, Visindigo::Utility::JsonConfig& config, bool readOnly);
 		// 右栏控件的首选宽度：优先取构造时算好的值，否则退回 sizeHint
 		int controlPreferredWidth(QWidget* widget) const;
 		// 输入框容器（输入框 + 可选的选择按钮 + 预置下拉）的首选宽度
@@ -75,6 +87,8 @@ namespace Visindigo::__Private__ {
 		void onLineEditTextChanged(QString str);
 		void onTextEditTextChanged();
 		void onColorChanged(const QColor& clr);
+		void onSliderValueChanged(int value);
+		void onCheckBoxChanged(bool checked);
 	};
 }
 #endif // Visindigo_Widgets_private_ConfigWidget_p_h

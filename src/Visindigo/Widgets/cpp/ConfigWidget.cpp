@@ -1,6 +1,7 @@
 #include <QtCore/qfile.h>
 #include <QtGui/qcolor.h>
 #include <QtWidgets/qboxlayout.h>
+#include <QtWidgets/qcheckbox.h>
 #include <QtWidgets/qcolordialog.h>
 #include <QtWidgets/qcombobox.h>
 #include <QtWidgets/qfiledialog.h>
@@ -10,6 +11,8 @@
 #include <QtWidgets/qmessagebox.h>
 #include <QtWidgets/qpushbutton.h>
 #include <QtWidgets/qradiobutton.h>
+#include <QtWidgets/qscrollarea.h>
+#include <QtWidgets/qslider.h>
 #include <QtWidgets/qtextedit.h>
 #include <QtWidgets/qtoolbutton.h>
 #include "General/Log.h"
@@ -39,6 +42,9 @@ namespace Visindigo::__Private__ {
 		const int LineEditMaxWidth = 460;
 		const int TextEditMinWidth = 320;
 		const int TextEditMaxWidth = 560;
+		// 滑块容器由滑块本身和右侧数值标签组成
+		const int SliderWidth = 280;
+		const int SliderValueLabelWidth = 56;
 		// 下拉框按"可见字符数"估算宽度，避免长条目把控件撑满整行
 		const int PrefabricatedContentsLength = 26;
 		// 输入框右侧选择按钮的宽度加上内部留白
@@ -49,6 +55,18 @@ namespace Visindigo::__Private__ {
 		this->self = self;
 		self->installEventFilter(this);
 		this->Layout = new QVBoxLayout(self);
+		ScrollArea = new QScrollArea(self);
+		ScrollArea->setWidgetResizable(true);
+		ScrollArea->setFrameShape(QFrame::NoFrame);
+		ScrollArea->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+		ScrollArea->viewport()->setAutoFillBackground(false);
+		ContentWidget = new QWidget(ScrollArea);
+		ContentLayout = new QVBoxLayout(ContentWidget);
+		ContentLayout->setContentsMargins(0, 0, 0, 0);
+		ContentLayout->setSpacing(0);
+		ContentLayout->setAlignment(Qt::AlignTop);
+		ScrollArea->setWidget(ContentWidget);
+		Layout->addWidget(ScrollArea);
 		ButtonWidget = new QWidget(self);
 		ResetButton = new QPushButton(VITRL("Visindigo::general.reset"), ButtonWidget);
 		SaveButton = new QPushButton(VITRL("Visindigo::general.save"), ButtonWidget);
@@ -68,6 +86,7 @@ namespace Visindigo::__Private__ {
 		ButtonLayout->addSpacerItem(new QSpacerItem(0, 0, QSizePolicy::Expanding, QSizePolicy::Minimum));
 		ButtonLayout->addWidget(ResetButton);
 		ButtonLayout->addWidget(SaveButton);
+		Layout->addWidget(ButtonWidget);
 	}
 
 	ConfigWidgetPrivate::~ConfigWidgetPrivate() {
@@ -84,10 +103,9 @@ namespace Visindigo::__Private__ {
 		}
 		TargetConfigPath = VIPlaceholder(cwJson.getString("target"));
 		TargetConfigNode = cwJson.getString("targetNode");
-		Layout->removeWidget(ButtonWidget);
 		if (!SettingsWidget.isEmpty()) {
 			for (QWidget* w : SettingsWidget) {
-				Layout->removeWidget(w);
+				ContentLayout->removeWidget(w);
 				w->deleteLater();
 			}
 		}
@@ -97,6 +115,8 @@ namespace Visindigo::__Private__ {
 		LineEditDefault.clear();
 		TextEditDefault.clear();
 		ColorDialogDefault.clear();
+		SliderDefault.clear();
+		CheckBoxDefault.clear();
 		FileButtons.clear();
 		// 旧控件已经销毁，按裸指针索引的首选宽度也必须一起丢弃，否则会残留
 		// 已释放控件的条目，且新控件复用同一地址时可能读到过期宽度。
@@ -104,11 +124,10 @@ namespace Visindigo::__Private__ {
 		QList<Visindigo::Utility::JsonConfig> widget = cwJson.getArray("widget");
 		SettingsWidget = spawnWidget(widget);
 		for (QWidget* w : SettingsWidget) {
-			w->setParent(self);
-			Layout->addWidget(w);
+			w->setParent(ContentWidget);
+			ContentLayout->addWidget(w);
 		}
 
-		Layout->addWidget(ButtonWidget);
 		// 按内容给窗口一个舒服的初始宽度（左栏文字 + 两栏间距 + 右栏控件 + 卡片留白）。
 		// 最小宽度留得更小：面板缩窄时卡片会自动从左右布局切换成上下布局（见 MultiLabel）。
 		int widestControl = 0;
@@ -195,6 +214,18 @@ namespace Visindigo::__Private__ {
 			QString data = Config.getString(obj->objectName());
 			obj->setText(data);
 		}
+		for (QSlider* obj : SliderDefault.keys()) {
+			if (not Config.contains(obj->objectName())) {
+				continue;
+			}
+			obj->setValue(int(Config.getInt(obj->objectName())));
+		}
+		for (QCheckBox* obj : CheckBoxDefault.keys()) {
+			if (not Config.contains(obj->objectName())) {
+				continue;
+			}
+			obj->setChecked(Config.getBool(obj->objectName()));
+		}
 	}
 
 	void ConfigWidgetPrivate::resetConfig() {
@@ -222,6 +253,16 @@ namespace Visindigo::__Private__ {
 		for (QTextEdit* obj : TextEditDefault.keys()) {
 			if (not Config.contains(obj->objectName())) {
 				Config.setString(obj->objectName(), TextEditDefault[obj]);
+			}
+		}
+		for (QSlider* obj : SliderDefault.keys()) {
+			if (not Config.contains(obj->objectName())) {
+				Config.setInt(obj->objectName(), SliderDefault[obj]);
+			}
+		}
+		for (QCheckBox* obj : CheckBoxDefault.keys()) {
+			if (not Config.contains(obj->objectName())) {
+				Config.setBool(obj->objectName(), CheckBoxDefault[obj]);
 			}
 		}
 	}
@@ -256,6 +297,12 @@ namespace Visindigo::__Private__ {
 			}
 			for (QTextEdit* obj : TextEditDefault.keys()) {
 				target.setString(obj->objectName(), Config.getString(obj->objectName()));
+			}
+			for (QSlider* obj : SliderDefault.keys()) {
+				target.setInt(obj->objectName(), Config.getInt(obj->objectName()));
+			}
+			for (QCheckBox* obj : CheckBoxDefault.keys()) {
+				target.setBool(obj->objectName(), Config.getBool(obj->objectName()));
 			}
 			};
 
@@ -381,6 +428,12 @@ namespace Visindigo::__Private__ {
 		else if (type == "ColorDialog") {
 			// Design of colordialog is not acceptable yet, so disabled for now
 			//rtn = widget_ColorDialog(node, config, readOnly);
+		}
+		else if (type == "Slider") {
+			rtn = widget_Slider(node, config, readOnly);
+		}
+		else if (type == "CheckBox") {
+			rtn = widget_CheckBox(node, config, readOnly);
 		}
 		return rtn;
 	}
@@ -554,6 +607,61 @@ namespace Visindigo::__Private__ {
 		return TextEdit;
 	}
 
+	QWidget* ConfigWidgetPrivate::widget_Slider(const QString& node, Visindigo::Utility::JsonConfig& config, bool readOnly) {
+		QFrame* container = new QFrame();
+		QSlider* slider = new QSlider(Qt::Horizontal, container);
+		slider->setObjectName(node);
+		int minimum = int(config.getInt("min"));
+		int maximum = int(config.getInt("max"));
+		if (maximum <= minimum) {
+			maximum = minimum + 100;
+		}
+		slider->setRange(minimum, maximum);
+		const int step = int(config.getInt("step"));
+		if (step > 1) {
+			slider->setSingleStep(step);
+			slider->setPageStep(step);
+			slider->setTickInterval(step);
+		}
+		const QString suffix = config.getString("suffix");
+		QLabel* valueLabel = new QLabel(container);
+		valueLabel->setFixedWidth(SliderValueLabelWidth);
+		valueLabel->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+		QHBoxLayout* layout = new QHBoxLayout(container);
+		layout->setContentsMargins(0, 0, 0, 0);
+		layout->setSpacing(8);
+		layout->addWidget(slider, 1);
+		layout->addWidget(valueLabel, 0);
+		// 数值标签跟着滑块走，配置里只存整数，suffix 仅用于显示
+		connect(slider, &QSlider::valueChanged, valueLabel, [valueLabel, suffix](int value) {
+			valueLabel->setText(QString::number(value) + suffix);
+			});
+		connect(slider, &QSlider::valueChanged, this, &ConfigWidgetPrivate::onSliderValueChanged);
+		const int defaultValue = int(config.getInt("default"));
+		SliderDefault.insert(slider, defaultValue);
+		slider->setValue(defaultValue);
+		valueLabel->setText(QString::number(slider->value()) + suffix);
+		if (readOnly) {
+			slider->setEnabled(false);
+		}
+		ControlPreferredWidth.insert(container, SliderWidth);
+		return container;
+	}
+
+	QWidget* ConfigWidgetPrivate::widget_CheckBox(const QString& node, Visindigo::Utility::JsonConfig& config, bool readOnly) {
+		QCheckBox* checkBox = new QCheckBox();
+		checkBox->setObjectName(node);
+		connect(checkBox, &QCheckBox::toggled, this, &ConfigWidgetPrivate::onCheckBoxChanged);
+		bool defaultValue = config.getBool("default");
+		CheckBoxDefault.insert(checkBox, defaultValue);
+		checkBox->setChecked(defaultValue);
+		if (readOnly) {
+			checkBox->setEnabled(false);
+		}
+		ControlPreferredWidth.insert(checkBox, checkBox->sizeHint().width());
+		return checkBox;
+	}
+
 	QWidget* ConfigWidgetPrivate::widget_ColorDialog(const QString& node, Visindigo::Utility::JsonConfig& config, bool readOnly) {
 		QPushButton* ColorButton = new QPushButton();
 		ColorButton->setObjectName(node);
@@ -632,6 +740,20 @@ namespace Visindigo::__Private__ {
 		Config.setString(node, clr.name(QColor::HexArgb));
 		emit self->colorChanged(node, clr);
 	}
+
+	void ConfigWidgetPrivate::onSliderValueChanged(int value) {
+		QObject* obj = sender();
+		QString node = obj->objectName();
+		Config.setInt(node, value);
+		emit self->sliderValueChanged(node, value);
+	}
+
+	void ConfigWidgetPrivate::onCheckBoxChanged(bool checked) {
+		QObject* obj = sender();
+		QString node = obj->objectName();
+		Config.setBool(node, checked);
+		emit self->checkBoxChanged(node, checked);
+	}
 }
 
 namespace Visindigo::Widgets {
@@ -696,8 +818,8 @@ namespace Visindigo::Widgets {
 		type是要创建的控件类型，icon是控件的图标，title是控件的标题，text是控件的描述。
 		data是控件的具体数据，children是控件的子控件。
 
-		对于type，当前支持的类型为ComboBox、RadioButton、Frame和LineEdit。其中Frame是
-		专门用来作为容器的控件，没有输入功能。因此Frame没有data项目。
+		对于type，当前支持的类型为ComboBox、RadioButton、LineEdit、TextEdit、Slider、
+		CheckBox和Frame。其中Frame是专门用来作为容器的控件，没有输入功能。因此Frame没有data项目。
 
 		\note 实际上，内部逻辑是，只有检测到data项目时，再根据不同的type来初始化数据控件。因此当type不为
 		Frame且漏写data时，其效果如同使用Frame，即没有输入功能，仅作为容器使用。
@@ -723,6 +845,18 @@ namespace Visindigo::Widgets {
 		\endcode
 		其中，check为检查项，min和max为最小和最大长度，regex为正则表达式。
 		\note 目前，LineEdit的检查项仅支持最小和最大长度，正则表达式的检查项未实现。
+
+		Slider的data格式如下，配置里保存的是整数，suffix仅用于数值标签的显示：
+		\badcode
+			"data": {
+				"min": 0,
+				"max": 100,
+				"step": 5,
+				"suffix": "%",
+				"default": 55
+			}
+		\endcode
+		CheckBox的格式与RadioButton相同，同样只提供默认是否选中即可。
 	*/
 
 	/*!
@@ -967,6 +1101,36 @@ namespace Visindigo::Widgets {
 	*/
 	void ConfigWidget::setRadioButtonChecked(const QString& node, bool checked) {
 		for (QRadioButton* obj : d->RadioButtonDefault.keys()) {
+			if (obj->objectName() == node) {
+				obj->setChecked(checked);
+				return;
+			}
+		}
+	}
+
+	/*!
+		\since Visindigo 0.18.0
+		\a node 配置项节点
+		\a value 要设置的滑块值
+		手动设置某个Slider的值。超出范围的值会被QSlider自动限制到范围内。
+	*/
+	void ConfigWidget::setSliderValue(const QString& node, int value) {
+		for (QSlider* obj : d->SliderDefault.keys()) {
+			if (obj->objectName() == node) {
+				obj->setValue(value);
+				return;
+			}
+		}
+	}
+
+	/*!
+		\since Visindigo 0.18.0
+		\a node 配置项节点
+		\a checked 要设置的选中状态
+		手动设置某个CheckBox的选中状态。
+	*/
+	void ConfigWidget::setCheckBoxChecked(const QString& node, bool checked) {
+		for (QCheckBox* obj : d->CheckBoxDefault.keys()) {
 			if (obj->objectName() == node) {
 				obj->setChecked(checked);
 				return;

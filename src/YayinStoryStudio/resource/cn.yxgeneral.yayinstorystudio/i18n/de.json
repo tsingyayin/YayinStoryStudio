@@ -36,6 +36,46 @@
 				"tp": "Technische Vorschau"
 			}
 		},
+		"appearance": {
+			"title": "Allgemeines Erscheinungsbild",
+			"text": "Flüssigglas-Effekt der Oberflächen-Popups anpassen und hier das Farbthema der Anwendung wählen",
+			"panelOpacity": {
+				"title": "Deckkraft der Menüfläche",
+				"text": "Stärke der halbtransparenten Fläche, die das Menü selbst zeichnet. Niedrigere Werte lassen die Unschärfe stärker durchscheinen, höhere halten den Text klarer"
+			},
+			"borderRadius": {
+				"title": "Eckenradius",
+				"text": "Eckenradius von Menüs und anderen Glas-Popups"
+			},
+			"blurRadius": {
+				"title": "Unschärferadius",
+				"text": "Stärke der Hintergrundunschärfe. Höhere Werte verwischen stärker"
+			},
+			"distortRadius": {
+				"title": "Verzerrungsradius",
+				"text": "Wie weit die Flüssigbrechung vom Rand aus wirkt"
+			},
+			"distortStrength": {
+				"title": "Verzerrungsstärke",
+				"text": "Stauchung der Flüssigbrechung. Höhere Werte verbiegen den Rand stärker"
+			},
+			"blur": {
+				"title": "Hintergrundunschärfe",
+				"text": "Den Inhalt hinter Glas-Popups verwischen"
+			},
+			"distort": {
+				"title": "Flüssigverzerrung",
+				"text": "Die Ränder von Glas-Popups brechen"
+			},
+			"rimLight": {
+				"title": "Zeiger-Kantenlicht",
+				"text": "Lichtreflex, der dem Mauszeiger nahe am Popup-Rand folgt"
+			},
+			"globalRim": {
+				"title": "Globale Beleuchtung",
+				"text": "Helle und dunkle Ränder nach einer festen Lichtrichtung hinzufügen"
+			}
+		},
 		"editor": {
 			"title": "Editor",
 			"text": "Editorbezogene Einstellungen",

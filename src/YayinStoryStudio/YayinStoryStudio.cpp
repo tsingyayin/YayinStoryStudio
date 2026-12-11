@@ -33,6 +33,7 @@
 #include <Utility/ExtTool.h>
 #include <Utility/FileOperation.h>
 #include <Utility/FileUtility.h>
+#include <Utility/JsonConfig.h>
 #include <Utility/SevenZipBinder.h>
 #include <Widgets/ConfigWidget.h>
 #include <Widgets/LiquidGlassEffect.h>
@@ -54,6 +55,9 @@ namespace YSS {
 		Visindigo::Widgets::ConfigWidget* GeneralConfigWidget = nullptr;
 		YSS::Editor::ProgramSettingsWidget* ConfigWidget = nullptr;
 		static Main* Instance;
+		// 把“通用外观”页里的液态玻璃参数同步到 LiquidGlassMenuHelper。
+		// 设置窗口里的改动会即时预览，启动时也会调用一次应用已保存的值。
+		void applyLiquidGlassAppearance();
 	};
 	Main* MainPrivate::Instance = nullptr;
 
@@ -119,7 +123,7 @@ namespace YSS {
 		d->GeneralConfigWidget->setTargetConfig(getPluginFolder().filePath("config.json"));
 		connect(d->GeneralConfigWidget, &Visindigo::Widgets::ConfigWidget::comboBoxIndexChanged, this, [](const QString& node, int index, QString data) {
 			vgDebug << node;
-			if (node == "General.Theme") {
+			if (node == "Appearance.Theme") {
 				VISTM->changeColorTheme(data);
 			}
 			else if (node == "General.UpdateChannel") {
@@ -131,6 +135,19 @@ namespace YSS {
 				}
 			}
 			});
+		// 液态玻璃参数改动即时应用到菜单浮层，方便在设置窗口里直接看到效果。
+		connect(d->GeneralConfigWidget, &Visindigo::Widgets::ConfigWidget::sliderValueChanged,
+			this, [this](const QString& node, int value) {
+				if (node.startsWith("Appearance.")) {
+					d->applyLiquidGlassAppearance();
+				}
+			});
+		connect(d->GeneralConfigWidget, &Visindigo::Widgets::ConfigWidget::checkBoxChanged,
+			this, [this](const QString& node, bool checked) {
+				if (node.startsWith("Appearance.")) {
+					d->applyLiquidGlassAppearance();
+				}
+			});
 		connect(d->GeneralConfigWidget, &Visindigo::Widgets::ConfigWidget::saved, this, &Visindigo::General::Plugin::reloadPluginConfig);
 		d->ConfigWidget = new YSS::Editor::ProgramSettingsWidget(d->GeneralConfigWidget);
 		vgDebug << getPluginFolder().filePath("config.json");
@@ -139,10 +156,17 @@ namespace YSS {
 	}
 
 	void Main::onApplicationInit() {
-		VISTM->changeColorTheme(getPluginConfig()->getString("Settings.General.Theme"));
+		// 颜色主题现在位于“通用外观”页。这里直接读设置窗口的配置快照，
+		// 它已经带上了新配置项在 CWJson 里声明的默认值。
+		Visindigo::Utility::JsonConfig* programConfig =
+			d->GeneralConfigWidget ? d->GeneralConfigWidget->getConfig() : nullptr;
+		if (programConfig != nullptr) {
+			VISTM->changeColorTheme(programConfig->getString("Appearance.Theme"));
+		}
 		// 主题已经切换完成，此时装上的菜单玻璃会以最终的应用样式为底；
 		// 顶栏菜单、控件右键菜单和 QTextEdit 的默认右键菜单都走这里，不用逐个替换 QMenu。
 		Visindigo::Widgets::LiquidGlassMenuHelper::install();
+		d->applyLiquidGlassAppearance();
 		// 所有插件的 FileServer 都已注册完成，现在才能把用户保存的打开方式顺序应用回去。
 		YSS::Editor::FileTypeOpenWith::applySavedOrders();
 		const QMap<QString, Visindigo::General::PluginManager::LoadPluginResult> loadResults = VIPLM->getAllPluginLoadResults();
@@ -162,6 +186,40 @@ namespace YSS {
 	void Main::onPluginDisable() {
 		savePluginConfig();
 		Visindigo::Widgets::LiquidGlassMenuHelper::uninstall();
+	}
+
+	void MainPrivate::applyLiquidGlassAppearance() {
+		using LGE = Visindigo::Widgets::LiquidGlassEffect;
+		Visindigo::Widgets::LiquidGlassMenuHelper* helper =
+			Visindigo::Widgets::LiquidGlassMenuHelper::instance();
+		if (helper == nullptr || GeneralConfigWidget == nullptr) {
+			return;
+		}
+		Visindigo::Utility::JsonConfig* config = GeneralConfigWidget->getConfig();
+		if (config == nullptr) {
+			return;
+		}
+		// 不透明度按百分比存整数；强度只存整数，LiquidGlassEffect 内部会再做钳制。
+		helper->setPanelOpacity(config->getInt("Appearance.GlassPanelOpacity") / 100.0);
+		helper->setBorderRadius(int(config->getInt("Appearance.GlassBorderRadius")));
+		helper->setBlurRadius(int(config->getInt("Appearance.GlassBlurRadius")));
+		helper->setLiquidDistortRadius(int(config->getInt("Appearance.GlassDistortRadius")));
+		helper->setLiquidDistortStrength(double(config->getInt("Appearance.GlassDistortStrength")));
+
+		LGE::EffectTypes effects;
+		if (config->getBool("Appearance.GlassBlur")) {
+			effects |= LGE::EffectType::Blur;
+		}
+		if (config->getBool("Appearance.GlassDistort")) {
+			effects |= LGE::EffectType::NormalDistort;
+		}
+		if (config->getBool("Appearance.GlassRimLight")) {
+			effects |= LGE::EffectType::RimLight;
+		}
+		if (config->getBool("Appearance.GlassGlobalRim")) {
+			effects |= LGE::EffectType::GlobalRim;
+		}
+		helper->setEffectTypes(effects);
 	}
 
 	void Main::onTest() {

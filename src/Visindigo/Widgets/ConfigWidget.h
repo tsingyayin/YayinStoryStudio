@@ -23,6 +23,8 @@ namespace Visindigo::Widgets {
 		void lineEditTextChanged(const QString& node, const QString& text);
 		void textEditTextChanged(const QString& node, const QString& text);
 		void colorChanged(const QString& node, const QColor& clr);
+		void sliderValueChanged(const QString& node, int value);
+		void checkBoxChanged(const QString& node, bool checked);
 	public:
 		ConfigWidget(QWidget* parent = nullptr);
 		virtual ~ConfigWidget();
@@ -36,6 +38,8 @@ namespace Visindigo::Widgets {
 		void setComboBoxIndex(const QString& node, int index);
 		void setComboBoxItems(const QString& node, const QList<QPair<QString, QString>>& items, qint32 defaultIndex = 0);
 		void setRadioButtonChecked(const QString& node, bool checked);
+		void setSliderValue(const QString& node, int value);
+		void setCheckBoxChecked(const QString& node, bool checked);
 		void setIndependentMode(bool independent, bool saveNeedRestart = false);
 		bool isIndependentMode() const;
 		bool isSaveNeedRestart() const;
