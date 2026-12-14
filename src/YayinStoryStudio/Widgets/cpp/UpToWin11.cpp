@@ -33,6 +33,8 @@ namespace YSS::Widgets {
 		TitleLabel->setAlignment(Qt::AlignCenter);
 
 		TitleEffect = new Visindigo::Widgets::LiquidGlassEffect(TitleBackgroundLabel);
+		// 这个提示框是专门展示玻璃质感的画面，参数自己定，不跟随程序外观设置。
+		TitleEffect->setInheritDefaultAppearance(false);
 		TitleEffect->setBackgroundPolicy(Visindigo::Widgets::LiquidGlassEffect::BackgroundPolicy::CustomImage);
 		TitleEffect->setPositionPolicy(Visindigo::Widgets::LiquidGlassEffect::PositionPolicy::ParentLocalGeometry);
 		TitleEffect->setColorMask(QColor("#FFFFFF"), 0.7);
@@ -47,6 +49,7 @@ namespace YSS::Widgets {
 		BottomBackgroundLabel = new QLabel(BottomFrame);
 		BottomBackgroundLabel->resize(BottomFrame->size());
 		BottomEffect = new Visindigo::Widgets::LiquidGlassEffect(BottomBackgroundLabel);
+		BottomEffect->setInheritDefaultAppearance(false);
 		BottomEffect->setBackgroundPolicy(Visindigo::Widgets::LiquidGlassEffect::BackgroundPolicy::CustomImage);
 		BottomEffect->setPositionPolicy(Visindigo::Widgets::LiquidGlassEffect::PositionPolicy::ParentLocalGeometry);
 		BottomEffect->setColorMask(QColor("#FFFFFF"), 0.7);

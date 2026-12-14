@@ -59,6 +59,14 @@
 				"title": "Verzerrungsstärke",
 				"text": "Stauchung der Flüssigbrechung. Höhere Werte verbiegen den Rand stärker"
 			},
+			"dispersionStrength": {
+				"title": "Dispersionsstärke",
+				"text": "Anteil des Verzerrungsradius, um den die Farbkanäle verschoben werden. Höhere Werte verstärken die Farbsäume"
+			},
+			"distortEnergy": {
+				"title": "Verzerrungs-Aufhellung",
+				"text": "Helligkeitsausgleich für vom Glas gestauchte Bereiche. Höhere Werte hellen den verzerrten Rand auf"
+			},
 			"blur": {
 				"title": "Hintergrundunschärfe",
 				"text": "Den Inhalt hinter Glas-Popups verwischen"
@@ -66,6 +74,10 @@
 			"distort": {
 				"title": "Flüssigverzerrung",
 				"text": "Die Ränder von Glas-Popups brechen"
+			},
+			"dispersion": {
+				"title": "Chromatische Dispersion",
+				"text": "Rot-, Grün- und Blaukanal werden beim Verzerren aus leicht unterschiedlicher Tiefe gelesen, wodurch an den Rändern Farbsäume entstehen"
 			},
 			"rimLight": {
 				"title": "Zeiger-Kantenlicht",

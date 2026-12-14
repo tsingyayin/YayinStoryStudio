@@ -34,6 +34,18 @@ namespace Visindigo::Widgets {
 			ParentGlobalGeometry,
 			CustomGeometry
 		};
+		// 一组可复用的液态玻璃外观参数。程序可以只维护一份共享外观，
+		// 让菜单以外的所有玻璃表面（例如编辑器里的查找栏、补全列表、悬浮提示）保持同样的质感。
+		// 各字段初值与 LiquidGlassEffect 自身的默认参数一致，不设置共享外观时行为不变。
+		struct Appearance {
+			EffectTypes Effects = EffectType::All;
+			int BorderRadius = 20;
+			int BlurRadius = 13;
+			int DistortRadius = 20;
+			qreal DistortStrength = 1.5;
+			qreal Dispersion = 0.2;
+			qreal Energy = 0.5;
+		};
 	public:
 		static QImage blurImage(const QImage& image, int radius);
 		static QImage distortImage(const QImage& image, int radius, qreal dispersion = 0.0,
@@ -45,9 +57,14 @@ namespace Visindigo::Widgets {
 		static QImage globalRimImage(const QImage& image, int borderRadius, const QPointF& lightDirection,
 			int lightThickness, const QColor& lightColor, int shadowThickness, const QColor& shadowColor);
 		static void applyForegroundAlpha(QWidget* widget, qreal alpha = 0.7);
+		static Appearance getDefaultAppearance();
+		static void setDefaultAppearance(const Appearance& appearance);
 	public:
 		explicit LiquidGlassEffect(QWidget* parent = nullptr);
 		~LiquidGlassEffect() override;
+		void applyAppearance(const Appearance& appearance);
+		void setInheritDefaultAppearance(bool inherit);
+		bool inheritsDefaultAppearance() const;
 		void setEffectTypes(EffectTypes effects);
 		void setBackgroundImage(const QImage& image);
 		void setLiquidDistortRadius(int radius);
@@ -99,6 +116,10 @@ namespace Visindigo::Widgets {
 		int liquidDistortRadius() const;
 		void setLiquidDistortStrength(qreal strength);
 		qreal liquidDistortStrength() const;
+		void setLiquidDistortDispersion(qreal dispersion);
+		qreal liquidDistortDispersion() const;
+		void setLiquidDistortEnergy(qreal energy);
+		qreal liquidDistortEnergy() const;
 		void setEffectTypes(LiquidGlassEffect::EffectTypes effects);
 		LiquidGlassEffect::EffectTypes effectTypes() const;
 	protected:

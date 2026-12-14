@@ -187,6 +187,34 @@
                     }
                 },
                 {
+                    "node": "GlassDispersionStrength",
+                    "type": "Slider",
+                    "icon": "",
+                    "title": "i18n:YSS::config.appearance.dispersionStrength.title",
+                    "text": "i18n:YSS::config.appearance.dispersionStrength.text",
+                    "data": {
+                        "min": 0,
+                        "max": 100,
+                        "step": 5,
+                        "suffix": "%",
+                        "default": 20
+                    }
+                },
+                {
+                    "node": "GlassDistortEnergy",
+                    "type": "Slider",
+                    "icon": "",
+                    "title": "i18n:YSS::config.appearance.distortEnergy.title",
+                    "text": "i18n:YSS::config.appearance.distortEnergy.text",
+                    "data": {
+                        "min": 0,
+                        "max": 100,
+                        "step": 5,
+                        "suffix": "%",
+                        "default": 50
+                    }
+                },
+                {
                     "node": "GlassBlur",
                     "type": "CheckBox",
                     "icon": "",
@@ -204,6 +232,16 @@
                     "text": "i18n:YSS::config.appearance.distort.text",
                     "data": {
                         "default": true
+                    }
+                },
+                {
+                    "node": "GlassDispersion",
+                    "type": "CheckBox",
+                    "icon": "",
+                    "title": "i18n:YSS::config.appearance.dispersion.title",
+                    "text": "i18n:YSS::config.appearance.dispersion.text",
+                    "data": {
+                        "default": false
                     }
                 },
                 {

@@ -59,6 +59,14 @@
 				"title": "Force de distorsion",
 				"text": "Compression de la réfraction liquide. Plus la valeur est grande, plus le bord se déforme"
 			},
+			"dispersionStrength": {
+				"title": "Intensité de la dispersion",
+				"text": "Part du rayon de distorsion dont les canaux de couleur sont décalés. Plus la valeur est grande, plus les franges sont marquées"
+			},
+			"distortEnergy": {
+				"title": "Éclat de la distorsion",
+				"text": "Compensation de luminosité des zones comprimées par le verre. Plus la valeur est grande, plus le bord déformé est clair"
+			},
 			"blur": {
 				"title": "Flou d'arrière-plan",
 				"text": "Flouter le contenu derrière les fenêtres en verre"
@@ -66,6 +74,10 @@
 			"distort": {
 				"title": "Distorsion liquide",
 				"text": "Ajouter une réfraction liquide sur les bords des fenêtres en verre"
+			},
+			"dispersion": {
+				"title": "Dispersion chromatique",
+				"text": "Les canaux rouge, vert et bleu sont échantillonnés à des profondeurs légèrement différentes, ce qui crée des franges colorées sur les bords"
 			},
 			"rimLight": {
 				"title": "Reflet au pointeur",

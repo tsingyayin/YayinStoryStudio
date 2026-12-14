@@ -43,7 +43,6 @@ namespace YSSCore::__Private__ {
 	constexpr qint32 LineNumberBarMinDigits = 6;
 	// 浮窗自身表面的不透明度，剩下的部分留给下面的液态玻璃
 	constexpr qreal GlassSurfaceOpacity = 0.62;
-	constexpr qreal GlassSurfaceRadius = 6.0;
 
 	/*!
 		FindAndReplace 的玻璃表面。BorderFrame 在非 fusion 样式下不填背景，
@@ -61,7 +60,9 @@ namespace YSSCore::__Private__ {
 			Visindigo::Utility::ColorTool::PaletteColor::Border);
 		painter.setPen(QPen(border, 1.0));
 		painter.setBrush(surface);
-		painter.drawRoundedRect(box, GlassSurfaceRadius, GlassSurfaceRadius);
+		// 卡片圆角必须和玻璃的圆角一致，否则玻璃边缘会露在卡片外面或者被卡片切掉。
+		const qreal surfaceRadius = Visindigo::Widgets::LiquidGlassEffect::getDefaultAppearance().BorderRadius;
+		painter.drawRoundedRect(box, surfaceRadius, surfaceRadius);
 	}
 
 	TextEditFindAndReplace::TextEditFindAndReplace(YSSCore::Editor::TextEdit* parent) : Visindigo::Widgets::BorderFrame(parent) {
@@ -71,10 +72,6 @@ namespace YSSCore::__Private__ {
 		this->setFont(font);
 		this->setFrameShape(QFrame::NoFrame);
 		auto* glass = new Visindigo::Widgets::LiquidGlassEffect(this);
-		glass->setBorderRadius(6);
-		glass->setBlurRadius(20);
-		glass->setLiquidDistortRadius(5);
-		glass->setLiquidDistortStrength(10);
 		this->setGraphicsEffect(glass);
 		Visindigo::Widgets::LiquidGlassEffect::applyForegroundAlpha(this);
 		layout = new QGridLayout(this);
@@ -1113,10 +1110,6 @@ namespace YSSCore::__Private__ {
 		this->setAttribute(Qt::WA_ShowWithoutActivating);
 		this->setFocusPolicy(Qt::NoFocus);
 		auto* glass = new Visindigo::Widgets::LiquidGlassEffect(this);
-		glass->setBorderRadius(6);
-		glass->setBlurRadius(20);
-		glass->setLiquidDistortRadius(5);
-		glass->setLiquidDistortStrength(10);
 		this->setGraphicsEffect(glass);
 		Visindigo::Widgets::LiquidGlassEffect::applyForegroundAlpha(this);
 

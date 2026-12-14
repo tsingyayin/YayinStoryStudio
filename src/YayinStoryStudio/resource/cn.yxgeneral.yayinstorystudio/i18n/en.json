@@ -59,6 +59,14 @@
 				"title": "Distortion Strength",
 				"text": "Compression of the liquid refraction. Higher values bend the edge more"
 			},
+			"dispersionStrength": {
+				"title": "Dispersion Strength",
+				"text": "How much of the distort radius the colour channels shift by. Higher values make the coloured fringe stronger"
+			},
+			"distortEnergy": {
+				"title": "Distortion Highlight",
+				"text": "Brightness compensation for areas squeezed by the glass. Higher values brighten the distorted edge"
+			},
 			"blur": {
 				"title": "Background Blur",
 				"text": "Blur the content behind glass popups"
@@ -66,6 +74,10 @@
 			"distort": {
 				"title": "Liquid Distortion",
 				"text": "Refract the edges of glass popups"
+			},
+			"dispersion": {
+				"title": "Chromatic Dispersion",
+				"text": "Sample the red, green and blue channels at slightly different depths while distorting, leaving coloured fringes on the edges"
 			},
 			"rimLight": {
 				"title": "Pointer Rim Light",

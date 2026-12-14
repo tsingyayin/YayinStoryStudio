@@ -22,8 +22,7 @@ namespace YSS::Editor {
 
 		/*
 			套用与 TextEdit 悬浮窗（HoverInfoWidget / TabCompleterWidget / SuggestionWidget）
-			一致的外观：BorderFrame 边框 + 6px 圆角、20px 模糊的液态玻璃，字体缩到 0.8 倍，
-			底色半透明。
+			一致的外观：BorderFrame 边框 + 共享的液态玻璃外观，字体缩到 0.8 倍，底色半透明。
 
 			那三个控件都是 TextEdit 的子控件，玻璃直接采样父控件背景；底栏这两个是顶层
 			弹窗，没有父控件可采样，所以改用 BackgroundPolicy::CustomImage，由
@@ -31,8 +30,6 @@ namespace YSS::Editor {
 		*/
 		Visindigo::Widgets::LiquidGlassEffect* applyGlassStyle(QWidget* widget) {
 			auto* glass = new Visindigo::Widgets::LiquidGlassEffect(widget);
-			glass->setBorderRadius(6);
-			glass->setBlurRadius(20);
 			glass->setBackgroundPolicy(Visindigo::Widgets::LiquidGlassEffect::BackgroundPolicy::CustomImage);
 			glass->setPositionPolicy(Visindigo::Widgets::LiquidGlassEffect::PositionPolicy::CustomGeometry);
 			widget->setGraphicsEffect(glass);

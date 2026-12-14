@@ -132,6 +132,8 @@ namespace YSS::Test {
 			QWidget* panel = new QWidget(parent);
 			panel->setGeometry(geometry);
 			LGE* effect = new LGE(panel);
+			// 这是手动调参的面板，参数全部自己给，不跟随程序外观设置。
+			effect->setInheritDefaultAppearance(false);
 			effect->setBackgroundPolicy(LGE::BackgroundPolicy::CustomImage);
 			effect->setPositionPolicy(LGE::PositionPolicy::ParentLocalGeometry);
 			effect->setBackgroundImage(background);
@@ -246,6 +248,7 @@ namespace YSS::Test {
 		liveLabel->setAlignment(Qt::AlignCenter);
 		liveLabel->setStyleSheet("color:#FFFFFF; font-size:13px; background:transparent;");
 		LGE* live = new LGE(livePanel);
+		live->setInheritDefaultAppearance(false);
 		live->setBackgroundPolicy(LGE::BackgroundPolicy::Render);
 		live->setBorderRadius(20);
 		live->setBlurRadius(13);

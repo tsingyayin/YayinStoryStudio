@@ -93,6 +93,8 @@ namespace Visindigo::Widgets {
 		qreal liquidDistortStrength = 1.5;
 		qreal liquidDistortEnergy = 0.5;
 		int borderRadius = 20;
+		// 默认跟随 setDefaultAppearance() 设置的共享外观；自管参数的效果（例如菜单浮层）可以关掉。
+		bool inheritDefaultAppearance = true;
 		QWidget* parentWidget = nullptr;
 		QRect customGeometry;
 		int blurRadius = 13;
@@ -295,6 +297,12 @@ namespace Visindigo::Widgets {
 		\value CustomGeometry 模糊效果的位置和大小由用户通过setCustomGeometry()方法设置的自定义几何形状决定
 	*/
 
+	namespace {
+		// 所有仍存活的实例：改共享外观时要一次性刷新到它们身上。
+		QSet<LiquidGlassEffect*> LiveEffects;
+		LiquidGlassEffect::Appearance SharedAppearance;
+	}
+
 	/*!
 		\since Visindigo 0.13.0
 		\a parent 父窗口，且必须为将被应用效果的QWidget，否则效果可能无法正确显示。
@@ -302,6 +310,8 @@ namespace Visindigo::Widgets {
 	*/
 	LiquidGlassEffect::LiquidGlassEffect(QWidget* parent) : QGraphicsEffect(parent), d(new LiquidGlassEffectPrivate()) {
 		d->parentWidget = parent;
+		LiveEffects.insert(this);
+		applyAppearance(SharedAppearance);
 		if (d->effectTypes.testAnyFlag(LiquidGlassEffect::EffectType::RimLight)) {
 			d->syncMouseTracking(this);
 		}
@@ -313,9 +323,73 @@ namespace Visindigo::Widgets {
 		析构函数。
 	*/
 	LiquidGlassEffect::~LiquidGlassEffect() {
+		LiveEffects.remove(this);
 		d->releaseMouseTracking(this);
 		d->releaseRenderWatching(this);
 		delete d;
+	}
+
+	/*!
+		\since Visindigo 0.18.0
+		返回当前共享外观的副本。
+	*/
+	LiquidGlassEffect::Appearance LiquidGlassEffect::getDefaultAppearance() {
+		return SharedAppearance;
+	}
+
+	/*!
+		\since Visindigo 0.18.0
+		设置共享外观，并立即应用到所有未被关闭继承的现有实例，以及此后新建的实例。
+
+		程序只需要维护一份外观参数，就能让菜单以外的所有玻璃表面保持一致；
+		需要自己控制参数的效果可以先调用 setInheritDefaultAppearance(false)。
+	*/
+	void LiquidGlassEffect::setDefaultAppearance(const Appearance& appearance) {
+		SharedAppearance = appearance;
+		const QList<LiquidGlassEffect*> effects = LiveEffects.values();
+		for (LiquidGlassEffect* effect : effects) {
+			if (effect->d->inheritDefaultAppearance) {
+				effect->applyAppearance(appearance);
+			}
+		}
+	}
+
+	/*!
+		\since Visindigo 0.18.0
+		把 \a appearance 一次性应用到本效果上。
+	*/
+	void LiquidGlassEffect::applyAppearance(const Appearance& appearance) {
+		setEffectTypes(appearance.Effects);
+		setBorderRadius(appearance.BorderRadius);
+		setBlurRadius(appearance.BlurRadius);
+		setLiquidDistortRadius(appearance.DistortRadius);
+		setLiquidDistortStrength(appearance.DistortStrength);
+		setLiquidDistortDispersion(appearance.Dispersion);
+		setLiquidDistortEnergy(appearance.Energy);
+		// 效果参数变了不会重绘控件自己画的部分（例如浮窗铺的那层卡片底），
+		// 圆角跟着外观走时它也必须一起刷。
+		if (d->parentWidget != nullptr) {
+			d->parentWidget->update();
+		}
+	}
+
+	/*!
+		\since Visindigo 0.18.0
+		设置本效果是否跟随 setDefaultAppearance() 设置的共享外观，默认跟随。
+		关闭继承时只影响以后的共享外观改动，不影响当前已经应用的参数。
+	*/
+	void LiquidGlassEffect::setInheritDefaultAppearance(bool inherit) {
+		if (d->inheritDefaultAppearance == inherit) {
+			return;
+		}
+		d->inheritDefaultAppearance = inherit;
+		if (inherit) {
+			applyAppearance(SharedAppearance);
+		}
+	}
+
+	bool LiquidGlassEffect::inheritsDefaultAppearance() const {
+		return d->inheritDefaultAppearance;
 	}
 
 	/*!
@@ -2088,6 +2162,8 @@ namespace Visindigo::Widgets {
 		int blurRadius = 20;
 		int liquidDistortRadius = 5;
 		qreal liquidDistortStrength = 10.0;
+		qreal liquidDistortDispersion = 0.2;
+		qreal liquidDistortEnergy = 0.5;
 		LiquidGlassEffect::EffectTypes effectTypes =
 			LiquidGlassEffect::EffectType::Blur
 			| LiquidGlassEffect::EffectType::NormalDistort
@@ -2339,11 +2415,15 @@ namespace Visindigo::Widgets {
 				glass->setPositionPolicy(LiquidGlassEffect::PositionPolicy::CustomGeometry);
 				menu->setGraphicsEffect(glass);
 			}
+			// 菜单的参数由 LiquidGlassMenuHelper 自己管理，不跟随共享外观。
+			glass->setInheritDefaultAppearance(false);
 			glass->setEffectTypes(d->effectTypes);
 			glass->setBorderRadius(d->borderRadius);
 			glass->setBlurRadius(d->blurRadius);
 			glass->setLiquidDistortRadius(d->liquidDistortRadius);
 			glass->setLiquidDistortStrength(d->liquidDistortStrength);
+			glass->setLiquidDistortDispersion(d->liquidDistortDispersion);
+			glass->setLiquidDistortEnergy(d->liquidDistortEnergy);
 			menu->setProperty(MenuConfiguredProperty, true);
 			menu->setProperty(MenuOpacityProperty, d->panelOpacity);
 			menu->setProperty(MenuRadiusProperty, d->borderRadius);
@@ -2378,6 +2458,8 @@ namespace Visindigo::Widgets {
 				glass->setBlurRadius(d->blurRadius);
 				glass->setLiquidDistortRadius(d->liquidDistortRadius);
 				glass->setLiquidDistortStrength(d->liquidDistortStrength);
+				glass->setLiquidDistortDispersion(d->liquidDistortDispersion);
+				glass->setLiquidDistortEnergy(d->liquidDistortEnergy);
 				menu->setProperty(MenuOpacityProperty, d->panelOpacity);
 				menu->setProperty(MenuRadiusProperty, d->borderRadius);
 				menu->update();
@@ -2595,6 +2677,44 @@ namespace Visindigo::Widgets {
 
 	qreal LiquidGlassMenuHelper::liquidDistortStrength() const {
 		return d->liquidDistortStrength;
+	}
+
+	/*!
+		\since Visindigo 0.18.0
+		菜单浮层的色散强度，取值0到1，默认0.2，含义与
+		LiquidGlassEffect::setLiquidDistortDispersion() 相同。
+
+		只有在 effectTypes() 含 EffectType::DispersionDistort 时才有可见效果。
+	*/
+	void LiquidGlassMenuHelper::setLiquidDistortDispersion(qreal dispersion) {
+		dispersion = std::clamp(dispersion, 0.0, 1.0);
+		if (qFuzzyCompare(d->liquidDistortDispersion, dispersion)) {
+			return;
+		}
+		d->liquidDistortDispersion = dispersion;
+		updateConfiguredMenus(d);
+	}
+
+	qreal LiquidGlassMenuHelper::liquidDistortDispersion() const {
+		return d->liquidDistortDispersion;
+	}
+
+	/*!
+		\since Visindigo 0.18.0
+		菜单浮层的扭曲能量补偿强度，取值0到1，默认0.5，含义与
+		LiquidGlassEffect::setLiquidDistortEnergy() 相同。
+	*/
+	void LiquidGlassMenuHelper::setLiquidDistortEnergy(qreal energy) {
+		energy = std::clamp(energy, 0.0, 1.0);
+		if (qFuzzyCompare(d->liquidDistortEnergy, energy)) {
+			return;
+		}
+		d->liquidDistortEnergy = energy;
+		updateConfiguredMenus(d);
+	}
+
+	qreal LiquidGlassMenuHelper::liquidDistortEnergy() const {
+		return d->liquidDistortEnergy;
 	}
 
 	void LiquidGlassMenuHelper::setEffectTypes(LiquidGlassEffect::EffectTypes effects) {

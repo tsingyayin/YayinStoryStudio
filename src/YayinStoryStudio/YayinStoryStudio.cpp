@@ -199,13 +199,7 @@ namespace YSS {
 		if (config == nullptr) {
 			return;
 		}
-		// 不透明度按百分比存整数；强度只存整数，LiquidGlassEffect 内部会再做钳制。
-		helper->setPanelOpacity(config->getInt("Appearance.GlassPanelOpacity") / 100.0);
-		helper->setBorderRadius(int(config->getInt("Appearance.GlassBorderRadius")));
-		helper->setBlurRadius(int(config->getInt("Appearance.GlassBlurRadius")));
-		helper->setLiquidDistortRadius(int(config->getInt("Appearance.GlassDistortRadius")));
-		helper->setLiquidDistortStrength(double(config->getInt("Appearance.GlassDistortStrength")));
-
+		// 百分比存整数的项在这里换算成 0~1；其它值 LiquidGlassEffect 内部会再做钳制。
 		LGE::EffectTypes effects;
 		if (config->getBool("Appearance.GlassBlur")) {
 			effects |= LGE::EffectType::Blur;
@@ -213,13 +207,35 @@ namespace YSS {
 		if (config->getBool("Appearance.GlassDistort")) {
 			effects |= LGE::EffectType::NormalDistort;
 		}
+		if (config->getBool("Appearance.GlassDispersion")) {
+			effects |= LGE::EffectType::DispersionDistort;
+		}
 		if (config->getBool("Appearance.GlassRimLight")) {
 			effects |= LGE::EffectType::RimLight;
 		}
 		if (config->getBool("Appearance.GlassGlobalRim")) {
 			effects |= LGE::EffectType::GlobalRim;
 		}
-		helper->setEffectTypes(effects);
+		LGE::Appearance appearance;
+		appearance.Effects = effects;
+		appearance.BorderRadius = int(config->getInt("Appearance.GlassBorderRadius"));
+		appearance.BlurRadius = int(config->getInt("Appearance.GlassBlurRadius"));
+		appearance.DistortRadius = int(config->getInt("Appearance.GlassDistortRadius"));
+		appearance.DistortStrength = double(config->getInt("Appearance.GlassDistortStrength"));
+		appearance.Dispersion = config->getInt("Appearance.GlassDispersionStrength") / 100.0;
+		appearance.Energy = config->getInt("Appearance.GlassDistortEnergy") / 100.0;
+		// 菜单以外的玻璃表面（编辑器里的查找栏、补全列表、悬浮提示等）都跟随这份共享外观。
+		// 这段要在菜单 helper 之前生效也无所谓：菜单自己管理参数，不继承共享外观。
+		LGE::setDefaultAppearance(appearance);
+
+		helper->setPanelOpacity(config->getInt("Appearance.GlassPanelOpacity") / 100.0);
+		helper->setBorderRadius(appearance.BorderRadius);
+		helper->setBlurRadius(appearance.BlurRadius);
+		helper->setLiquidDistortRadius(appearance.DistortRadius);
+		helper->setLiquidDistortStrength(appearance.DistortStrength);
+		helper->setLiquidDistortDispersion(appearance.Dispersion);
+		helper->setLiquidDistortEnergy(appearance.Energy);
+		helper->setEffectTypes(appearance.Effects);
 	}
 
 	void Main::onTest() {
