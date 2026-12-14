@@ -209,7 +209,33 @@ namespace Visindigo::Network {
 		return 参数完整且自洽时返回 true。
 	*/
 	bool SshConnectConfig::isValid() const {
-		if (Host.trimmed().isEmpty() || User.trimmed().isEmpty()) {
+		auto containsWhitespace = [](const QString& text) {
+			for (const QChar ch : text) {
+				if (ch.isSpace()) {
+					return true;
+				}
+			}
+			return false;
+		};
+		// 与 SshPath 的 host/user 规则保持一致：不允许空白，也不允许把路径或
+		// authority 分隔符混进主机名，否则连接、URI 路由和 authority 会各算各的。
+		if (Host.isEmpty() || User.isEmpty() || containsWhitespace(Host) || containsWhitespace(User)) {
+			return false;
+		}
+		if (Host.contains(QChar('/')) || Host.contains(QChar('\\')) || Host.contains(QChar('@'))
+			|| Host.contains(QChar('?')) || Host.contains(QChar('#'))) {
+			return false;
+		}
+		if (Host.startsWith(QChar('['))) {
+			if (!Host.endsWith(QChar(']')) || Host.size() <= 2) {
+				return false;
+			}
+			const QString inner = Host.mid(1, Host.size() - 2);
+			if (inner.contains(QChar('[')) || inner.contains(QChar(']'))) {
+				return false;
+			}
+		}
+		else if (Host.contains(QChar('[')) || Host.contains(QChar(']'))) {
 			return false;
 		}
 		if (Port < 1 || Port > 65535) {
@@ -238,11 +264,13 @@ namespace Visindigo::Network {
 		return 连接标识文本。
 	*/
 	QString SshConnectConfig::getAuthority() const {
+		const QString user = User.trimmed();
+		const QString host = Host.trimmed();
 		QString text;
-		if (!User.isEmpty()) {
-			text += User + QChar('@');
+		if (!user.isEmpty()) {
+			text += user + QChar('@');
 		}
-		text += Host;
+		text += host;
 		if (Port > 0) {
 			text += QChar(':') + QString::number(Port);
 		}

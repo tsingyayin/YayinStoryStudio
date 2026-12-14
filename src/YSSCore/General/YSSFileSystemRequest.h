@@ -40,6 +40,7 @@ namespace YSSCore::General {
 		YSSFileSystemRequest& setUri(const YSSURI& uri);
 		YSSFileSystemRequest& setTargetUri(const YSSURI& uri);
 		YSSFileSystemRequest& setData(const QByteArray& data);
+		YSSFileSystemRequest& setExclusive(bool exclusive);
 		YSSFileSystemRequest& setAutoDelete(bool autoDelete);
 	public:
 		Operation getOperation() const;
@@ -48,6 +49,7 @@ namespace YSSCore::General {
 		bool hasUri() const;
 		bool hasTargetUri() const;
 		QByteArray getData() const;
+		bool isExclusive() const;
 		bool isAutoDelete() const;
 	public:
 		bool isValid() const;

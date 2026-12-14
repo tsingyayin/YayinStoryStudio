@@ -12,6 +12,7 @@
 */
 #include <winsock2.h>
 #include <ws2tcpip.h>
+#include <mstcpip.h>
 #include <libssh2.h>
 #include <libssh2_sftp.h>
 #include <QtCore/qbytearray.h>
@@ -144,7 +145,11 @@ namespace {
 		hints.ai_socktype = SOCK_STREAM;
 		hints.ai_protocol = IPPROTO_TCP;
 
-		const QByteArray host = config.Host.toUtf8();
+		QString lookupHost = config.Host.trimmed();
+		if (lookupHost.startsWith(QChar('[')) && lookupHost.endsWith(QChar(']')) && lookupHost.size() > 2) {
+			lookupHost = lookupHost.mid(1, lookupHost.size() - 2);
+		}
+		const QByteArray host = lookupHost.toUtf8();
 		const QByteArray port = QByteArray::number(config.Port);
 		struct addrinfo* result = nullptr;
 		if (getaddrinfo(host.constData(), port.constData(), &hints, &result) != 0) {
@@ -201,6 +206,35 @@ namespace {
 				BOOL noDelay = TRUE;
 				setsockopt(candidate, IPPROTO_TCP, TCP_NODELAY,
 					reinterpret_cast<const char*>(&noDelay), sizeof(noDelay));
+				// SSH 保活请求不要求服务端回复（避免空闲连接上堆积无人读取的回包），
+				// 对端失联由操作系统 TCP 保活探测兜底，失效后 socket 会报错并被 pump 发现。
+				if (config.KeepAliveIntervalMs > 0) {
+					BOOL enabled = TRUE;
+					setsockopt(candidate, SOL_SOCKET, SO_KEEPALIVE,
+						reinterpret_cast<const char*>(&enabled), sizeof(enabled));
+					const DWORD idleSeconds = static_cast<DWORD>(qMax(1, config.KeepAliveIntervalMs / 1000));
+					const DWORD probeSeconds = idleSeconds;
+					const DWORD probeCount = static_cast<DWORD>(qMax(1, config.KeepAliveCountMax));
+					// 新系统支持按连接设置空闲时间、探测间隔与次数，能准确体现 KeepAliveCountMax；
+					// 旧系统退回 SIO_KEEPALIVE_VALS（重试次数由系统全局值决定）。
+					const bool configured = setsockopt(candidate, IPPROTO_TCP, TCP_KEEPIDLE,
+						reinterpret_cast<const char*>(&idleSeconds), sizeof(idleSeconds)) == 0
+						&& setsockopt(candidate, IPPROTO_TCP, TCP_KEEPINTVL,
+							reinterpret_cast<const char*>(&probeSeconds), sizeof(probeSeconds)) == 0
+						&& setsockopt(candidate, IPPROTO_TCP, TCP_KEEPCNT,
+							reinterpret_cast<const char*>(&probeCount), sizeof(probeCount)) == 0;
+					if (!configured) {
+						tcp_keepalive settings;
+						memset(&settings, 0, sizeof(settings));
+						settings.onoff = 1;
+						settings.keepalivetime = static_cast<ULONG>(qMax(1000, config.KeepAliveIntervalMs));
+						settings.keepaliveinterval = static_cast<ULONG>(
+							qMax(1000, config.KeepAliveIntervalMs / qMax(1, config.KeepAliveCountMax)));
+						DWORD returned = 0;
+						WSAIoctl(candidate, SIO_KEEPALIVE_VALS, &settings, sizeof(settings),
+							nullptr, 0, &returned, nullptr, nullptr);
+					}
+				}
 				connected = static_cast<quintptr>(candidate);
 			}
 			else {
@@ -275,6 +309,9 @@ namespace Visindigo::Network {
 		}
 		this->ChannelEntries.clear();
 		this->SftpQueue.clear();
+		this->ConnectionLostNotified = false;
+		this->KeepAliveSeconds = 0;
+		this->NextKeepAliveMs = 0;
 		if (this->Sftp != nullptr) {
 			libssh2_sftp_shutdown(this->Sftp);
 			this->Sftp = nullptr;
@@ -320,6 +357,13 @@ namespace Visindigo::Network {
 		if (this->Loop != nullptr || this->Session == nullptr) {
 			return;
 		}
+		// libssh2 的非阻塞模式不会修改底层 socket，必须自己切到非阻塞，否则 pump()
+		// 里的通道读取与 MSG_PEEK 探测会在空闲时把工作线程阻塞住。
+		u_long nonBlocking = 1;
+		const SOCKET socket = static_cast<SOCKET>(this->Socket.load(std::memory_order_relaxed));
+		if (socket != INVALID_SOCKET && socket != 0) {
+			ioctlsocket(socket, FIONBIO, &nonBlocking);
+		}
 		libssh2_session_set_blocking(this->Session, 0);
 		libssh2_session_set_timeout(this->Session, 0);
 
@@ -355,14 +399,56 @@ namespace Visindigo::Network {
 		this->Loop->quit();
 	}
 
+	void SshSessionWorker::notifyConnectionLost(const SshError& error) {
+		if (this->ConnectionLostNotified || this->Session == nullptr) {
+			return;
+		}
+		this->ConnectionLostNotified = true;
+		this->stopLoop();
+		emit this->connectionLost(error);
+	}
+
 	void SshSessionWorker::pump() {
-		if (this->Session == nullptr || this->Loop == nullptr) {
+		if (this->Session == nullptr || this->Loop == nullptr || this->ConnectionLostNotified) {
 			return;
 		}
 		const qint64 now = QDateTime::currentMSecsSinceEpoch();
+		const SOCKET socket = static_cast<SOCKET>(this->Socket.load(std::memory_order_relaxed));
+		if (socket != INVALID_SOCKET && socket != 0) {
+			// 偷看一个字节判断底层 TCP 是否已经断开（FIN、RST 或系统保活探测失败）。
+			// MSG_PEEK 不消费数据，不影响随后 libssh2 的读取。
+			char probe = 0;
+			const int peeked = ::recv(socket, &probe, 1, MSG_PEEK);
+			if (peeked == 0) {
+				this->notifyConnectionLost(makeError(SshError::ErrorType::ServerDisconnected,
+					QStringLiteral("The SSH connection was closed by the remote host"), true));
+				return;
+			}
+			if (peeked == SOCKET_ERROR) {
+				const int code = WSAGetLastError();
+				if (code != WSAEWOULDBLOCK && code != WSAEINTR && code != WSAENOBUFS) {
+					if (code == WSAETIMEDOUT) {
+						this->notifyConnectionLost(makeError(SshError::ErrorType::KeepAliveTimeout,
+							QStringLiteral("The SSH connection stopped responding to keepalive probes"), true));
+					}
+					else {
+						SshError error = makeError(SshError::ErrorType::ServerDisconnected,
+							QStringLiteral("The SSH connection was lost"), true);
+						error.Detail = QStringLiteral("winsock error %1").arg(code);
+						this->notifyConnectionLost(error);
+					}
+					return;
+				}
+			}
+		}
 		if (this->KeepAliveSeconds > 0 && now >= this->NextKeepAliveMs) {
 			int secondsToNext = 0;
-			libssh2_keepalive_send(this->Session, &secondsToNext);
+			const int keepAliveResult = libssh2_keepalive_send(this->Session, &secondsToNext);
+			if (keepAliveResult < 0 && keepAliveResult != LIBSSH2_ERROR_EAGAIN) {
+				this->notifyConnectionLost(mapLibssh2Error(this->Session, keepAliveResult,
+					QStringLiteral("Cannot send a keepalive probe")));
+				return;
+			}
 			this->NextKeepAliveMs = now + static_cast<qint64>(this->KeepAliveSeconds) * 1000;
 		}
 		this->stepSftp();
@@ -723,14 +809,15 @@ namespace Visindigo::Network {
 			return;
 		}
 
-		// 保活在事件循环里按间隔触发；KeepAliveCountMax 由 libssh2 的返回值间接体现。
+		// 保活由工作线程的 pump() 发送；want_reply 置 0，避免空闲连接的保活回包
+		// 堆积在 socket 缓冲区里无人读取。链路失效由系统 TCP 保活和 socket 状态发现。
 		this->KeepAliveSeconds = config.KeepAliveIntervalMs > 0
 			? qMax(1, config.KeepAliveIntervalMs / 1000)
 			: 0;
+		const qint64 connectedAt = QDateTime::currentMSecsSinceEpoch();
 		if (this->KeepAliveSeconds > 0) {
-			libssh2_keepalive_config(this->Session, 1, static_cast<unsigned int>(this->KeepAliveSeconds));
-			this->NextKeepAliveMs = QDateTime::currentMSecsSinceEpoch()
-				+ static_cast<qint64>(this->KeepAliveSeconds) * 1000;
+			libssh2_keepalive_config(this->Session, 0, static_cast<unsigned int>(this->KeepAliveSeconds));
+			this->NextKeepAliveMs = connectedAt + static_cast<qint64>(this->KeepAliveSeconds) * 1000;
 		}
 
 		emit this->connectSucceeded();
@@ -855,8 +942,32 @@ namespace Visindigo::Network {
 	}
 
 	void SshSessionPrivate::onWorkerLost(const SshError& error) {
+		if (this->LinkLost) {
+			return;
+		}
+		// 先标记链路已失效：仍在收尾的回调里提交的新请求会立刻得到"需要重新登录"，
+		// 而不是排进一个已经无法使用的会话。
+		this->LinkLost = true;
 		this->LastError = error;
+		const QList<quint64> channelIds = this->Channels.keys();
+		for (quint64 id : channelIds) {
+			SshChannel* channel = this->Channels.take(id);
+			if (channel == nullptr) {
+				continue;
+			}
+			channel->d->Closed = true;
+			channel->d->Owner = nullptr;
+			emit channel->errorOccurred(error);
+			emit channel->closed(-1, false);
+		}
+		this->abortPendingSftp(&error);
+		if (this->CurrentState == SshSession::State::Disconnected) {
+			// 收尾回调里调用方已经主动 close() 过：工作线程和断开信号都由 close() 处理了。
+			this->LinkLost = false;
+			return;
+		}
 		this->teardownWorker();
+		this->LinkLost = false;
 		this->setState(SshSession::State::Disconnected);
 		emit this->Q->disconnected();
 	}
@@ -1009,7 +1120,7 @@ namespace Visindigo::Network {
 		}
 	}
 
-	void SshSessionPrivate::abortPendingSftp() {
+	void SshSessionPrivate::abortPendingSftp(const SshError* reason) {
 		const QList<quint64> ids = this->SftpReplies.keys();
 		for (quint64 id : ids) {
 			SftpReply* reply = this->SftpReplies.take(id);
@@ -1017,8 +1128,16 @@ namespace Visindigo::Network {
 				continue;
 			}
 			SshError error;
-			error.Type = SshError::ErrorType::Aborted;
-			error.Message = QStringLiteral("The SSH session was closed before the SFTP operation finished");
+			if (reason != nullptr && reason->isError()) {
+				error = *reason;
+				if (error.Message.isEmpty()) {
+					error.Message = QStringLiteral("The SSH connection was lost before the SFTP operation finished");
+				}
+			}
+			else {
+				error.Type = SshError::ErrorType::Aborted;
+				error.Message = QStringLiteral("The SSH session was closed before the SFTP operation finished");
+			}
 			reply->d->Finished = true;
 			reply->d->Error = error;
 			reply->d->Owner = nullptr;
@@ -1342,7 +1461,7 @@ namespace Visindigo::Network {
 		return 状态为 State::Ready 时返回 true。
 	*/
 	bool SshSession::isReady() const {
-		return this->d->CurrentState == State::Ready;
+		return this->d->CurrentState == State::Ready && !this->d->LinkLost;
 	}
 
 	/*!

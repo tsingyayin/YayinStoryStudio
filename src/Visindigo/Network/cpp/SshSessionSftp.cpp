@@ -96,6 +96,7 @@ namespace Visindigo::Network {
 		operation.Payload = request.getData();
 		operation.Offset = request.getOffset();
 		operation.Length = request.getLength();
+		operation.Exclusive = request.isExclusive();
 		this->SftpQueue.append(operation);
 		this->stepSftp();
 	}
@@ -139,6 +140,7 @@ namespace Visindigo::Network {
 			const QByteArray path = operation.Path.toUtf8();
 			LIBSSH2_SFTP* sftp = this->Sftp;
 			LIBSSH2_SFTP_HANDLE* handle = nullptr;
+			bool removeCreatedExclusiveFile = false;
 			QString explicitError;
 			qint64 total = -1;
 			qint64 reported = 0;
@@ -179,10 +181,12 @@ namespace Visindigo::Network {
 					break;
 				case SftpOperation::Rename: {
 					const QByteArray target = operation.TargetPath.toUtf8();
+					// 不请求 OVERWRITE：目标已存在时必须由服务端拒绝，避免探测与改名之间的
+					// TOCTOU 把并发创建的文件覆盖掉。SFTP v3 不发送 flags，按协议同样不应覆盖。
 					result.Succeeded = libssh2_sftp_rename_ex(sftp, path.constData(),
 						static_cast<unsigned int>(path.size()), target.constData(),
 						static_cast<unsigned int>(target.size()),
-						LIBSSH2_SFTP_RENAME_OVERWRITE | LIBSSH2_SFTP_RENAME_ATOMIC | LIBSSH2_SFTP_RENAME_NATIVE) == 0;
+						LIBSSH2_SFTP_RENAME_ATOMIC) == 0;
 					break;
 				}
 				case SftpOperation::Read: {
@@ -273,10 +277,12 @@ namespace Visindigo::Network {
 						result.Error.Detail = QStringLiteral("payload exceeds the configured limit");
 						break;
 					}
-					// 偏移 0 时整文件覆盖；非 0 时保留已有前缀，只改写这一段。
-					unsigned long writeFlags = LIBSSH2_FXF_WRITE | LIBSSH2_FXF_CREAT;
+					// 偏移 0 时整文件覆盖；非 0 时只能续写已存在的文件：不带 CREAT，
+					// 目标中途被删时让 open 失败，而不是以空洞重建并写成功。
+					unsigned long writeFlags = LIBSSH2_FXF_WRITE;
 					if (operation.Offset == 0) {
-						writeFlags |= LIBSSH2_FXF_TRUNC;
+						writeFlags |= LIBSSH2_FXF_CREAT;
+						writeFlags |= operation.Exclusive ? LIBSSH2_FXF_EXCL : LIBSSH2_FXF_TRUNC;
 					}
 					handle = libssh2_sftp_open_ex(sftp, path.constData(),
 						static_cast<unsigned int>(path.size()), writeFlags,
@@ -285,6 +291,9 @@ namespace Visindigo::Network {
 					if (handle == nullptr) {
 						break;
 					}
+					// 独占创建成功说明这个文件是本次写新建的；后续写失败时只清理自己的
+					// 产物，不碰 AlreadyExists 等打开阶段就失败的并发文件。
+					removeCreatedExclusiveFile = operation.Offset == 0 && operation.Exclusive;
 					if (operation.Offset > 0) {
 						libssh2_sftp_seek64(handle, static_cast<libssh2_uint64_t>(operation.Offset));
 					}
@@ -363,6 +372,10 @@ namespace Visindigo::Network {
 							: SshError::ErrorType::ProtocolError;
 						result.Error.Message = explicitError;
 					}
+				}
+				if (!result.Succeeded && removeCreatedExclusiveFile) {
+					// 文件已经由本次写入新建并可能留下半截内容；句柄已关闭后再删掉它。
+					libssh2_sftp_unlink_ex(sftp, path.constData(), static_cast<unsigned int>(path.size()));
 				}
 			});
 

@@ -98,6 +98,7 @@ namespace YSSCore::General {
 		void onWatchedDirectoryChanged(const QString& path);
 		void onWatchedFileChanged(const QString& path);
 		void flushWatchedPaths();
+		void recheckMissingWatchedPaths();
 	private:
 		YSSLocalFileSystemProviderPrivate* d;
 	};

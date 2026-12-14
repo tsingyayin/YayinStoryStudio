@@ -19,6 +19,8 @@
 #include <QtCore/qmutex.h>
 #include <QtCore/qrunnable.h>
 #include <QtCore/qset.h>
+#include <QtCore/qstorageinfo.h>
+#include <QtCore/qthread.h>
 #include <QtCore/qthreadpool.h>
 #include <QtCore/qtimer.h>
 #ifdef Q_OS_WIN
@@ -38,6 +40,8 @@ namespace {
 
 	// 目录监听的去抖窗口。编辑器保存会产生一批瞬时事件，合并后只通知一次。
 	constexpr int LocalWatchDebounceMs = 200;
+	// 被监听的路径消失后，重新探测其是否恢复的周期。
+	constexpr int LocalWatchRecheckMs = 300;
 	// 同时监听的目录上限。Windows 上每个目录占一个目录变更句柄，不能无限加。
 	constexpr int LocalWatchMaxDirectories = 512;
 	// 同时监听的文件上限。每个打开的文件都会占一项，给足常用编辑器的数量。
@@ -52,6 +56,25 @@ namespace {
 		qint64 Bytes = 0;
 		qint64 Total = -1;
 	};
+
+	// 本机复制/移动回退时自己创建过的条目。失败清理只按这份记录逆序删除：
+	// 文件/链接删掉，目录只做空目录 rmdir，绝不递归删除并发出现在里面的外来文件。
+	struct LocalCreatedEntry {
+		QString Path;
+		bool IsDirectory = false;
+	};
+
+	void rollbackLocalCreated(const QList<LocalCreatedEntry>& created) {
+		for (int i = created.size() - 1; i >= 0; --i) {
+			const LocalCreatedEntry& entry = created.at(i);
+			if (entry.IsDirectory) {
+				QDir().rmdir(entry.Path);
+			}
+			else {
+				Visindigo::Utility::FileUtility::removeFileOrLink(entry.Path);
+			}
+		}
+	}
 
 	YSSCore::General::YSSFileError makeLocalError(YSSCore::General::YSSFileError::ErrorType type,
 		const QString& message, const QString& detail = QString()) {
@@ -274,7 +297,7 @@ namespace {
 	// 复制链接本身，不跟进目标。符号链接复制成符号链接；Windows 的目录联接没有
 	// symLinkTarget()，按解析后的目标重建一个目录联接。
 	bool copyLocalLink(const QString& source, const QString& target,
-		YSSCore::General::YSSFileError* error) {
+		YSSCore::General::YSSFileError* error, QList<LocalCreatedEntry>* created) {
 		const QFileInfo info(source);
 		QString linkTarget = info.symLinkTarget();
 		if (linkTarget.isEmpty()) {
@@ -299,18 +322,24 @@ namespace {
 			if (::CreateSymbolicLinkW(reinterpret_cast<LPCWSTR>(nativeTarget.utf16()),
 				reinterpret_cast<LPCWSTR>(nativeLink.utf16()),
 				flags | SYMBOLIC_LINK_FLAG_ALLOW_UNPRIVILEGED_CREATE)) {
+				created->append(LocalCreatedEntry{ target, false });
 				return true;
 			}
 			// 没有开发者模式的系统不认 ALLOW_UNPRIVILEGED_CREATE，退回普通创建。
 			if (::CreateSymbolicLinkW(reinterpret_cast<LPCWSTR>(nativeTarget.utf16()),
 				reinterpret_cast<LPCWSTR>(nativeLink.utf16()), flags)) {
+				created->append(LocalCreatedEntry{ target, false });
 				return true;
 			}
 			*error = makeLocalError(YSSCore::General::YSSFileError::ErrorType::PermissionDenied,
 				QStringLiteral("Cannot create the link"), source);
 			return false;
 		}
-		return createLocalJunction(target, nativeLink, error);
+		if (!createLocalJunction(target, nativeLink, error)) {
+			return false;
+		}
+		created->append(LocalCreatedEntry{ target, false });
+		return true;
 	#else
 		Q_UNUSED(info);
 		if (!QFile::link(linkTarget, target)) {
@@ -318,13 +347,15 @@ namespace {
 				QStringLiteral("Cannot create the link"), source);
 			return false;
 		}
+		created->append(LocalCreatedEntry{ target, false });
 		return true;
 	#endif
 	}
 
 	// 分块复制单个文件。数据只在缓冲里过一遍，不整份读入内存。
 	bool copyLocalFile(const QString& source, const QString& target, quint64* transferred,
-		YSSCore::General::YSSFileError* error, const ProgressCallback& report) {
+		YSSCore::General::YSSFileError* error, const ProgressCallback& report,
+		QList<LocalCreatedEntry>* created) {
 		QFile input(source);
 		if (!input.open(QIODevice::ReadOnly)) {
 			*error = makeLocalError(YSSCore::General::YSSFileError::ErrorType::PermissionDenied,
@@ -333,10 +364,12 @@ namespace {
 		}
 		QFile output(target);
 		if (!output.open(QIODevice::WriteOnly | QIODevice::NewOnly)) {
+			// NewOnly 失败说明目标已存在（很可能是并发创建的外来文件），不能把它删掉。
 			*error = makeLocalError(YSSCore::General::YSSFileError::ErrorType::IoError,
 				QStringLiteral("Cannot create the target file"), output.errorString());
 			return false;
 		}
+		created->append(LocalCreatedEntry{ target, false });
 		QByteArray buffer;
 		buffer.resize(LocalChunkBytes);
 		quint64 reported = 0;
@@ -375,14 +408,16 @@ namespace {
 		return true;
 	}
 
-	// 递归复制目录树。目标目录由本函数创建，因此失败时调用方可以整体删掉它。
+	// 递归复制目录树。创建过的每个条目都记入 created，失败时由调用方按记录回滚。
 	bool copyLocalTree(const QString& source, const QString& target, quint64* transferred,
-		YSSCore::General::YSSFileError* error, const ProgressCallback& report) {
+		YSSCore::General::YSSFileError* error, const ProgressCallback& report,
+		QList<LocalCreatedEntry>* created) {
 		if (!QDir().mkdir(target)) {
 			*error = makeLocalError(YSSCore::General::YSSFileError::ErrorType::IoError,
 				QStringLiteral("Cannot create the target directory"), target);
 			return false;
 		}
+		created->append(LocalCreatedEntry{ target, true });
 		const QFileInfoList children = QDir(source).entryInfoList(
 			QDir::NoDotAndDotDot | QDir::AllEntries | QDir::Hidden | QDir::System);
 		for (const QFileInfo& child : children) {
@@ -392,10 +427,10 @@ namespace {
 			const bool isLink = child.isSymLink() || FileUtility::isReparsePoint(childSource);
 			const bool isDirectory = child.isDir() && !isLink;
 			const bool copied = isLink
-				? copyLocalLink(childSource, childTarget, error)
+				? copyLocalLink(childSource, childTarget, error, created)
 				: (isDirectory
-					? copyLocalTree(childSource, childTarget, transferred, error, report)
-					: copyLocalFile(childSource, childTarget, transferred, error, report));
+					? copyLocalTree(childSource, childTarget, transferred, error, report, created)
+					: copyLocalFile(childSource, childTarget, transferred, error, report, created));
 			if (!copied) {
 				return false;
 			}
@@ -430,38 +465,49 @@ namespace {
 		}
 
 		if (moveSource) {
-			const bool renamed = (sourceIsDirectory || (sourceIsLink && sourceInfo.isDir()))
-				? QDir().rename(source, target)
-				: QFile::rename(source, target);
-			if (renamed) {
-				outcome.Ok = true;
-				outcome.Total = 0;
-				return outcome;
+			// QFile::rename() 在 Windows 跨卷时会悄悄退化成复制+删除，绕过下面的分块
+			// 复制路径，既没有进度也不计统计。先判断卷是否相同，跨卷直接走显式复制。
+			const QStorageInfo sourceStorage(source);
+			const QStorageInfo targetStorage(QFileInfo(target).absolutePath());
+			const bool sameVolume = !(sourceStorage.isValid() && targetStorage.isValid())
+				|| (sourceStorage.rootPath().compare(targetStorage.rootPath(),
+					FileUtility::isPathCaseSensitive() ? Qt::CaseSensitive : Qt::CaseInsensitive) == 0
+					&& sourceStorage.device().compare(targetStorage.device(),
+						FileUtility::isPathCaseSensitive() ? Qt::CaseSensitive : Qt::CaseInsensitive) == 0);
+			if (sameVolume) {
+				const bool renamed = (sourceIsDirectory || (sourceIsLink && sourceInfo.isDir()))
+					? QDir().rename(source, target)
+					: QFile::rename(source, target);
+				if (renamed) {
+					outcome.Ok = true;
+					outcome.Total = 0;
+					return outcome;
+				}
 			}
-			// 跨卷等情况下重命名会失败，继续走复制后删除。
+			// 跨卷或重命名失败时继续走复制后删除。
 		}
 
 		// 只用于进度显示；统计失败时 sizeBytes 返回 0，真正的错误由复制阶段报出。
 		const qint64 total = FileUtility::sizeBytes(source);
 		outcome.Total = total;
 		quint64 transferred = 0;
+		QList<LocalCreatedEntry> created;
 		if (sourceIsDirectory) {
-			if (!copyLocalTree(source, target, &transferred, &outcome.Error, report)) {
-				YSSFileError cleanupError;
-				removeLocalRecursive(target, &cleanupError);
+			if (!copyLocalTree(source, target, &transferred, &outcome.Error, report, &created)) {
+				rollbackLocalCreated(created);
 				outcome.Bytes = 0;
 				return outcome;
 			}
 		}
 		else if (sourceIsLink) {
-			if (!copyLocalLink(source, target, &outcome.Error)) {
-				FileUtility::removeFileOrLink(target);
+			if (!copyLocalLink(source, target, &outcome.Error, &created)) {
+				rollbackLocalCreated(created);
 				outcome.Bytes = 0;
 				return outcome;
 			}
 		}
-		else if (!copyLocalFile(source, target, &transferred, &outcome.Error, report)) {
-			QFile::remove(target);
+		else if (!copyLocalFile(source, target, &transferred, &outcome.Error, report, &created)) {
+			rollbackLocalCreated(created);
 			outcome.Bytes = 0;
 			return outcome;
 		}
@@ -469,9 +515,8 @@ namespace {
 		if (moveSource) {
 			YSSFileError removeError;
 			if (!removeLocalRecursive(source, &removeError)) {
-				// 源删不掉时不要把副本留在目标位置，尽量保持"移动未发生"。
-				YSSFileError cleanupError;
-				removeLocalRecursive(target, &cleanupError);
+				// 源删除可能已经删掉了一部分内容，再删目标副本会让两边都缺数据。
+				// 保留完整的目标副本并如实报告失败，与门面层跨后端移动的语义一致。
 				outcome.Error = removeError;
 				outcome.Bytes = 0;
 				return outcome;
@@ -496,7 +541,10 @@ namespace {
 		switch (request.getOperation()) {
 		case FileOperation::Stat: {
 			const QFileInfo info(target);
-			if (!info.exists()) {
+			// 与 LStat 一致：悬空链接本身也是存在的条目，不能被当成 NotFound。
+			// 否则跨后端中继会误以为目标不存在，并在写入时穿过链接写到别处。
+			const bool isLink = info.isSymLink() || FileUtility::isReparsePoint(target);
+			if (!info.exists() && !isLink) {
 				outcome.Error = makeLocalError(YSSFileError::ErrorType::NotFound,
 					QStringLiteral("No such file or directory"), detail);
 				return outcome;
@@ -565,16 +613,31 @@ namespace {
 		case FileOperation::Write: {
 			QFile file(target);
 			// 偏移 0 是整文件覆盖；非 0 表示接着已有的前缀写，不能截断。
+			// 独占创建（复制/移动首块）要求目标不存在，用 NewOnly 防止截断已存在的
+			// 文件，也防止跟随悬空链接写到链接目标。
 			//
 			// 注意：Qt 的 QFile 以 WriteOnly 打开时会截断文件，ExistingOnly 并不阻止
 			// 这一点（实测写入会留下一个同长度的全零文件）。因此续写必须用 ReadWrite。
 			const qint64 writeOffset = dataOffset;
-			const QIODevice::OpenMode mode = writeOffset == 0
-				? (QIODevice::WriteOnly | QIODevice::Truncate)
-				: (QIODevice::ReadWrite | QIODevice::ExistingOnly);
+			QIODevice::OpenMode mode;
+			if (writeOffset == 0) {
+				mode = QIODevice::WriteOnly;
+				mode |= request.isExclusive() ? QIODevice::NewOnly : QIODevice::Truncate;
+			}
+			else {
+				mode = QIODevice::ReadWrite | QIODevice::ExistingOnly;
+			}
 			if (!file.open(mode)) {
-				outcome.Error = makeLocalError(YSSFileError::ErrorType::IoError,
-					QStringLiteral("Cannot open the file for writing"), file.errorString());
+				if (writeOffset == 0 && request.isExclusive()
+					&& (QFileInfo::exists(target) || QFileInfo(target).isSymLink()
+						|| FileUtility::isReparsePoint(target))) {
+					outcome.Error = makeLocalError(YSSFileError::ErrorType::AlreadyExists,
+						QStringLiteral("The target already exists"), detail);
+				}
+				else {
+					outcome.Error = makeLocalError(YSSFileError::ErrorType::IoError,
+						QStringLiteral("Cannot open the file for writing"), file.errorString());
+				}
 				return outcome;
 			}
 			if (writeOffset > 0 && !file.seek(writeOffset)) {
@@ -601,6 +664,11 @@ namespace {
 			if (outcome.Bytes != payload.size()) {
 				outcome.Error = makeLocalError(YSSFileError::ErrorType::IoError,
 					QStringLiteral("Cannot write the file"), file.errorString());
+				if (writeOffset == 0 && request.isExclusive()) {
+					// 独占创建成功说明目标文件是本次写新建的；写失败时清掉自己的半成品，
+					// 避免调用方留下一个内容不完整的目标文件。
+					QFile::remove(target);
+				}
 				return outcome;
 			}
 			outcome.Ok = true;
@@ -619,10 +687,11 @@ namespace {
 				return outcome;
 			}
 			const QDir dir(target);
-			// 列目录必须包含隐藏项：否则把目录复制到别的后端时会静默丢掉 .git 之类的内容。
+			// 列目录必须包含隐藏项与系统项：否则把目录复制到别的后端时会静默丢掉
+			// .git 之类的内容，以及断链符号链接、FIFO/socket 等 System 条目。
 			// 是否展示隐藏项由上层（例如资源浏览器）按属性自行过滤。
 			const QFileInfoList infos = dir.entryInfoList(
-				QDir::NoDotAndDotDot | QDir::AllEntries | QDir::Hidden);
+				QDir::NoDotAndDotDot | QDir::AllEntries | QDir::Hidden | QDir::System);
 			for (const QFileInfo& child : infos) {
 				YSSFileEntry entry;
 				entry.setName(child.fileName());
@@ -752,6 +821,9 @@ namespace YSSCore::General {
 	class YSSLocalFileSystemProviderPrivate {
 		friend class YSSLocalFileSystemProvider;
 	protected:
+		// 本后端独占的线程池。析构时先清掉未开始的任务并等正在执行的任务结束，
+		// 保证工作线程不会在 provider 销毁后还通过裸指针调用它。
+		QThreadPool* Pool = nullptr;
 		QMutex Mutex;
 		// 工作线程算好的结果，按请求编号暂存，由后端线程取走。
 		QHash<quint64, YSSLocalOutcome> Outcomes;
@@ -765,6 +837,10 @@ namespace YSSCore::General {
 		QTimer* DebounceTimer = nullptr;
 		QSet<QString> PendingPaths;
 		QSet<QString> PendingFilePaths;
+		// 监听路径暂时消失时的登记：保留在映射里并定期探测，路径恢复后重新挂监听。
+		QTimer* RecheckTimer = nullptr;
+		QSet<QString> MissingDirectories;
+		QSet<QString> MissingFiles;
 	};
 
 	/*
@@ -791,15 +867,23 @@ namespace YSSCore::General {
 	YSSLocalFileSystemProvider::YSSLocalFileSystemProvider(QObject* parent)
 		: YSSUnifiedFileSystemProvider(parent) {
 		this->d = new YSSLocalFileSystemProviderPrivate();
+		this->d->Pool = new QThreadPool();
+		this->d->Pool->setMaxThreadCount(qMax(1, QThread::idealThreadCount()));
 		this->setBackendAbilities(NativeCopy | NativeMove | DirectoryWatch | FileWatch);
 	}
 
 	/*!
 		\since YSS 0.18.0
 
-		析构函数。
+		析构函数。尚未开始的工作被丢弃，正在执行的工作等待结束后才释放私有数据。
 	*/
 	YSSLocalFileSystemProvider::~YSSLocalFileSystemProvider() {
+		if (this->d->Pool != nullptr) {
+			this->d->Pool->clear();
+			this->d->Pool->waitForDone();
+			delete this->d->Pool;
+			this->d->Pool = nullptr;
+		}
 		delete this->d;
 	}
 
@@ -869,6 +953,10 @@ namespace YSSCore::General {
 		this->d->DebounceTimer->setInterval(LocalWatchDebounceMs);
 		QObject::connect(this->d->DebounceTimer, &QTimer::timeout, this,
 			[provider]() { provider->flushWatchedPaths(); });
+		this->d->RecheckTimer = new QTimer(this);
+		this->d->RecheckTimer->setInterval(LocalWatchRecheckMs);
+		QObject::connect(this->d->RecheckTimer, &QTimer::timeout, this,
+			[provider]() { provider->recheckMissingWatchedPaths(); });
 	}
 
 	/*
@@ -944,6 +1032,11 @@ namespace YSSCore::General {
 		const QString registeredPath = QDir::cleanPath(it.value().getLocalPath());
 		this->d->WatchedByPath.remove(key);
 		this->d->PendingPaths.remove(key);
+		this->d->MissingDirectories.remove(key);
+		if (this->d->RecheckTimer != nullptr
+			&& this->d->MissingDirectories.isEmpty() && this->d->MissingFiles.isEmpty()) {
+			this->d->RecheckTimer->stop();
+		}
 		if (this->d->Watcher != nullptr) {
 			this->d->Watcher->removePath(registeredPath);
 		}
@@ -1016,6 +1109,11 @@ namespace YSSCore::General {
 		const QString registeredPath = QDir::cleanPath(it.value().getLocalPath());
 		this->d->WatchedFilesByPath.remove(key);
 		this->d->PendingFilePaths.remove(key);
+		this->d->MissingFiles.remove(key);
+		if (this->d->RecheckTimer != nullptr
+			&& this->d->MissingDirectories.isEmpty() && this->d->MissingFiles.isEmpty()) {
+			this->d->RecheckTimer->stop();
+		}
 		if (this->d->Watcher != nullptr) {
 			this->d->Watcher->removePath(registeredPath);
 		}
@@ -1049,7 +1147,8 @@ namespace YSSCore::General {
 		}
 	}
 
-	// 把去抖窗口内累积的变化逐目录、逐文件发出去。路径已被删除时同时取消监听。
+	// 把去抖窗口内累积的变化逐目录、逐文件发出去。路径消失时保留登记并启动重探测，
+	// 等它恢复后重新挂上 watcher，而不是永久取消监听。
 	void YSSLocalFileSystemProvider::flushWatchedPaths() {
 		const QSet<QString> pendingDirectories = this->d->PendingPaths;
 		this->d->PendingPaths.clear();
@@ -1060,8 +1159,18 @@ namespace YSSCore::General {
 			}
 			const YSSURI uri = it.value();
 			const QString path = QDir::cleanPath(uri.getLocalPath());
-			if (!QFileInfo::exists(path)) {
-				this->unwatchDirectory(uri);
+			const QFileInfo info(path);
+			if (!info.exists() || !info.isDir()) {
+				this->d->MissingDirectories.insert(key);
+				if (this->d->RecheckTimer != nullptr && !this->d->RecheckTimer->isActive()) {
+					this->d->RecheckTimer->start();
+				}
+			}
+			else {
+				this->d->MissingDirectories.remove(key);
+				if (this->d->Watcher != nullptr && !this->d->Watcher->directories().contains(path)) {
+					this->d->Watcher->addPath(path);
+				}
 			}
 			emit this->watchedDirectoryChanged(uri);
 		}
@@ -1074,17 +1183,80 @@ namespace YSSCore::General {
 			}
 			const YSSURI uri = it.value();
 			const QString path = QDir::cleanPath(uri.getLocalPath());
-			if (!QFileInfo::exists(path)) {
-				// 文件被删除或改名后 QFileSystemWatcher 会自己丢掉这条路径，这里同步登记表，
-				// 并仍然通知一次，让上层有机会把编辑器标成缺失。
-				this->unwatchFile(uri);
+			const QFileInfo info(path);
+			if (!info.exists() || !info.isFile()) {
+				// 文件被删除或改名后 QFileSystemWatcher 会自己丢掉这条路径；登记保留，
+				// 仍然通知一次，让上层有机会把编辑器标成缺失，稍后由重探测重新挂上。
+				this->d->MissingFiles.insert(key);
+				if (this->d->RecheckTimer != nullptr && !this->d->RecheckTimer->isActive()) {
+					this->d->RecheckTimer->start();
+				}
 			}
-			else if (this->d->Watcher != nullptr && !this->d->Watcher->files().contains(path)) {
-				// 有的写入方式是"先写临时文件再改名替换"，watcher 会丢掉原路径。
-				// 文件还在时重新登记，保证后续改动仍然收得到。
-				this->d->Watcher->addPath(path);
+			else {
+				this->d->MissingFiles.remove(key);
+				if (this->d->Watcher != nullptr && !this->d->Watcher->files().contains(path)) {
+					// 有的写入方式是"先写临时文件再改名替换"，watcher 会丢掉原路径。
+					// 文件还在时重新登记，保证后续改动仍然收得到。
+					this->d->Watcher->addPath(path);
+				}
 			}
 			emit this->watchedFileChanged(uri);
+		}
+		if (this->d->MissingDirectories.isEmpty() && this->d->MissingFiles.isEmpty()
+			&& this->d->RecheckTimer != nullptr) {
+			this->d->RecheckTimer->stop();
+		}
+	}
+
+	// 定期探测消失的监听路径；恢复后重新登记并通知一次，使上层补上停滞期间的变化。
+	void YSSLocalFileSystemProvider::recheckMissingWatchedPaths() {
+		const QSet<QString> missingDirectories = this->d->MissingDirectories;
+		for (const QString& key : missingDirectories) {
+			const auto it = this->d->WatchedByPath.constFind(key);
+			if (it == this->d->WatchedByPath.constEnd()) {
+				this->d->MissingDirectories.remove(key);
+				continue;
+			}
+			const YSSURI uri = it.value();
+			const QString path = QDir::cleanPath(uri.getLocalPath());
+			const QFileInfo info(path);
+			if (!info.exists() || !info.isDir()) {
+				continue;
+			}
+			if (this->d->Watcher != nullptr) {
+				this->d->Watcher->removePath(path);
+				if (!this->d->Watcher->addPath(path)) {
+					continue;
+				}
+			}
+			this->d->MissingDirectories.remove(key);
+			emit this->watchedDirectoryChanged(uri);
+		}
+		const QSet<QString> missingFiles = this->d->MissingFiles;
+		for (const QString& key : missingFiles) {
+			const auto it = this->d->WatchedFilesByPath.constFind(key);
+			if (it == this->d->WatchedFilesByPath.constEnd()) {
+				this->d->MissingFiles.remove(key);
+				continue;
+			}
+			const YSSURI uri = it.value();
+			const QString path = QDir::cleanPath(uri.getLocalPath());
+			const QFileInfo info(path);
+			if (!info.exists() || !info.isFile()) {
+				continue;
+			}
+			if (this->d->Watcher != nullptr) {
+				this->d->Watcher->removePath(path);
+				if (!this->d->Watcher->addPath(path)) {
+					continue;
+				}
+			}
+			this->d->MissingFiles.remove(key);
+			emit this->watchedFileChanged(uri);
+		}
+		if (this->d->MissingDirectories.isEmpty() && this->d->MissingFiles.isEmpty()
+			&& this->d->RecheckTimer != nullptr) {
+			this->d->RecheckTimer->stop();
 		}
 	}
 
@@ -1123,7 +1295,7 @@ namespace YSSCore::General {
 		// 也不会解引用它，最终结果会因为查不到编号而被丢弃。
 		this->registerReply(reply);
 		YSSLocalFileSystemProvider* provider = this;
-		QThreadPool::globalInstance()->start(new YSSLambdaRunnable([provider, request, range, id]() {
+		this->d->Pool->start(new YSSLambdaRunnable([provider, request, range, id]() {
 			provider->runRequest(request, range, id);
 		}));
 	}

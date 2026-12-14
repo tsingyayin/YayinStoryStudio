@@ -31,6 +31,10 @@ namespace YSSCore::General {
 		YSSFileSystemReply* Reply = nullptr;
 		YSSUnifiedFileSystemProvider* Provider = nullptr;
 		QList<YSSURI> Keys;
+		// 提交时已判定必然失败（只读位置、能力不足等）；调度到它时直接失败，
+		// 保证 reply 不会在 execute() 返回之前就完成。
+		bool Rejected = false;
+		YSSFileError RejectError;
 	};
 
 	// 中继遍历栈里的一个文件或目录节点。
@@ -39,6 +43,13 @@ namespace YSSCore::General {
 		YSSURI Target;
 		bool IsDirectory = false;
 		bool IsSymlink = false;
+	};
+
+	// 本次中继在目标上实际创建出来的条目。失败回滚只删除这些条目，且目录只做
+	// 非递归 Rmdir，避免把并发出现的外来文件一并删掉。
+	struct CreatedTarget {
+		YSSURI Uri;
+		bool IsDirectory = false;
 	};
 
 	// 门面分块中继的一次复制/移动：内存里只保留一块数据。
@@ -55,10 +66,13 @@ namespace YSSCore::General {
 		bool Started = false;
 		// 移动：完成后删除源。
 		bool RemoveSource = false;
-		// 目标上已有写入；失败时要整体回滚。
-		bool TargetWritten = false;
+		// 本次中继实际创建的目标条目，按创建顺序排列；回滚时逆序处理。
+		QList<CreatedTarget> CreatedTargets;
 		// 删除源的请求已经提交。
 		bool SourceRemovalSubmitted = false;
+		// 外部 reply 已被销毁：停止状态机，等在途操作自然结束后再收尾/回滚。
+		bool CancelRequested = false;
+		YSSFileError CancelError;
 		// 已传输字节数（跨整棵目录树累计）。
 		qint64 Offset = 0;
 		qint64 TotalBytes = -1;
@@ -115,6 +129,8 @@ namespace YSSCore::General {
 		// 记录/解除本进程对该 URI 的在途写入，用于过滤自身变更通知。
 		void addSelfWrite(const YSSURI& uri);
 		void releaseSelfWrite(const QList<YSSURI>& keys);
+		// 在操作真正开始执行时登记自身写入的 URI，直到 reply 结束或销毁。
+		void beginSelfWrite(YSSFileSystemReply* reply, const QList<YSSURI>& keys);
 		// 取 URI 当前的本机版本；非本机路径或元数据不可用时返回 Unknown。
 		static FileVersion fileVersionOf(const YSSURI& uri);
 		// 登记监听后补一次版本比对：捕捉 watcher 尚未就绪期间丢掉的变化。
@@ -125,6 +141,8 @@ namespace YSSCore::General {
 		void appendTaskKey(QList<YSSURI>& keys, const YSSURI& value) const;
 		// 按提交顺序放行不与运行中任务冲突的请求；同键请求保持 FIFO。
 		void schedulePending();
+		// 把调度推迟到下一次事件循环，保证 execute() 返回前 reply 不会完成。
+		void schedulePendingLater();
 		// 先确认目标不存在，再按源类型开始搬运。
 		void startTransfer(quint64 id);
 		// 探测源类型：文件直接按块搬，目录先压入根节点。
@@ -145,13 +163,19 @@ namespace YSSCore::General {
 		void reportTransferProgress(quint64 id);
 		// 结束中继；失败且已写过目标时先回滚目标。
 		void finishTransfer(quint64 id, bool ok, const YSSFileError& error);
-		// 删除目标上的半成品，然后重新走收尾。
+		// 外部 reply 被销毁时请求取消中继；在途操作结束后由回调完成收尾与回滚。
+		void cancelTransfer(quint64 id, const YSSFileError& error);
+		// 按 CreatedTargets 逆序删除本次产物；全部处理完后重新走收尾。
 		void discardTransferTarget(quint64 id, const YSSFileError& error);
+		// 从待调度队列中移除某个任务编号的条目。
+		void removePendingById(quint64 id);
+		// 回收没有任何排队/在途引用、且从未配置过的临时 SSH 后端。
+		void reclaimUnconfiguredSshProviders();
 		// 放弃中继且不再访问后端（连接移除等场景）。
 		void abortTransfer(quint64 id, const YSSFileError& error);
 		// 立即以失败收尾 reply，不经过即将销毁的后端。
 		void abortReply(YSSFileSystemReply* reply, const YSSFileError& error);
-		// authority 比较键：折叠大小写，避免 Host/host 被当成两条连接。
+		// authority 比较键：只折叠主机部分的大小写（含端口），保留用户名大小写。
 		static QString sshKey(const QString& authority);
 		// 缺少连接通知的节流窗口：窗口内多条失败只上报一次。
 		static constexpr qint64 ConnectionRequiredIntervalMs = 5000;
@@ -178,8 +202,9 @@ namespace YSSCore::General {
 		QMap<quint64, YSSFileSystemTask> Tasks;
 		// 任务编号 → reply；移除连接时据此以 Aborted 收尾，条目随 reply 析构移除。
 		QHash<quint64, YSSFileSystemReply*> TaskReplies;
-		// 任务 → Provider 标识；移除连接时筛出该连接的任务。
-		QHash<quint64, QString> TaskProviderIds;
+		// 任务 → 执行该任务的 Provider；移除连接时按指针筛出该连接的任务，
+		// 不会误伤同 authority 重连后新建的任务。
+		QHash<quint64, YSSUnifiedFileSystemProvider*> TaskProviderIds;
 		// 等待放行的请求队列，按提交顺序。
 		QList<PendingTask> Pending;
 		// 正在占用的身份键；同键请求串行执行。
@@ -190,6 +215,8 @@ namespace YSSCore::General {
 		QHash<quint64, TransferTask> Transfers;
 		// 防止 schedulePending() 重入。
 		bool Scheduling = false;
+		// 已经排队了一次延后调度，避免重复投递。
+		bool SchedulePendingQueued = false;
 		// 每条连接上次上报"缺少凭据"的时间，用于节流。
 		QHash<QString, qint64> ConnectionRequiredAt;
 		// 本进程在途写入计数；为正时该 URI 的变更不算外部改动。
@@ -204,8 +231,9 @@ namespace YSSCore::General {
 		// 或补偿完成即移除。
 		QHash<YSSURI, FileVersion> WatchArmBaseline;
 		static constexpr int WatchArmCheckMs = 300;
-		// 还需解除在途标记的 reply 编号；finished 与 destroyed 都可能触发，用编号去重。
+		// 还需解除在途标记的登记令牌；finished 与 destroyed 都可能触发，用令牌去重。
 		QSet<quint64> SelfWritePending;
+		quint64 NextSelfWriteToken = 1;
 		// 累计读写字节；删除连接后历史统计仍保留。
 		qint64 BytesRead = 0;
 		qint64 BytesWritten = 0;

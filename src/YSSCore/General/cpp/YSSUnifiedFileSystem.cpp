@@ -49,6 +49,10 @@ namespace YSSCore::General {
 		\section1 同步接口
 		readSync() / writeSync() / removeSync() / recycleSync() 内部阻塞等待，只适合
 		启动、退出这类本来就要阻塞的流程；界面线程请用对应的异步接口。
+
+		\note 门面对象及其全部接口（包括 SSH 配置与连接管理）都应在创建门面的线程
+		——通常是主线程——调用。异步结果和监听通知会回到该线程，内部工作线程不要
+		直接调用这些接口。
 	*/
 
 	/*!
@@ -208,6 +212,9 @@ namespace YSSCore::General {
 		}
 		this->d->SshProviders.clear();
 		delete this->d;
+		if (YSSUnifiedFileSystemPrivate::Instance == this) {
+			YSSUnifiedFileSystemPrivate::Instance = nullptr;
+		}
 	}
 
 	/*!
@@ -311,22 +318,25 @@ namespace YSSCore::General {
 		abortError.setMessage(QStringLiteral("The SSH connection was removed"));
 		abortError.setDetail(authority);
 
-		// 还排着队的请求不可能再执行了，直接以 Aborted 结束。
-		// 这里不走 provider->fail()：provider 马上会被销毁，投递给它的任务不一定还能执行。
-		for (int i = this->d->Pending.size() - 1; i >= 0; --i) {
-			const PendingTask item = this->d->Pending.at(i);
-			if (item.Provider != provider) {
-				continue;
+		// 先清掉直接排在队列里的请求（中继的排队条目由下面的取消流程负责），
+		// 避免后面的收尾回调触发调度时又把任务派给这个即将销毁的后端。
+		auto abortQueuedDirect = [this, provider, &abortError]() {
+			for (int i = this->d->Pending.size() - 1; i >= 0; --i) {
+				const PendingTask item = this->d->Pending.at(i);
+				if (item.Provider != provider || this->d->Transfers.contains(item.Id)) {
+					continue;
+				}
+				this->d->Pending.removeAt(i);
+				const bool tracked = this->d->Tasks.remove(item.Id) > 0;
+				this->d->TaskProviderIds.remove(item.Id);
+				this->d->TaskReplies.remove(item.Id);
+				this->d->abortReply(item.Reply, abortError);
+				if (tracked) {
+					emit this->taskFinished(item.Id, false);
+				}
 			}
-			this->d->Pending.removeAt(i);
-			const bool tracked = this->d->Tasks.remove(item.Id) > 0;
-			this->d->TaskProviderIds.remove(item.Id);
-			this->d->TaskReplies.remove(item.Id);
-			this->d->abortReply(item.Reply, abortError);
-			if (tracked) {
-				emit this->taskFinished(item.Id, false);
-			}
-		}
+		};
+		abortQueuedDirect();
 
 		// 中继任务在 TransferTask 里保存的是裸 provider 指针。必须在销毁连接之前
 		// 把它们整体放弃，否则后续块回调会解引用已经被删除的后端。
@@ -337,20 +347,52 @@ namespace YSSCore::General {
 				abortedTransfers.append(transferIt.key());
 			}
 		}
+		// 这些中继的排队条目可能由任意一方持有，先统一移出待调度队列，
+		// 防止某个中继同步收尾触发的调度把另一个中继重新派给即将销毁的后端。
 		for (quint64 id : abortedTransfers) {
-			this->d->abortTransfer(id, abortError);
+			this->d->removePendingById(id);
 		}
+		for (quint64 id : abortedTransfers) {
+			auto transferIt = this->d->Transfers.find(id);
+			if (transferIt != this->d->Transfers.end() && transferIt->TargetProvider != provider) {
+				// 源端即将销毁而目标后端仍然健康：先结束外层 reply，再走取消流程，
+				// 等在途操作结束后把目标上的半成品回滚掉，不能留在本机或其他连接上。
+				YSSFileSystemReply* outer = transferIt->Reply;
+				transferIt->Reply = nullptr;
+				this->d->TaskReplies.remove(id);
+				this->d->TaskProviderIds.remove(id);
+				if (transferIt->InFlightReply != nullptr) {
+					// 先置取消标志，避免在 abortReply 的信号槽里重入事件循环时
+					// 在途回调仍按旧状态继续推进传输。
+					this->d->cancelTransfer(id, abortError);
+					if (outer != nullptr) {
+						this->d->abortReply(outer, abortError);
+					}
+				}
+				else {
+					if (outer != nullptr) {
+						this->d->abortReply(outer, abortError);
+					}
+					this->d->cancelTransfer(id, abortError);
+				}
+			}
+			else {
+				this->d->abortTransfer(id, abortError);
+			}
+		}
+
+		// 再扫一遍，清掉中继收尾过程中可能残留的同后端排队条目。
+		abortQueuedDirect();
 
 		// 先断开：会话关闭时后端会清理自己的在途操作。
 		provider->disconnect();
 
 		// 正在执行的请求：后端销毁后不会再有回调，必须在这里以 Aborted 收尾，
-		// 否则调用方永远等不到 finished。
-		const QString providerId = provider->getConnectConfig().getAuthority();
+		// 否则调用方永远等不到 finished。按 provider 指针匹配，不按 authority 字符串，
+		// 避免在 sshDisconnected 槽里重连同一 authority 后误中止新建的任务。
 		const QList<quint64> runningIds = this->d->TaskProviderIds.keys();
 		for (quint64 id : runningIds) {
-			if (YSSUnifiedFileSystemPrivate::sshKey(this->d->TaskProviderIds.value(id))
-				!= YSSUnifiedFileSystemPrivate::sshKey(providerId)) {
+			if (this->d->TaskProviderIds.value(id) != provider) {
 				continue;
 			}
 			const QList<YSSURI> keys = this->d->RunningKeys.take(id);
@@ -483,48 +525,6 @@ namespace YSSCore::General {
 		reply->d->Uri = uri;
 		reply->d->Operation = request.getOperation();
 		reply->d->AutoDelete = request.isAutoDelete();
-		// 自己写盘期间与结束后的一小段时间内，被监听文件的变化不当作外部改动上报。
-		{
-			QList<YSSURI> selfWriteKeys;
-			if (__Private__::isWriteOperation(request.getOperation())) {
-				this->d->addSelfWrite(uri);
-				selfWriteKeys.append(uri);
-				if (request.hasTargetUri()) {
-					this->d->addSelfWrite(request.getTargetUri());
-					selfWriteKeys.append(request.getTargetUri());
-				}
-			}
-			if (!selfWriteKeys.isEmpty()) {
-				// 这里只按编号记录，绝不在 destroyed 回调里碰 reply 本身：
-				// 那时它的私有数据已经被析构了。
-				const quint64 replyId = reply->getId();
-				this->d->SelfWritePending.insert(replyId);
-				auto release = [this, replyId, selfWriteKeys]() {
-					if (!this->d->SelfWritePending.remove(replyId)) {
-						return;
-					}
-					this->d->releaseSelfWrite(selfWriteKeys);
-				};
-				QObject::connect(reply, &YSSFileSystemReply::finished, this, release);
-				QObject::connect(reply, &QObject::destroyed, this, release);
-			}
-		}
-		// 累计读写字节：只认整笔成功结束的操作，因此等 finished 一次性加。
-		// 写入大小在提交时就已经确定，不必依赖后端回报。
-		{
-			const qint64 writeBytes = request.getData().size();
-			const QString providerId = this->d->providerIdOf(uri);
-			QObject::connect(reply, &YSSFileSystemReply::finished, this, [this, reply, writeBytes, providerId]() {
-				if (reply->getError().isError()) {
-					return;
-				}
-				const qint64 readBytes = reply->getOperation() == Operation::Read
-					? qMax(reply->getBytesTransferred(), qint64(reply->getData().size()))
-					: 0;
-				this->d->addTransfer(providerId, reply->getOperation(), readBytes, writeBytes);
-			});
-		}
-
 		YSSFileSystemTask task;
 		task.d->Id = reply->d->Id;
 		task.d->Uri = uri;
@@ -535,8 +535,24 @@ namespace YSSCore::General {
 			task.getUri(), task.getTargetUri());
 		this->d->Tasks.insert(task.getId(), task);
 		this->d->TaskReplies.insert(task.getId(), reply);
-		this->d->TaskProviderIds.insert(task.getId(), this->d->providerIdOf(uri));
+		this->d->TaskProviderIds.insert(task.getId(), provider);
 		emit this->taskQueued(task);
+
+		// 必然失败的请求也要排队到下一次事件循环再失败，保证 execute() 返回时
+		// reply 尚未完成，调用方在返回后连接信号不会漏收结果。
+		auto rejectLater = [this, &task, &request, reply, provider](const YSSFileError& error) -> YSSFileSystemReply* {
+			PendingTask pending;
+			pending.Id = task.getId();
+			pending.Request = request;
+			pending.Reply = reply;
+			pending.Provider = provider;
+			pending.Keys = this->d->taskKeysOf(request.getUri(), request.getTargetUri());
+			pending.Rejected = true;
+			pending.RejectError = error;
+			this->d->Pending.append(pending);
+			this->d->schedulePendingLater();
+			return reply;
+		};
 
 		if (__Private__::isWriteOperation(request.getOperation())) {
 			const Capabilities capabilities = this->getCapabilities(uri);
@@ -562,8 +578,7 @@ namespace YSSCore::General {
 				error.setType(YSSFileError::ErrorType::NotSupported);
 				error.setMessage(QStringLiteral("The backend is read-only"));
 				error.setDetail(uri.toString());
-				provider->fail(reply->getId(), reply, error);
-				return reply;
+				return rejectLater(error);
 			}
 			// 回收站不在通用写能力里：不支持的后端必须明确失败，绝不能退化成永久删除。
 			if (request.getOperation() == Operation::Recycle && !capabilities.testFlag(CanRecycle)) {
@@ -571,13 +586,13 @@ namespace YSSCore::General {
 				error.setType(YSSFileError::ErrorType::NotSupported);
 				error.setMessage(QStringLiteral("This location cannot be recycled"));
 				error.setDetail(uri.toString());
-				provider->fail(reply->getId(), reply, error);
-				return reply;
+				return rejectLater(error);
 			}
 		}
 
 		// 跨后端的复制/移动由门面分块中继；后端自己能做时直接交给后端。
 		const Operation operation = request.getOperation();
+		bool relayed = false;
 		if ((operation == Operation::Copy || operation == Operation::Move) && request.hasTargetUri()) {
 			const YSSURI targetUri = request.getTargetUri();
 			if (uri == targetUri) {
@@ -585,8 +600,7 @@ namespace YSSCore::General {
 				error.setType(YSSFileError::ErrorType::InvalidConfiguration);
 				error.setMessage(QStringLiteral("Source and target are the same URI"));
 				error.setDetail(uri.toString());
-				provider->fail(reply->getId(), reply, error);
-				return reply;
+				return rejectLater(error);
 			}
 			YSSUnifiedFileSystemProvider* targetProvider = this->d->providerFor(targetUri);
 			if (targetProvider == nullptr) {
@@ -594,8 +608,7 @@ namespace YSSCore::General {
 				error.setType(YSSFileError::ErrorType::NotSupported);
 				error.setMessage(QStringLiteral("No filesystem backend handles the target URI"));
 				error.setDetail(targetUri.toString());
-				provider->fail(reply->getId(), reply, error);
-				return reply;
+				return rejectLater(error);
 			}
 			const Capabilities sourceCapabilities = this->getCapabilities(uri);
 			const Capabilities targetCapabilities = this->getCapabilities(targetUri);
@@ -607,14 +620,14 @@ namespace YSSCore::General {
 				error.setType(YSSFileError::ErrorType::NotSupported);
 				error.setMessage(QStringLiteral("The operation is not supported by the backend"));
 				error.setDetail(uri.toString() + QStringLiteral(" -> ") + targetUri.toString());
-				provider->fail(reply->getId(), reply, error);
-				return reply;
+				return rejectLater(error);
 			}
 			const bool native = provider == targetProvider
 				&& (operation == Operation::Copy
 					? provider->hasBackendAbility(YSSUnifiedFileSystemProvider::NativeCopy)
 					: provider->hasBackendAbility(YSSUnifiedFileSystemProvider::NativeMove));
 			if (!native) {
+				relayed = true;
 				TransferTask transfer;
 				transfer.Id = task.getId();
 				transfer.Source = uri;
@@ -625,6 +638,43 @@ namespace YSSCore::General {
 				transfer.RemoveSource = operation == Operation::Move;
 				this->d->Transfers.insert(task.getId(), transfer);
 			}
+		}
+
+		// 累计读写字节：只认整笔成功结束的操作，因此等 finished 一次性加。
+		// 写入大小在提交时就已经确定，不必依赖后端回报。
+		{
+			const qint64 writeBytes = request.getData().size();
+			const QString providerId = this->d->providerIdOf(uri);
+			const bool relayedTransfer = relayed;
+			QObject::connect(reply, &YSSFileSystemReply::finished, this,
+				[this, reply, writeBytes, providerId, relayedTransfer]() {
+				if (reply->getError().isError()) {
+					return;
+				}
+				const Operation finishedOperation = reply->getOperation();
+				qint64 readBytes = 0;
+				qint64 writtenBytes = writeBytes;
+				if (finishedOperation == Operation::Read) {
+					readBytes = qMax(reply->getBytesTransferred(), qint64(reply->getData().size()));
+					writtenBytes = 0;
+				}
+				else if (finishedOperation == Operation::Write) {
+					// writtenBytes 已在提交时按请求数据大小确定。
+				}
+				else if (finishedOperation == Operation::Copy || finishedOperation == Operation::Move) {
+					if (relayedTransfer) {
+						// 中继的读/写已由 finishTransfer 分别计入源与目标 Provider。
+						return;
+					}
+					const qint64 bytes = qMax<qint64>(reply->getBytesTransferred(), 0);
+					readBytes = bytes;
+					writtenBytes = bytes;
+				}
+				else {
+					return;
+				}
+				this->d->addTransfer(providerId, finishedOperation, readBytes, writtenBytes);
+			});
 		}
 
 		PendingTask pending;
@@ -645,15 +695,14 @@ namespace YSSCore::General {
 					wasPending = true;
 				}
 			}
-			// 如果这是一个中继请求，它正在等后端回调，不能继续下去。这里仍按正常失败
-			// 流程收尾：目标上已经写下的半成品会被回滚，源保持不动。
+			// 如果这是一个中继请求，先请求取消：在途操作结束后再收尾/回滚，
+			// 不能和仍在执行的后端读写并发。
 			auto transferIt = this->d->Transfers.find(taskId);
 			if (transferIt != this->d->Transfers.end()) {
-				transferIt->Reply = nullptr;
 				YSSFileError error;
 				error.setType(YSSFileError::ErrorType::Aborted);
 				error.setMessage(QStringLiteral("The reply was destroyed before the transfer finished"));
-				this->d->finishTransfer(taskId, false, error);
+				this->d->cancelTransfer(taskId, error);
 			}
 			else if (wasPending and !this->d->RunningKeys.contains(taskId)) {
 				// 还没交给后端就没了：任务表也要一起清，否则任务列表里会留下一条
@@ -665,7 +714,8 @@ namespace YSSCore::General {
 			}
 			this->d->schedulePending();
 		});
-		this->d->schedulePending();
+		// 延后到下一轮事件循环再派发，保证 execute() 返回前 reply 不会完成。
+		this->d->schedulePendingLater();
 		return reply;
 	}
 

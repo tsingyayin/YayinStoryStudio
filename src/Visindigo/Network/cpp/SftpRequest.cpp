@@ -24,6 +24,7 @@ namespace Visindigo::Network {
 		QByteArray Data;
 		qint64 Offset = 0;
 		qint64 Length = -1;
+		bool Exclusive = false;
 		bool AutoDelete = true;
 	};
 
@@ -74,7 +75,8 @@ namespace Visindigo::Network {
 		\list
 		\li \c{SftpOperation::Stat} 只读 \c{Path}。
 		\li \c{SftpOperation::Read} 读 \c{Path}，结果在 SftpReply::getData()。
-		\li \c{SftpOperation::Write} 把 \c{Data} 整体写入 \c{Path}（覆盖）。
+		\li \c{SftpOperation::Write} 把 \c{Data} 整体写入 \c{Path}（默认覆盖；
+			可用 \c{setExclusive(true)} 要求目标不存在）。
 		\li \c{SftpOperation::List} 列 \c{Path} 下的条目。
 		\li \c{SftpOperation::Remove} 删除 \c{Path}。
 		\li \c{SftpOperation::Rename} 把 \c{Path} 改名或移动到 \c{TargetPath}。
@@ -177,7 +179,8 @@ namespace Visindigo::Network {
 	/*!
 		\since Visindigo 0.18.0
 
-		设置要写入的内容，仅 \c{SftpOperation::Write} 使用。写入是整体覆盖，不做追加。
+		设置要写入的内容，仅 \c{SftpOperation::Write} 使用。写入是整体覆盖，不做追加；
+		要求目标不存在时另用 setExclusive()。
 
 		\a data 内容。
 
@@ -185,6 +188,21 @@ namespace Visindigo::Network {
 	*/
 	SftpRequest& SftpRequest::setData(const QByteArray& data) {
 		this->d->Data = data;
+		return *this;
+	}
+
+	/*!
+		\since Visindigo 0.18.0
+
+		设置写入是否要求独占创建，仅 Write 且写入偏移为 0 时生效。
+		独占写入要求目标不存在，已存在时失败，不截断也不跟随符号链接写入。
+
+		\a exclusive 是否独占创建。
+
+		return 自身引用，便于链式调用。
+	*/
+	SftpRequest& SftpRequest::setExclusive(bool exclusive) {
+		this->d->Exclusive = exclusive;
 		return *this;
 	}
 
@@ -283,6 +301,17 @@ namespace Visindigo::Network {
 	*/
 	qint64 SftpRequest::getLength() const {
 		return this->d->Length;
+	}
+
+	/*!
+		\since Visindigo 0.18.0
+
+		判断写入是否要求独占创建。
+
+		return 独占创建时返回 true。
+	*/
+	bool SftpRequest::isExclusive() const {
+		return this->d->Exclusive;
 	}
 
 	/*!

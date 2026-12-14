@@ -80,6 +80,8 @@ namespace Visindigo::Network {
 		qint64 Offset = 0;
 		// Read 本次最多读取的字节数，负值表示读到末尾。
 		qint64 Length = -1;
+		// Write 且 Offset 为 0 时要求目标不存在。
+		bool Exclusive = false;
 		qint64 Transferred = 0;
 		QByteArray Collected;
 		QList<SftpEntry> Entries;
@@ -141,6 +143,7 @@ namespace Visindigo::Network {
 		QSocketNotifier* SocketNotifier = nullptr;
 		qint64 NextKeepAliveMs = 0;
 		qint32 KeepAliveSeconds = 0;
+		bool ConnectionLostNotified = false;
 		// SshConnectConfig::MaxSftpFileBytes 的快照；0 或负数表示不限制。
 		qint64 MaxSftpFileBytes = 0;
 	protected:
@@ -151,6 +154,7 @@ namespace Visindigo::Network {
 		void startLoop();
 		void stopLoop();
 		void pump();
+		void notifyConnectionLost(const Visindigo::Network::SshError& error);
 		void setBlockingTemporarily(const std::function<void()>& action);
 		void openChannelEntry(quint64 id, const Visindigo::Network::SshChannelSpec& spec,
 			const QMap<QString, QString>& environment, qint32 timeoutMs);
@@ -176,6 +180,8 @@ namespace Visindigo::Network {
 		SshHostKeyInfo HostKey;
 		QString Banner;
 		SshSession::State CurrentState = SshSession::State::Disconnected;
+		// 正在处理意外掉线：此时旧工作线程尚未回收，但会话已经不能继续使用。
+		bool LinkLost = false;
 		QHash<quint64, SshChannel*> Channels;
 		QHash<quint64, SftpReply*> SftpReplies;
 		quint64 NextChannelId = 1;
@@ -203,7 +209,8 @@ namespace Visindigo::Network {
 		void onSftpFinished(quint64 id, const SshSftpResult& result);
 		void onSftpProgressed(quint64 id, qint64 transferred, qint64 total);
 		void detachSftpReply(quint64 id);
-		void abortPendingSftp();
+		// 以 \a reason 结束所有未完成的 SFTP 回复；为空时使用 Aborted。
+		void abortPendingSftp(const SshError* reason = nullptr);
 	};
 }
 #endif // Visindigo_Network_private_SshSession_p_h

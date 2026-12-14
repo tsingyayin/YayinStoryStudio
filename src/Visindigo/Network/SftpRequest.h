@@ -78,6 +78,8 @@ namespace Visindigo::Network {
 		// Read 读 [offset, offset+length)，length 为负表示读到文件末尾；
 		// Write 从 offset 开始写，offset 为 0 时覆盖并截断，大于 0 时保留已有前缀。
 		SftpRequest& setRange(qint64 offset, qint64 length = -1);
+		// 仅 Write 且 offset 为 0 时生效：要求目标不存在，已存在则失败而不是截断。
+		SftpRequest& setExclusive(bool exclusive);
 		SftpRequest& setAutoDelete(bool autoDelete);
 	public:
 		SftpOperation getOperation() const;
@@ -86,6 +88,7 @@ namespace Visindigo::Network {
 		QByteArray getData() const;
 		qint64 getOffset() const;
 		qint64 getLength() const;
+		bool isExclusive() const;
 		bool isAutoDelete() const;
 	public:
 		bool isValid() const;

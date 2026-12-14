@@ -493,11 +493,12 @@ namespace Visindigo::Network {
 		if (not this->isValid()) {
 			return SshPath();
 		}
-		const QString text = relativePath.trimmed();
+		// 相对路径就是远端文件名/子路径本身，不能 trim：POSIX 文件名允许首尾空白。
+		const QString& text = relativePath;
 		if (text.isEmpty()) {
 			return *this;
 		}
-		if (SshPath::isSshPath(text)) {
+		if (text.startsWith(sshSchemePrefix(), Qt::CaseInsensitive)) {
 			return SshPath::fromString(text);
 		}
 		// 不把其它 scheme 的文本当成相对文件名。

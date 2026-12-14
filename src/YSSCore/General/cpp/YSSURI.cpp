@@ -619,6 +619,18 @@ namespace YSSCore::General {
 			}
 			return path.startsWith(prefix, cs);
 		}
+		if (d->SchemeType == Scheme::Resource) {
+			const QString path = d->resourcePathText();
+			const QString rootPath = root.d->resourcePathText();
+			if (path.compare(rootPath, Qt::CaseSensitive) == 0) {
+				return true;
+			}
+			QString prefix = rootPath;
+			if (not prefix.endsWith(QChar('/'))) {
+				prefix += QChar('/');
+			}
+			return path.startsWith(prefix, Qt::CaseSensitive);
+		}
 		const Visindigo::Network::SshPath* path = d->sshPath();
 		const Visindigo::Network::SshPath* rootPath = root.d->sshPath();
 		if (path == nullptr or rootPath == nullptr) {
@@ -667,17 +679,17 @@ namespace YSSCore::General {
 	/*!
 		\since YSS 0.18.0
 		\a relativePath 相对于本URI的路径；若传入完整URI或虚拟文档路径，则直接返回解析结果。
-		return 解析后的URI；越出根、或本位虚拟文档/QRC 资源时返回无效URI。
+		return 解析后的URI；越出根、或本位虚拟文档时返回无效URI。
 
 		本机路径的拼接与规范化交给 \c{QFileInfo::absoluteFilePath()}；远端路径交给
-		\c{SshPath::resolve()}。
+		\c{SshPath::resolve()}；QRC 资源在资源根内拼接并清除非法的 \c{..} 越界。
 	*/
 	YSSURI YSSURI::resolve(const QString& relativePath) const {
-		if (d->SchemeType == Scheme::Unknown or d->SchemeType == Scheme::VirtualFile
-			or d->SchemeType == Scheme::Resource) {
+		if (d->SchemeType == Scheme::Unknown or d->SchemeType == Scheme::VirtualFile) {
 			return YSSURI();
 		}
-		const QString text = relativePath.trimmed();
+		// 相对路径就是文件名/子路径本身，不能 trim：本地与远端文件名都允许首尾空白。
+		const QString& text = relativePath;
 		if (text.isEmpty()) {
 			return *this;
 		}
@@ -685,15 +697,38 @@ namespace YSSCore::General {
 			or Visindigo::Network::SshPath::isSshPath(text) or isResourceText(text)) {
 			return fromString(text);
 		}
-		if (const QFileInfo* info = d->local()) {
-			if (QFileInfo(text).isAbsolute()) {
-				return fromLocalPath(text);
-			}
-			QString joined = info->absoluteFilePath();
+		if (d->SchemeType == Scheme::Resource) {
+			QString joined = d->resourcePathText();
 			if (not joined.endsWith(QChar('/'))) {
 				joined += QChar('/');
 			}
-			return fromLocalPath(QFileInfo(joined + text).absoluteFilePath());
+			joined += text;
+			const QString resourcePath = resourcePathOf(joined);
+			if (resourcePath.isEmpty()) {
+				return YSSURI();
+			}
+			YSSURIPrivate* scopeData = new YSSURIPrivate();
+			scopeData->SchemeType = Scheme::Resource;
+			scopeData->Value = resourcePath;
+			return YSSURI(scopeData);
+		}
+		if (const QFileInfo* info = d->local()) {
+			QString resolvedPath;
+			if (QFileInfo(text).isAbsolute()) {
+				resolvedPath = QFileInfo(text).absoluteFilePath();
+			}
+			else {
+				QString joined = info->absoluteFilePath();
+				if (not joined.endsWith(QChar('/'))) {
+					joined += QChar('/');
+				}
+				resolvedPath = QFileInfo(joined + text).absoluteFilePath();
+			}
+			// 不能走 fromLocalPath()：它会 trim 整个路径，丢掉末尾空格文件名。
+			YSSURIPrivate* data = new YSSURIPrivate();
+			data->SchemeType = Scheme::Local;
+			data->Value = QFileInfo(resolvedPath);
+			return YSSURI(data);
 		}
 		const Visindigo::Network::SshPath* path = d->sshPath();
 		if (path == nullptr) {

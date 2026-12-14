@@ -30,13 +30,21 @@ namespace {
 
 	// 判断一个 SSH 目标 URI 是否属于本后端：必须与连接配置同一主机、同一端口。
 	// URI 未写端口时按默认端口比较，否则 ssh://host/x 永远找不到默认端口的连接。
+	QString comparableHost(const QString& host) {
+		QString text = host.trimmed();
+		if (text.startsWith(QChar('[')) && text.endsWith(QChar(']')) && text.size() > 2) {
+			text = text.mid(1, text.size() - 2);
+		}
+		return text;
+	}
+
 	bool isAcceptableSshTarget(const Visindigo::Network::SshConnectConfig& config,
 		const YSSCore::General::YSSURI& target) {
 		const auto path = target.getSshPath();
 		if (not path) {
 			return false;
 		}
-		return path->getHost().compare(config.Host, Qt::CaseInsensitive) == 0
+		return comparableHost(path->getHost()).compare(comparableHost(config.Host), Qt::CaseInsensitive) == 0
 			&& path->getEffectivePort() == config.Port;
 	}
 
@@ -160,6 +168,13 @@ namespace {
 		QList<YSSCore::General::YSSFileEntry> entries;
 		entries.reserve(source.size());
 		for (const Visindigo::Network::SftpEntry& item : source) {
+			// SFTP 的目录项包含 POSIX 的 "." 与 ".."，它们不是可操作的文件项；
+			// 原样返回会让空目录看起来非空，也会在界面上显示点项。
+			if (item.Name.isEmpty() || item.Name == QLatin1String(".")
+				|| item.Name == QLatin1String("..") || item.Name.contains(QChar('/'))
+				|| item.Name.contains(QChar('\0'))) {
+				continue;
+			}
 			YSSCore::General::YSSFileEntry entry;
 			YSSCore::General::YSSFileAttributes attributes = toAttributes(item.Attributes);
 			// POSIX 的隐藏属性由文件名决定，SFTP 属性里没有，只能在列表这一层补。
@@ -249,15 +264,31 @@ namespace {
 				return;
 			}
 			QObject::connect(reply, &Visindigo::Network::SftpReply::succeeded, this, [this, path, reply]() {
-				// 先压入"关"这一步，再压入子项；step() 从尾部取，所以子项会先被处理。
-				this->Steps.append(qMakePair(path, true));
 				const QList<Visindigo::Network::SftpEntry> entries = reply->getEntries();
-				for (int i = entries.size() - 1; i >= 0; --i) {
-					const QString& name = entries.at(i).Name;
+				QStringList childPaths;
+				childPaths.reserve(entries.size());
+				for (const Visindigo::Network::SftpEntry& entry : entries) {
+					const QString& name = entry.Name;
 					if (name == QLatin1String(".") || name == QLatin1String("..")) {
 						continue;
 					}
-					this->Steps.append(qMakePair(joinRemotePath(path, name), false));
+					// 目录项必须是单一名字；恶意或损坏的服务端返回带分隔符的名字时
+					// 不能把它拼进待删除路径，否则会删到目录树之外。
+					if (name.isEmpty() || name.contains(QChar('/')) || name.contains(QChar('\\'))
+						|| name.contains(QChar('\0'))) {
+						Visindigo::Network::SshError error;
+						error.Type = Visindigo::Network::SshError::ErrorType::ProtocolError;
+						error.Message = QStringLiteral("The server returned an invalid file name");
+						error.Detail = name;
+						this->finish(error);
+						return;
+					}
+					childPaths.append(joinRemotePath(path, name));
+				}
+				// 先压入"关"这一步，再压入子项；step() 从尾部取，所以子项会先被处理。
+				this->Steps.append(qMakePair(path, true));
+				for (int i = childPaths.size() - 1; i >= 0; --i) {
+					this->Steps.append(qMakePair(childPaths.at(i), false));
 				}
 				this->step();
 			});
@@ -477,6 +508,13 @@ namespace YSSCore::General {
 				QStringLiteral("The SSH connection configuration is incomplete"));
 			return;
 		}
+		if (this->d->Session != nullptr && this->d->Session->isReady()) {
+			// SshSession::open() 对已就绪会话按文档不产生任何效果，因此这里补发
+			// 一次成功结果，保证 connect() 的调用方总能收到 connectFinished()。
+			this->d->CloseRequested = false;
+			emit this->connectFinished(true, QString());
+			return;
+		}
 		if (this->d->Session == nullptr) {
 			this->d->Session = new Visindigo::Network::SshSession(this->d->Config);
 			YSSSshFileSystemProvider* provider = this;
@@ -635,6 +673,7 @@ namespace YSSCore::General {
 			if (request.getOperation() == FileOperation::Write) {
 				sftpRequest.setData(request.getData());
 				sftpRequest.setRange(std::get<0>(range), -1);
+				sftpRequest.setExclusive(request.isExclusive());
 			}
 			else if (request.getOperation() == FileOperation::Read) {
 				sftpRequest.setRange(std::get<0>(range), std::get<1>(range));
@@ -678,9 +717,9 @@ namespace YSSCore::General {
 			return;
 		}
 
-		// SFTP 的重命名默认带 OVERWRITE 语义，直接提交会把已存在的目标文件覆盖掉。
-		// 先 LStat 目标：存在（包括悬空链接）就以 AlreadyExists 失败，只有确认不存在
-		// 才真正提交重命名，与本机后端的行为保持一致。
+		// 先 LStat 目标：存在（包括悬空链接）就以 AlreadyExists 尽快失败，只有确认不存在
+		// 才提交重命名。实际的重命名请求不带 OVERWRITE 标志，由服务端再次拒绝并发出现的
+		// 同名目标，避免探测与改名之间的 TOCTOU 覆盖。
 		Visindigo::Network::SftpRequest statRequest(Visindigo::Network::SftpOperation::LStat, renameTargetPath);
 		statRequest.setAutoDelete(false);
 		Visindigo::Network::SftpReply* statReply = this->d->Session->sftp(statRequest);

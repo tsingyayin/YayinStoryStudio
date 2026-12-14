@@ -1,4 +1,5 @@
 #include <functional>
+#include <vector>
 #include <QtCore/qbytearray.h>
 #include <QtCore/qcoreapplication.h>
 #include <QtCore/qdir.h>
@@ -21,6 +22,110 @@
 #include "Utility/FileOperation.h"
 #include "Utility/FileUtility.h"
 #define VI_ENUMSTR(enumName, enumValue) case enumName::enumValue: return #enumValue;
+
+namespace {
+	// 解析路径身份用于比较：把能打开的最长存在的祖先解析成真实路径（解开目录联接、
+	// 符号链接、映射盘等别名），再接回不存在的尾段。无法解析时退回词法规范路径。
+	QString resolvePathForComparison(const QString& path) {
+		const QString absolute = QDir::cleanPath(QFileInfo(path).absoluteFilePath());
+		if (absolute.isEmpty()) {
+			return absolute;
+		}
+#ifdef Q_OS_WIN
+		auto tryFinalPath = [](const QString& candidate, QString* out) -> bool {
+			const QString native = QDir::toNativeSeparators(candidate);
+			auto open = [&native](DWORD access) -> HANDLE {
+				return ::CreateFileW(reinterpret_cast<LPCWSTR>(native.utf16()), access,
+					FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr,
+					OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, nullptr);
+			};
+			HANDLE handle = open(FILE_READ_ATTRIBUTES);
+			if (handle == INVALID_HANDLE_VALUE) {
+				handle = open(0);
+			}
+			if (handle == INVALID_HANDLE_VALUE) {
+				return false;
+			}
+			std::vector<wchar_t> buffer(32768);
+			const DWORD length = ::GetFinalPathNameByHandleW(handle, buffer.data(),
+				static_cast<DWORD>(buffer.size()), FILE_NAME_NORMALIZED);
+			::CloseHandle(handle);
+			if (length == 0 || length >= buffer.size()) {
+				return false;
+			}
+			QString resolved = QString::fromWCharArray(buffer.data(), static_cast<int>(length));
+			if (resolved.startsWith(QStringLiteral("\\\\?\\UNC\\"), Qt::CaseInsensitive)) {
+				resolved = QStringLiteral("\\\\") + resolved.mid(8);
+			}
+			else if (resolved.startsWith(QStringLiteral("\\\\?\\"), Qt::CaseInsensitive)) {
+				resolved = resolved.mid(4);
+			}
+			*out = QDir::cleanPath(QDir::fromNativeSeparators(resolved));
+			return true;
+		};
+
+		QString current = absolute;
+		QStringList tail;
+		while (!current.isEmpty()) {
+			QString resolved;
+			if (tryFinalPath(current, &resolved)) {
+				for (int i = tail.size() - 1; i >= 0; --i) {
+					resolved = QDir::cleanPath(resolved + QLatin1Char('/') + tail.at(i));
+				}
+				return resolved;
+			}
+			if (current == QStringLiteral("/")
+				|| (current.size() == 3 && current.at(1) == QLatin1Char(':') && current.endsWith(QLatin1Char('/')))) {
+				break;
+			}
+			const qsizetype slash = current.lastIndexOf(QLatin1Char('/'));
+			if (slash <= 0) {
+				break;
+			}
+			const QString name = current.mid(slash + 1);
+			if (name.isEmpty()) {
+				break;
+			}
+			tail.append(name);
+			current = current.left(slash);
+			if (current.size() == 2 && current.at(1) == QLatin1Char(':')) {
+				current += QLatin1Char('/');
+			}
+		}
+		return absolute;
+#else
+		QString current = absolute;
+		QStringList tail;
+		while (!current.isEmpty()) {
+			const QFileInfo info(current);
+			if (info.exists() || info.isSymLink()) {
+				const QString canonical = info.canonicalFilePath();
+				if (!canonical.isEmpty()) {
+					QString resolved = QDir::cleanPath(canonical);
+					for (int i = tail.size() - 1; i >= 0; --i) {
+						resolved = QDir::cleanPath(resolved + QLatin1Char('/') + tail.at(i));
+					}
+					return resolved;
+				}
+			}
+			if (current == QStringLiteral("/")) {
+				break;
+			}
+			const qsizetype slash = current.lastIndexOf(QLatin1Char('/'));
+			if (slash <= 0) {
+				break;
+			}
+			const QString name = current.mid(slash + 1);
+			if (name.isEmpty()) {
+				break;
+			}
+			tail.append(name);
+			current = current.left(slash);
+		}
+		return absolute;
+#endif
+	}
+}
 
 namespace Visindigo::Utility {
 	class FileUtilityPrivate {
@@ -689,18 +794,24 @@ namespace Visindigo::Utility {
 		return path 等于 dir 或位于 dir 之下时返回 true。
 		比较使用规范后的绝对路径比较，并尊重大小写。与 isPathInDir() 相比，
 		本函数不要求路径是实际存在的。
+		存在的前缀会解析真实路径，因此通过目录联接、符号链接或映射盘指向同一目录的
+		别名也会被识别为同一棵子树。
 	*/
 	bool FileUtility::isPathUnder(const QString& path, const QString& dir) {
 		if (path.isEmpty() || dir.isEmpty()) {
 			return false;
 		}
-		const QString cleanPath = QDir::cleanPath(QFileInfo(path).absoluteFilePath());
-		const QString cleanDir = QDir::cleanPath(QFileInfo(dir).absoluteFilePath());
+		const QString cleanPath = resolvePathForComparison(path);
+		const QString cleanDir = resolvePathForComparison(dir);
 		const Qt::CaseSensitivity cs = isPathCaseSensitive() ? Qt::CaseSensitive : Qt::CaseInsensitive;
 		if (cleanPath.compare(cleanDir, cs) == 0) {
 			return true;
 		}
-		return cleanPath.startsWith(cleanDir + QLatin1Char('/'), cs);
+		QString prefix = cleanDir;
+		if (!prefix.endsWith(QLatin1Char('/'))) {
+			prefix += QLatin1Char('/');
+		}
+		return cleanPath.startsWith(prefix, cs);
 	}
 
 	/*!

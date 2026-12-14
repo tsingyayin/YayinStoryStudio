@@ -9,6 +9,7 @@ namespace YSSCore::General {
 		YSSURI Uri;
 		YSSURI TargetUri;
 		QByteArray Data;
+		bool Exclusive = false;
 		bool AutoDelete = true;
 	};
 
@@ -46,7 +47,7 @@ namespace YSSCore::General {
 	\value Unknown 未指定，这样的请求会被拒绝。
 	\value Stat 读取属性。
 	\value Read 读取整个文件。
-	\value Write 整体覆盖写入。
+	\value Write 整体写入。默认覆盖已有内容；setExclusive(true) 时要求目标不存在，不覆盖也不跟随符号链接。
 	\value List 列出目录条目。
 	\value Remove 删除文件或符号链接，或者是整个目录树（递归）。不经过回收站。
 	\value Recycle 移入后端提供的回收站。需要 \c{CanRecycle} 能力，且不保证能恢复。
@@ -137,6 +138,24 @@ namespace YSSCore::General {
 	/*!
 		\since YSS 0.18.0
 
+		设置写入是否要求独占创建，仅 Write 且写入偏移为 0 时生效。
+
+		独占写入要求目标不存在：目标已存在时以 AlreadyExists 失败，不会截断或
+		覆盖已有文件，也不会跟随目标位置上的符号链接写入。普通 Write 仍保持
+		整体覆盖的语义。
+
+		\a exclusive 是否独占创建。
+
+		return 自身引用。
+	*/
+	YSSFileSystemRequest& YSSFileSystemRequest::setExclusive(bool exclusive) {
+		this->d->Exclusive = exclusive;
+		return *this;
+	}
+
+	/*!
+		\since YSS 0.18.0
+
 		设置结果对象是否自动回收。
 
 		\a autoDelete 是否自动回收。
@@ -212,6 +231,17 @@ namespace YSSCore::General {
 	*/
 	QByteArray YSSFileSystemRequest::getData() const {
 		return this->d->Data;
+	}
+
+	/*!
+		\since YSS 0.18.0
+
+		判断写入是否要求独占创建。
+
+		return 独占创建时返回 true。
+	*/
+	bool YSSFileSystemRequest::isExclusive() const {
+		return this->d->Exclusive;
 	}
 
 	/*!
