@@ -1,7 +1,7 @@
 {
 	"general": {
 		"fileName": "ファイル名",
-		"about": "情報",
+		"about": "バージョン情報",
 		"abort": "中止",
 		"active": "稼働中",
 		"add": "追加",
@@ -37,7 +37,7 @@
 		"openFolder": "フォルダーを開く",
 		"pause": "一時停止",
 		"pin": "固定",
-		"preview": "試し表示",
+		"preview": "見本表示",
 		"refresh": "更新",
 		"reload": "再読み込み",
 		"remove": "削除",
@@ -67,7 +67,7 @@
 		"description": "説明",
 		"version": "バージョン",
 		"loaded": "プラグイン %1 が読み込まれました",
-		"unloaded": "プラグイン %1 が読み込み解除されました",
+		"unloaded": "プラグイン %1 の読み込みを終了しました",
 		"enabled": "プラグイン %1 が有効になりました",
 		"disabled": "プラグイン %1 が無効になりました"
 	},

@@ -209,7 +209,10 @@
 		"recentUsed": "Недавно использованные",
 		"openProjectFailed": {
 			"message": "Не удалось открыть проект",
+			"NotFound": "Файл конфигурации проекта не найден. Возможно, он был перемещён или удалён.",
+			"ReadFailed": "Не удалось прочитать файл конфигурации проекта. Проверьте права доступа или состояние удалённого подключения.",
 			"ParseError": "Не удалось разобрать файл проекта. Возможно, файл содержит синтаксические ошибки или повреждён.",
+			"InvalidConfig": "Недопустимая конфигурация проекта: отсутствуют обязательные поля или поля имеют неверный тип.",
 			"InvaildConfig": "Недопустимая конфигурация проекта: отсутствуют обязательные поля или поля имеют неверный тип.",
 			"UnknownError": "Произошла неизвестная ошибка, не удалось открыть проект."
 		},
@@ -242,7 +245,9 @@
 			"projectConfig": "Настройки проекта",
 			"showInExplorer": "Показать в проводнике",
 			"closeAll": "Закрыть все",
-			"closeSaved": "Закрыть сохранённые"
+			"closeSaved": "Закрыть сохранённые",
+			"compareAsOld": "Сравнить как старый файл",
+			"compareAsNew": "Сравнить как новый файл"
 		},
 		"edit": {
 			"title": "Правка",
@@ -299,6 +304,16 @@
 			"closeAllTerminals": "Закрыть все терминалы",
 			"terminalName": "Терминал %1"
 		},
+		"codeDiff": {
+			"takeOld": "Взять левую версию",
+			"takeNew": "Взять правую версию",
+			"progress": "Различие %1 из %2 (обработано %3)",
+			"progressSimple": "Обработано %1 из %2 различий",
+			"allResolved": "Обработаны все различия (%1)",
+			"noDifference": "Содержимое обеих сторон одинаково",
+			"loading": "Чтение файлов…",
+			"readFailed": "Не удалось прочитать файл: %1"
+		},
 		"far": {
 			"title": "Поиск и замена",
 			"find": "Найти",
@@ -325,6 +340,15 @@
 		"bottomInfoWidget": {
 			"debugMessage": {
 				"prepared": "Готово"
+			},
+			"transfer": {
+				"title": "Всего",
+				"tooltip": "Статистика обмена унифицированной файловой системы (↑ записано / ↓ прочитано)",
+				"local": "Локально",
+				"current": "Выполняется %2 для %1",
+				"idle": "Нет выполняемых операций",
+				"queued": "В очереди задач: %1",
+				"queuedNone": "Очередь задач пуста"
 			},
 			"cursorInfo_s": "Строка %1, столбец %2 (выделено %3)",
 			"cursorInfo": "Строка %1, столбец %2",
@@ -411,13 +435,13 @@
 		},
 		"externalChange": {
 			"project": {
-				"title": "Project file modified outside the app",
-				"message": "The project file %1 was modified outside Yayin Story Studio. Discard the changes in this project and reload it from disk?",
-				"informative": "Reloading closes the current editor window (unsaved files are still asked about one by one), then reopens the project from what is on disk."
+				"title": "Файл проекта изменён вне приложения",
+				"message": "Файл проекта %1 был изменён вне Yayin Story Studio. Отменить изменения в этом проекте и перезагрузить его с диска?",
+				"informative": "При перезагрузке текущее окно редактора закроется (о несохранённых файлах по-прежнему будет отдельный запрос), после чего проект откроется заново с содержимым с диска."
 			},
 			"reopenFailed": {
-				"title": "Failed to reload the project",
-				"message": "Could not reload the project file %1. Returning to the project page."
+				"title": "Не удалось перезагрузить проект",
+				"message": "Не удалось перезагрузить файл проекта %1. Возврат на страницу проекта."
 			}
 		},
 		"renameDialog": {

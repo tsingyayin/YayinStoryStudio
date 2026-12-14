@@ -108,7 +108,7 @@
 		"projectWin": {
 			"project": "クリックで詳細を表示、ダブルクリックでプロジェクトを開く",
 			"showInBrowser": "エクスプローラーでプロジェクトフォルダーを開く",
-			"delete": "リストからプロジェクトを削除",
+			"delete": "一覧からプロジェクトを削除",
 			"createNewProject": "プロジェクトテンプレートから新しいプロジェクトを作成",
 			"openFolder": "Yayin Story Studioプロジェクトを開く",
 			"openRemoteProject": "リモート SSH ホストから既存のプロジェクトを開く",
@@ -121,25 +121,25 @@
 			"subtitle": "プロジェクトを作成する場所を選び、次のページでテンプレートの項目を入力します。",
 			"local": "ローカル",
 			"remote": "リモート",
-				"newFolder": "新規フォルダ",
+				"newFolder": "新規フォルダー",
 				"newFolderDialog": {
-				    "title": "新規フォルダ",
-				    "text": "新しいフォルダの名前を入力してください。",
-				    "failedTitle": "フォルダを作成できません",
-				    "failedMessage": "“%1”にフォルダを作成できません。権限や接続状態を確認してください。"
+				    "title": "新規フォルダー",
+				    "text": "新しいフォルダーの名前を入力してください。",
+				    "failedTitle": "フォルダーを作成できません",
+				    "failedMessage": "“%1”にフォルダーを作成できません。権限や接続状態を確認してください。"
 				},
 			"name": {
 				"title": "プロジェクト名",
-				"text": "プロジェクトフォルダ名として使われます。パスに使えない文字は置き換えられます。"
+				"text": "プロジェクトフォルダー名として使われます。パスに使えない文字は置き換えられます。"
 			},
 			"browse": "参照...",
 			"addAuthentic": "SSH 接続管理を開く",
 			"refresh": "更新",
-			"up": "親フォルダ",
-			"remoteLoading": "ディレクトリを読み込み中...",
-			"remoteEmpty": "このディレクトリにサブフォルダはありません。",
+			"up": "親フォルダー",
+			"remoteLoading": "フォルダーを読み込み中...",
+			"remoteEmpty": "このフォルダーにサブフォルダーはありません。",
 			"remoteNotConnected": "接続情報が無効か、まだ接続されていません。先に SSH 接続ページで接続してください。",
-			"remoteTargetRequired": "先にリモートホストへ接続し、使用できる保存先フォルダを選んでください。",
+			"remoteTargetRequired": "先にリモートホストへ接続し、使用できる保存先フォルダーを選んでください。",
 			"where": "プロジェクトは“%1”に作成されます。",
 			"confirm": "次へ"
 		},
@@ -148,11 +148,11 @@
 			"subtitle": "リモート側に既にある YSS プロジェクト（project.yssp）を選択します。",
 			"open": "開く",
 			"selected": "“%1”を開きます。",
-			"none": "リストからプロジェクトファイルを選択してください。"
+			"none": "一覧からプロジェクトファイルを選択してください。"
 		},
 		"create": {
 			"exists": {
-				"title": "プロジェクトフォルダが既に存在します",
+				"title": "プロジェクトフォルダーが既に存在します",
 				"message": "“%1”は既に存在するか空ではありません。ここに新しいプロジェクトは作成できません。"
 			},
 			"failed": {
@@ -188,8 +188,8 @@
 		"remoteSizeUnavailable": "（リモートプロジェクトでは計算されません）",
 		"showInBrowser": "エクスプローラーで表示",
 		"delete": "プロジェクトを削除",
-		"deleteConfirm": "Yayin Story Studioは現在、プロジェクトをゴミ箱へ安全に削除する機能をサポートしていません。\nそのため、安全のため、OKを押してもプロジェクトはリストから削除されるだけです。\n後でエクスプローラーでプロジェクトを手動で削除できます。\n\n続行しますか？",
-		"removeFromList": "リストから削除",
+		"deleteConfirm": "Yayin Story Studioは現在、プロジェクトをごみ箱へ安全に削除する機能をサポートしていません。\nそのため、安全のため、OKを押してもプロジェクトは一覧から削除されるだけです。\n後でエクスプローラーでプロジェクトを手動で削除できます。\n\n続行しますか？",
+		"removeFromList": "一覧から削除",
 		"createNewProject": "新しいプロジェクトを作成",
 		"createNewFile": "新しいファイルを作成",
 		"openFolder": "プロジェクトを開く",
@@ -209,7 +209,10 @@
 		"recentUsed": "最近使用",
 		"openProjectFailed": {
 			"message": "プロジェクトを開けませんでした",
+			"NotFound": "プロジェクト設定ファイルが見つかりません。移動または削除された可能性があります。",
+			"ReadFailed": "プロジェクト設定ファイルを読み込めません。アクセス権限またはリモート接続の状態を確認してください。",
 			"ParseError": "プロジェクトファイルの解析に失敗しました。プロジェクトファイルに構文エラーがあるか、破損している可能性があります。",
+			"InvalidConfig": "プロジェクト構成が無効です。必須フィールドがないか、フィールドの型が正しくありません。",
 			"InvaildConfig": "プロジェクト構成が無効です。必須フィールドがないか、フィールドの型が正しくありません。",
 			"UnknownError": "不明なエラーが発生し、プロジェクトを開けませんでした。"
 		},
@@ -242,7 +245,9 @@
 			"projectConfig": "プロジェクト設定",
 			"showInExplorer": "エクスプローラーで表示",
 			"closeAll": "すべて閉じる",
-			"closeSaved": "保存済みを閉じる"
+			"closeSaved": "保存済みを閉じる",
+			"compareAsOld": "旧ファイルとして比較",
+			"compareAsNew": "新ファイルとして比較"
 		},
 		"edit": {
 			"title": "編集",
@@ -299,6 +304,16 @@
 			"closeAllTerminals": "すべてのターミナルを閉じる",
 			"terminalName": "ターミナル %1"
 		},
+		"codeDiff": {
+			"takeOld": "左側を採用",
+			"takeNew": "右側を採用",
+			"progress": "%2 件中 %1 件目の差分（%3 件処理済み）",
+			"progressSimple": "%1/%2 件の差分を処理済み",
+			"allResolved": "%1 件の差分をすべて処理しました",
+			"noDifference": "両側の内容は同じです",
+			"loading": "ファイルを読み込み中…",
+			"readFailed": "ファイルを読み込めません：%1"
+		},
 		"far": {
 			"title": "検索と置換",
 			"find": "検索",
@@ -317,7 +332,7 @@
 		},
 		"stackWidgetArea": {
 			"noFileOpened": "開いているファイルがありません",
-			"dragInFile": "タブを離してここへ移動します"
+			"dragInFile": "タブを離すとここへ移動します"
 		},
 		"toolWidgetArea": {
 			"noToolWidget": "表示できるツールがありません"
@@ -325,6 +340,15 @@
 		"bottomInfoWidget": {
 			"debugMessage": {
 				"prepared": "準備完了"
+			},
+			"transfer": {
+				"title": "合計",
+				"tooltip": "統一ファイルシステムの読み書き統計（↑ 書き出し / ↓ 読み込み）",
+				"local": "ローカル",
+				"current": "%1 を %2 中",
+				"idle": "進行中の操作はありません",
+				"queued": "あと %1 件のタスクが待機中",
+				"queuedNone": "待機中のタスクはありません"
 			},
 			"cursorInfo_s": "行 %1、列 %2（選択 %3）",
 			"cursorInfo": "行 %1、列 %2",
@@ -378,8 +402,8 @@
 				"pureAdd": "内容追加の提案",
 				"multiLineEdit": "複数行挿入の提案",
 				"blockRemove": "行削除の提案",
-				"scrollUp": "行 %1 へ上にスクロール",
-				"scrollDown": "行 %1 へ下にスクロール",
+				"scrollUp": "行 %1 まで上へスクロール",
+				"scrollDown": "行 %1 まで下へスクロール",
 				"accept": "受け入れる",
 				"reject": "拒否する"
 			},
@@ -411,13 +435,13 @@
 		},
 		"externalChange": {
 			"project": {
-				"title": "Project file modified outside the app",
-				"message": "The project file %1 was modified outside Yayin Story Studio. Discard the changes in this project and reload it from disk?",
-				"informative": "Reloading closes the current editor window (unsaved files are still asked about one by one), then reopens the project from what is on disk."
+				"title": "プロジェクトファイルが外部で変更されました",
+				"message": "プロジェクトファイル %1 が Yayin Story Studio の外部で変更されました。このプロジェクトの変更を破棄して、ディスクから再読み込みしますか？",
+				"informative": "再読み込みすると現在のエディターウィンドウを閉じ（未保存のファイルは 1 つずつ確認します）、ディスク上の内容でプロジェクトを開き直します。"
 			},
 			"reopenFailed": {
-				"title": "Failed to reload the project",
-				"message": "Could not reload the project file %1. Returning to the project page."
+				"title": "プロジェクトを再読み込みできませんでした",
+				"message": "プロジェクトファイル %1 を再読み込みできませんでした。プロジェクトページに戻ります。"
 			}
 		},
 		"renameDialog": {
@@ -427,7 +451,7 @@
 			"warning": {
 				"empty": "名前を空にすることはできません。名前を入力してください。",
 				"same": "新しい名前が古い名前と同じです。別の名前を入力してください。",
-				"exists": "同じディレクトリにこの名前のファイルが既に存在します。別の名前を選んでください。",
+				"exists": "同じフォルダーにこの名前のファイルが既に存在します。別の名前を選んでください。",
 				"invalid": "ファイル名が無効です。次の文字を含めることはできません：\\ / : * ? \" < > |",
 				"invalidPosix": "ファイル名が無効です。次の文字は使用できません: /",
 				"failed": "名前の変更に失敗しました: %1",
@@ -443,7 +467,7 @@
 			"desc": "フォルダー %1 に新しいフォルダーを作成しています。新しいフォルダーの名前を入力してください：",
 			"warning": {
 				"empty": "名前を空にすることはできません。名前を入力してください。",
-				"exists": "同じディレクトリにこの名前のフォルダーが既に存在します。別の名前を選んでください。",
+				"exists": "同じフォルダーにこの名前のフォルダーが既に存在します。別の名前を選んでください。",
 				"invalid": "フォルダー名が無効です。次の文字を含めることはできません：\\ / : * ? \" < > |"
 			}
 		},
@@ -452,7 +476,7 @@
 			"message": "バージョン%1、Tsing Yayinの作品です。Yayin Story StudioはProject Visindigoの一部であり、Yayin Story Playerから発展した新しいプロジェクトで、ASEユーザーに使いやすい開発環境を提供することを目的としています。"
 		},
 		"deleteProjectFile": {
-			"title": "プロジェクトメタファイルは削除できません",
+			"title": "プロジェクトのメタ情報ファイルは削除できません",
 			"message": "現在開いているプロジェクトのメタ情報ファイルは削除できません。プロジェクトを削除する場合は、プロジェクト選択ページに戻り、プロジェクトの削除を選択してください。"
 		},
 		"fileOperation": {
@@ -464,7 +488,7 @@
 		"deleteFile": {
 			"title": "削除の確認",
 			"message": "ファイルまたはフォルダー %1 を削除してもよろしいですか？削除された項目はシステムのごみ箱に移動されるため、ごみ箱から復元できます。",
-			"permanentMessage": "%1 のある場所にはゴミ箱がありません（リモートプロジェクトなど）。削除すると元に戻せません。続行しますか？"
+			"permanentMessage": "%1 のある場所にはごみ箱がありません（リモートプロジェクトなど）。削除すると元に戻せません。続行しますか？"
 		}
 	},
 	"colorThemeSettings": {
@@ -561,24 +585,24 @@
 			"message": "このプラグインが必要とする依存ライブラリが、すでに読み込まれている別のバージョンと競合しています。競合するプラグインを削除または更新してください。"
 		},
 		"EntryPointNotFound": {
-			"title": "入口が見つかりません",
-			"message": "プラグインに正しい入口関数が見つかりません。有効な Visindigo プラグインではない可能性があります。"
+			"title": "エントリーポイントが見つかりません",
+			"message": "プラグインに正しいエントリー関数が見つかりません。有効な Visindigo プラグインではない可能性があります。"
 		},
 		"ConstructorError": {
 			"title": "コンストラクターのエラー",
 			"message": "プラグインの生成時に例外が発生したか、空のオブジェクトが返されました。プラグインの作者に連絡してください。"
 		},
 		"IncompatibleABI": {
-			"title": "ABI が互換ではありません",
+			"title": "ABI に互換性がありません",
 			"message": "プラグインは現在のプログラムのコア ABI バージョンと互換ではありません。プラグインまたはプログラムを更新してください。"
 		},
 		"IncompatibleAPI": {
-			"title": "API が互換ではありません",
+			"title": "API に互換性がありません",
 			"message": "プラグインは現在のプログラムの API バージョンと互換ではありません。プラグインまたはプログラムを更新してください。"
 		},
 		"AlreadyLoaded": {
 			"title": "重複して読み込まれています",
-			"message": "同じ ID を持つプラグインがすでに読み込まれているため、この読み込みは省略されました。重複したプラグインファイルがないか確認してください。"
+			"message": "同じ ID を持つプラグインがすでに読み込まれているため、このプラグインは読み込まれませんでした。重複したプラグインファイルがないか確認してください。"
 		},
 		"DependencyNotFound": {
 			"title": "依存プラグインが見つかりません",

@@ -11,7 +11,7 @@
 			"language":{
 				"title":"語言",
 				"text":"選擇應用程式語言",
-				"zh_CN":"简体中文",
+				"zh_CN":"簡體中文",
 				"zh_TW":"繁體中文",
 				"en":"English",
 				"ja":"日本語",
@@ -99,7 +99,7 @@
 	},
 	"update": {
 		"newVersionAvailable": "有新版本可用！",
-		"newVersionAvailableDesc": "版本%1現已發佈，您目前使用的版本是%2。\n請參閱發佈日誌了解新版本的更新內容，並造訪官方網站下載最新版本。",
+		"newVersionAvailableDesc": "版本%1現已發佈，您目前使用的版本是%2。\n請參閱發佈日誌瞭解新版本的更新內容，並造訪官方網站下載最新版本。",
 		"newsLoadFailed": "未能從伺服器同步到新聞，請檢查您的網路連線並稍後再試。",
 		"installerUpdating": "正在更新 YSS 安裝程式",
 		"installerUpdatingDesc": "偵測到新版本的 YSS 安裝程式，正在更新並重新連線，請稍候..."
@@ -209,7 +209,10 @@
 		"recentUsed":"最近使用",
 		"openProjectFailed":{
 			"message":"開啟專案失敗",
+			"NotFound": "找不到專案設定檔案，它可能已被移動或刪除。",
+			"ReadFailed": "無法讀取專案設定檔案，請檢查存取權限或遠端連線狀態。",
 			"ParseError":"專案檔案解析失敗，可能是因為專案檔案存在語法錯誤或已經損壞。",
+			"InvalidConfig": "專案設定無效，缺少必要的欄位或欄位型別不正確。",
 			"InvaildConfig":"專案設定無效，缺少必要的欄位或欄位型別不正確。",
 			"UnknownError":"發生未知錯誤，無法開啟專案。"
 		},
@@ -237,12 +240,14 @@
 			"pluginAndPreferences": "外掛程式和偏好設定",
 			"colorThemeSettings": "程式碼語法著色設定",
 			"exit": "結束",
-			"documentation": "文件",
+			"documentation": "說明文件",
 			"about": "關於 Yayin Story Studio",
 			"projectConfig": "專案設定",
 			"showInExplorer": "在檔案總管中顯示",
 			"closeAll": "關閉全部",
-			"closeSaved": "關閉已儲存"
+			"closeSaved": "關閉已儲存",
+			"compareAsOld": "將其列為舊檔案進行比較",
+			"compareAsNew": "將其列為新檔案進行比較"
 		},
 		"edit": {
 			"title": "編輯",
@@ -265,8 +270,8 @@
 			"build": "建置專案",
 			"rebuild": "強制重新建置",
 			"clean": "清除建置",
-			"stepInto": "逐步",
-			"stepOver": "逐程序",
+			"stepInto": "逐步進入",
+			"stepOver": "逐步跳過",
 			"suspend": "暫停",
 			"resume": "繼續"
 		},
@@ -299,6 +304,16 @@
 			"closeAllTerminals": "關閉所有終端機",
 			"terminalName": "終端機 %1"
 		},
+		"codeDiff": {
+			"takeOld": "取左側",
+			"takeNew": "取右側",
+			"progress": "第 %1/%2 處差異（已處理 %3 處）",
+			"progressSimple": "已處理 %1/%2 處差異",
+			"allResolved": "已處理完全部 %1 處差異",
+			"noDifference": "兩側內容相同",
+			"loading": "正在讀取檔案…",
+			"readFailed": "無法讀取檔案：%1"
+		},
 		"far":{
 			"title": "尋找和取代",
 			"find": "尋找",
@@ -325,6 +340,15 @@
 		"bottomInfoWidget":{
 			"debugMessage": {
 				"prepared": "就緒"
+			},
+			"transfer": {
+				"title": "總計",
+				"tooltip": "統一檔案系統讀寫統計（↑ 寫出 / ↓ 讀入）",
+				"local": "本機",
+				"current": "正在對 %1 進行 %2",
+				"idle": "沒有進行中的操作",
+				"queued": "還有 %1 個工作在排隊",
+				"queuedNone": "沒有排隊的工作"
 			},
 			"cursorInfo_s": "行 %1，欄 %2（已選取 %3）",
 			"cursorInfo": "行 %1，欄 %2",
@@ -458,7 +482,7 @@
 		"fileOperation": {
 			"failed": {
 				"title": "操作失敗",
-				"message": "對 %1 的這項操作未能完成。請確認該檔案沒有被其他程式占用、權限足夠，而且磁碟還有剩餘空間。"
+				"message": "對 %1 的這項操作未能完成。請確認該檔案沒有被其他程式佔用、權限足夠，而且磁碟還有剩餘空間。"
 			}
 		},
 		"deleteFile": {
@@ -527,7 +551,7 @@
 		"message": "以下外掛程式未能正確載入，其ID與錯誤原因已羅列如下。您要繼續使用程式嗎？",
 		"pluginID": "外掛程式ID",
 		"reason": "失敗原因",
-		"count": "共發現 %1 個載入失敗的插件。",
+		"count": "共發現 %1 個載入失敗的外掛程式。",
 		"continue": "繼續使用",
 		"quit": "結束程式"
 	},
@@ -545,8 +569,8 @@
 			"message": "此外掛程式已被您在外掛程式設定中停用，因此不會載入。如需使用，請在外掛程式設定中重新啟用它。"
 		},
 		"PlatformNotSupported": {
-			"title": "平台不受支援",
-			"message": "此外掛程式不支援目前的作業系統或處理器架構。請向外掛程式作者索取適用於目前平台的版本。"
+			"title": "平臺不受支援",
+			"message": "此外掛程式不支援目前的作業系統或處理器架構。請向外掛程式作者索取適用於目前平臺的版本。"
 		},
 		"InvalidPluginBinary": {
 			"title": "外掛程式二進位檔無效",
@@ -603,7 +627,7 @@
 	},
 	"sshConnection": {
 		"title": "SSH 連線",
-		"subtitle": "為遠端專案提供登入與連線管理，密碼和金鑰不會被保存。",
+		"subtitle": "為遠端專案提供登入與連線管理，密碼和金鑰不會被儲存。",
 		"authentic": "連線身分",
 		"connect": "連線",
 		"disconnect": "中斷連線",

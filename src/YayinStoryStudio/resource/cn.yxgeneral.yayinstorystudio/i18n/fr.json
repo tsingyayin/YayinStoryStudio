@@ -209,7 +209,10 @@
 		"recentUsed": "Utilisés récemment",
 		"openProjectFailed": {
 			"message": "Échec de l'ouverture du projet",
+			"NotFound": "Le fichier de configuration du projet est introuvable. Il a peut-être été déplacé ou supprimé.",
+			"ReadFailed": "Impossible de lire le fichier de configuration du projet. Vérifiez les droits d'accès ou l'état de la connexion distante.",
 			"ParseError": "Échec de l'analyse du fichier de projet. Le fichier contient peut-être des erreurs de syntaxe ou est corrompu.",
+			"InvalidConfig": "Configuration de projet invalide : champs obligatoires manquants ou types de champs incorrects.",
 			"InvaildConfig": "Configuration de projet invalide : champs obligatoires manquants ou types de champs incorrects.",
 			"UnknownError": "Une erreur inconnue s'est produite, impossible d'ouvrir le projet."
 		},
@@ -242,7 +245,9 @@
 			"projectConfig": "Paramètres du projet",
 			"showInExplorer": "Afficher dans l'Explorateur",
 			"closeAll": "Tout fermer",
-			"closeSaved": "Fermer les enregistrés"
+			"closeSaved": "Fermer les enregistrés",
+			"compareAsOld": "Comparer comme ancien fichier",
+			"compareAsNew": "Comparer comme nouveau fichier"
 		},
 		"edit": {
 			"title": "Édition",
@@ -299,6 +304,16 @@
 			"closeAllTerminals": "Fermer tous les terminaux",
 			"terminalName": "Terminal %1"
 		},
+		"codeDiff": {
+			"takeOld": "Prendre à gauche",
+			"takeNew": "Prendre à droite",
+			"progress": "Différence %1 sur %2 (%3 résolue(s))",
+			"progressSimple": "%1 différence(s) sur %2 résolue(s)",
+			"allResolved": "Les %1 différences ont toutes été résolues",
+			"noDifference": "Les deux côtés sont identiques",
+			"loading": "Lecture des fichiers…",
+			"readFailed": "Impossible de lire le fichier : %1"
+		},
 		"far": {
 			"title": "Rechercher et remplacer",
 			"find": "Rechercher",
@@ -325,6 +340,15 @@
 		"bottomInfoWidget": {
 			"debugMessage": {
 				"prepared": "Prêt"
+			},
+			"transfer": {
+				"title": "Total",
+				"tooltip": "Statistiques d'échange du système de fichiers unifié (↑ écrit / ↓ lu)",
+				"local": "Local",
+				"current": "Traitement de %1 (%2)",
+				"idle": "Aucune opération en cours",
+				"queued": "%1 tâche(s) en attente",
+				"queuedNone": "Aucune tâche en attente"
 			},
 			"cursorInfo_s": "Ligne %1, colonne %2 (sélection %3)",
 			"cursorInfo": "Ligne %1, colonne %2",
@@ -411,13 +435,13 @@
 		},
 		"externalChange": {
 			"project": {
-				"title": "Project file modified outside the app",
-				"message": "The project file %1 was modified outside Yayin Story Studio. Discard the changes in this project and reload it from disk?",
-				"informative": "Reloading closes the current editor window (unsaved files are still asked about one by one), then reopens the project from what is on disk."
+				"title": "Fichier de projet modifié hors de l'application",
+				"message": "Le fichier de projet %1 a été modifié en dehors de Yayin Story Studio. Abandonner les modifications de ce projet et le recharger depuis le disque ?",
+				"informative": "Le rechargement ferme la fenêtre d'éditeur actuelle (les fichiers non enregistrés sont toujours demandés un par un), puis rouvre le projet avec le contenu du disque."
 			},
 			"reopenFailed": {
-				"title": "Failed to reload the project",
-				"message": "Could not reload the project file %1. Returning to the project page."
+				"title": "Impossible de recharger le projet",
+				"message": "Impossible de recharger le fichier de projet %1. Retour à la page du projet."
 			}
 		},
 		"renameDialog": {

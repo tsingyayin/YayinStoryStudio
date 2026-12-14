@@ -1,46 +1,46 @@
 {
 	"syntaxColorTheme": {
-		"PlainText": "素の文章",
+		"PlainText": "通常のテキスト",
 		"String": "文字列",
 		"Number": "数字",
 		"Boolean": "真偽値",
 		"Comment": "コメント",
 		"Keyword": "キーワード",
 		"Key": "キー",
-		"Anchor": "錨 / 別名",
-		"YamlTag": "YAML 印",
-		"XmlTag": "XML 印",
+		"Anchor": "アンカー / 別名",
+		"YamlTag": "YAML タグ",
+		"XmlTag": "XML タグ",
 		"Attribute": "属性名",
-		"CData": "CDATA 資料",
+		"CData": "CDATA データ",
 		"Entity": "実体",
 		"Header": "見出し",
 		"Section": "節"
 	},
 	"fileProvider": {
 		"json": {
-			"name": "JSON 情報ファイル",
-			"description": "空の JSON 情報（.json）を作ります。",
-			"tags": "情報; 設定; JSON"
+			"name": "JSON データファイル",
+			"description": "空の JSON データファイル（.json）を作成します。",
+			"tags": "データ; 設定; JSON"
 		},
 		"yaml": {
-			"name": "YAML 情報ファイル",
-			"description": "空の YAML 情報（.yaml）を作ります。",
-			"tags": "情報; 設定; YAML"
+			"name": "YAML データファイル",
+			"description": "空の YAML データファイル（.yaml）を作成します。",
+			"tags": "データ; 設定; YAML"
 		},
 		"xml": {
-			"name": "XML 標記ファイル",
-			"description": "空の XML 標記（.xml）を作ります。",
-			"tags": "標記; 情報; XML"
+			"name": "XML マークアップファイル",
+			"description": "空の XML マークアップファイル（.xml）を作成します。",
+			"tags": "マークアップ; データ; XML"
 		},
 		"toml": {
 			"name": "TOML 設定ファイル",
-			"description": "空の TOML 設定（.toml）を作ります。",
-			"tags": "設定; 情報; TOML"
+			"description": "空の TOML 設定ファイル（.toml）を作成します。",
+			"tags": "設定; データ; TOML"
 		},
 		"ini": {
 			"name": "INI 設定ファイル",
-			"description": "空の INI 設定（.ini）を作ります。",
-			"tags": "設定; 情報; INI"
+			"description": "空の INI 設定ファイル（.ini）を作成します。",
+			"tags": "設定; データ; INI"
 		}
 	}
 }

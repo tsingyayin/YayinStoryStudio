@@ -209,7 +209,10 @@
 		"recentUsed": "최근 사용",
 		"openProjectFailed": {
 			"message": "프로젝트를 열지 못했습니다",
+			"NotFound": "프로젝트 설정 파일을 찾을 수 없습니다. 이동되었거나 삭제되었을 수 있습니다.",
+			"ReadFailed": "프로젝트 설정 파일을 읽을 수 없습니다. 접근 권한이나 원격 연결 상태를 확인하세요.",
 			"ParseError": "프로젝트 파일을 구문 분석하지 못했습니다. 프로젝트 파일에 구문 오류가 있거나 손상되었을 수 있습니다.",
+			"InvalidConfig": "프로젝트 구성이 잘못되었습니다. 필수 필드가 없거나 필드 형식이 올바르지 않습니다.",
 			"InvaildConfig": "프로젝트 구성이 잘못되었습니다. 필수 필드가 없거나 필드 형식이 올바르지 않습니다.",
 			"UnknownError": "알 수 없는 오류가 발생하여 프로젝트를 열 수 없습니다."
 		},
@@ -242,7 +245,9 @@
 			"projectConfig": "프로젝트 설정",
 			"showInExplorer": "파일 탐색기에 표시",
 			"closeAll": "모두 닫기",
-			"closeSaved": "저장된 파일 닫기"
+			"closeSaved": "저장된 파일 닫기",
+			"compareAsOld": "이전 파일로 비교",
+			"compareAsNew": "새 파일로 비교"
 		},
 		"edit": {
 			"title": "편집",
@@ -299,6 +304,16 @@
 			"closeAllTerminals": "모든 터미널 닫기",
 			"terminalName": "터미널 %1"
 		},
+		"codeDiff": {
+			"takeOld": "왼쪽 적용",
+			"takeNew": "오른쪽 적용",
+			"progress": "%2개 차이 중 %1번째 (%3개 처리됨)",
+			"progressSimple": "%1/%2개 차이 처리됨",
+			"allResolved": "%1개 차이를 모두 처리했습니다",
+			"noDifference": "양쪽 내용이 같습니다",
+			"loading": "파일을 읽는 중…",
+			"readFailed": "파일을 읽을 수 없습니다: %1"
+		},
 		"far": {
 			"title": "찾기 및 바꾸기",
 			"find": "찾기",
@@ -325,6 +340,15 @@
 		"bottomInfoWidget": {
 			"debugMessage": {
 				"prepared": "준비됨"
+			},
+			"transfer": {
+				"title": "합계",
+				"tooltip": "통합 파일 시스템 읽기/쓰기 통계 (↑ 쓰기 / ↓ 읽기)",
+				"local": "로컬",
+				"current": "%1에 대해 %2 중",
+				"idle": "진행 중인 작업이 없습니다",
+				"queued": "%1개 작업이 대기 중입니다",
+				"queuedNone": "대기 중인 작업이 없습니다"
 			},
 			"cursorInfo_s": "줄 %1, 열 %2(선택됨 %3)",
 			"cursorInfo": "줄 %1, 열 %2",
@@ -411,13 +435,13 @@
 		},
 		"externalChange": {
 			"project": {
-				"title": "Project file modified outside the app",
-				"message": "The project file %1 was modified outside Yayin Story Studio. Discard the changes in this project and reload it from disk?",
-				"informative": "Reloading closes the current editor window (unsaved files are still asked about one by one), then reopens the project from what is on disk."
+				"title": "앱 외부에서 프로젝트 파일이 수정되었습니다",
+				"message": "프로젝트 파일 %1이(가) Yayin Story Studio 외부에서 수정되었습니다. 이 프로젝트의 변경 사항을 버리고 디스크에서 다시 읽어올까요?",
+				"informative": "다시 읽어오면 현재 편집기 창이 닫히고(저장하지 않은 파일은 하나씩 확인합니다) 디스크의 내용으로 프로젝트를 다시 엽니다."
 			},
 			"reopenFailed": {
-				"title": "Failed to reload the project",
-				"message": "Could not reload the project file %1. Returning to the project page."
+				"title": "프로젝트를 다시 읽어오지 못했습니다",
+				"message": "프로젝트 파일 %1을(를) 다시 읽어오지 못했습니다. 프로젝트 페이지로 돌아갑니다."
 			}
 		},
 		"renameDialog": {
@@ -629,22 +653,22 @@
 			"idle": "연결 안 됨"
 		},
 		"status": {
-			"needCredential": "%1 의 자격 증명을 입력한 뒤 연결하세요.",
+			"needCredential": "%1의 자격 증명을 입력한 뒤 연결하세요.",
 			"invalidAuthentic": "연결 식별자 형식이 올바르지 않습니다. user@host:port 형식이어야 합니다.",
 			"needPassword": "비밀번호를 입력하세요.",
 			"needKeyFile": "개인 키 파일을 선택하세요.",
 			"keyFileMissing": "개인 키 파일을 찾을 수 없습니다: %1",
-			"configRejected": "%1 의 연결 설정을 등록할 수 없습니다.",
-			"connecting": "%1 에 연결하는 중 ...",
-			"connected": "%1 에 연결되었습니다.",
-			"connectFailed": "%1 에 연결하지 못했습니다.",
-			"disconnected": "%1 에서 연결을 해제했습니다.",
-			"removed": "%1 의 연결 기록을 삭제했습니다.",
-			"needFingerprint": "%1 의 호스트 키 지문을 확인하세요.",
-			"fingerprintTrusted": "%1 의 호스트 키 지문을 저장했습니다.",
-			"fingerprintRejected": "취소했습니다. %1 은 연결되지 않은 상태로 유지됩니다.",
-			"hostKeyRejected": "%1 의 호스트 키가 거부되었습니다 (%2 %3).",
-			"alreadyReady": "%1 은 이미 연결되어 있습니다."
+			"configRejected": "%1의 연결 설정을 등록할 수 없습니다.",
+			"connecting": "%1에 연결하는 중 ...",
+			"connected": "%1에 연결되었습니다.",
+			"connectFailed": "%1에 연결하지 못했습니다.",
+			"disconnected": "%1에서 연결을 해제했습니다.",
+			"removed": "%1의 연결 기록을 삭제했습니다.",
+			"needFingerprint": "%1의 호스트 키 지문을 확인하세요.",
+			"fingerprintTrusted": "%1의 호스트 키 지문을 저장했습니다.",
+			"fingerprintRejected": "취소했습니다. %1은 연결되지 않은 상태로 유지됩니다.",
+			"hostKeyRejected": "%1의 호스트 키가 거부되었습니다 (%2 %3).",
+			"alreadyReady": "%1은 이미 연결되어 있습니다."
 		}
 	},
 	"fileTypeSettings": {

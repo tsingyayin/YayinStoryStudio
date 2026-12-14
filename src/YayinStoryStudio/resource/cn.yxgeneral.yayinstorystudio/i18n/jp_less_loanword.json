@@ -22,15 +22,15 @@
 				"fr": "フランス語"
 			},
 			"theme": {
-				"title": "配色テーマ",
-				"text": "アプリケーションの配色テーマを選択",
-				"dark": "暗色",
-				"light": "明色",
+				"title": "配色",
+				"text": "アプリケーションの配色を選択",
+				"dark": "暗い配色",
+				"light": "明るい配色",
 				"auto": "自動（システム設定に従う）"
 			},
 			"updateChannel": {
-				"title": "更新経路",
-				"text": "アプリケーションが使用する更新経路を選択します。正式版は正式版の更新のお知らせのみを受け取り、β版は正式版とβ版の更新のお知らせの両方を受け取り、技術プレビュー版は3つの版のすべての更新のお知らせを受け取ります。",
+				"title": "更新の受け取り方",
+				"text": "アプリケーションが使用する更新の受け取り方を選択します。正式版は正式版の更新のお知らせのみを受け取り、β版は正式版とβ版の更新のお知らせの両方を受け取り、技術プレビュー版は3つの版のすべての更新のお知らせを受け取ります。",
 				"release": "正式版",
 				"beta": "β版",
 				"tp": "技術プレビュー"
@@ -38,9 +38,9 @@
 		},
 		"appearance": {
 			"title": "全般の見た目",
-			"text": "画面の浮き窓の液体ガラス効果を調整し、ここでアプリの色のきせかえを選びます",
+			"text": "画面に浮かぶ窓の液体ガラス効果を調整し、ここでアプリケーションの配色を選びます",
 			"panelOpacity": {
-				"title": "メニュー下地の不透明度",
+				"title": "メニューの下地の不透明度",
 				"text": "メニュー自身が描く半透明の下地の強さ。低いほど背景のぼかしが透け、高いほど文字が読みやすくなります"
 			},
 			"borderRadius": {
@@ -84,7 +84,7 @@
 				"text": "ポインターが窓の縁に近づいたときの光"
 			},
 			"globalRim": {
-				"title": "全体の明かり",
+				"title": "全体の照明",
 				"text": "決まった光の向きで窓に明暗の縁を付けます"
 			}
 		},
@@ -99,7 +99,7 @@
 	},
 	"update": {
 		"newVersionAvailable": "新しいバージョンが利用可能です！",
-		"newVersionAvailableDesc": "バージョン%1が公開されました。現在使用しているバージョンは%2です。\n公開の記録で新バージョンの更新内容をご確認のうえ、公式サイトから最新版をダウンロードしてください。",
+		"newVersionAvailableDesc": "バージョン%1が公開されました。現在使用しているバージョンは%2です。\n新バージョンの内容は更新情報でご確認のうえ、公式サイトから最新版をダウンロードしてください。",
 		"newsLoadFailed": "サーバーからお知らせを取得できませんでした。通信環境を確認して、後でもう一度お試しください。",
 		"installerUpdating": "YSSインストーラーを更新しています",
 		"installerUpdatingDesc": "新しいバージョンのYSSインストーラーを検出しました。更新して再接続しています。しばらくお待ちください..."
@@ -107,52 +107,52 @@
 	"tooltips": {
 		"projectWin": {
 			"project": "クリックで詳細を表示、ダブルクリックでプロジェクトを開く",
-			"showInBrowser": "エクスプローラーでプロジェクトの場所を開く",
+			"showInBrowser": "エクスプローラーでプロジェクトのフォルダーを開く",
 			"delete": "一覧からプロジェクトを削除",
-			"createNewProject": "プロジェクトの雛形から新しいプロジェクトを作成",
+			"createNewProject": "プロジェクトのひな形から新しいプロジェクトを作成",
 			"openFolder": "Yayin Story Studioプロジェクトを開く",
-			"openRemoteProject": "遠隔 SSH ホストから既存のプロジェクトを開く",
+			"openRemoteProject": "ほかの端末の SSH ホストから既存のプロジェクトを開く",
 			"cloneFromGit": "指定したGitリポジトリのURLからプロジェクトを複製"
 		}
 	},
 	"project": {
 		"locate": {
 			"title": "プロジェクトの保存先を選ぶ",
-			"subtitle": "プロジェクトを作る場所を選び、次のページでテンプレートの項目を入力します。",
+			"subtitle": "プロジェクトを作る場所を選び、次のページでひな形の項目を入力します。",
 			"local": "この端末",
-			"remote": "遠隔",
-				"newFolder": "新規フォルダ",
+			"remote": "ほかの端末",
+				"newFolder": "新規フォルダー",
 				"newFolderDialog": {
-				    "title": "新規フォルダ",
-				    "text": "新しいフォルダの名前を入力してください。",
-				    "failedTitle": "フォルダを作れません",
-				    "failedMessage": "“%1”にフォルダを作れません。権限やつながり状態を確かめてください。"
+				    "title": "新規フォルダー",
+				    "text": "新しいフォルダーの名前を入力してください。",
+				    "failedTitle": "フォルダーを作れません",
+				    "failedMessage": "“%1”にフォルダーを作れません。権限や接続状態を確かめてください。"
 				},
 			"name": {
 				"title": "プロジェクト名",
-				"text": "プロジェクトのフォルダ名になります。使えない文字は置き換えます。"
+				"text": "プロジェクトのフォルダー名になります。使えない文字は置き換えます。"
 			},
 			"browse": "選ぶ...",
 			"addAuthentic": "SSH 接続の管理を開く",
-			"refresh": "読み直す",
-			"up": "親フォルダ",
-			"remoteLoading": "フォルダを読み込み中...",
-			"remoteEmpty": "このフォルダに下位フォルダはありません。",
-			"remoteNotConnected": "接続情報が正しくないか、まだつながっていません。先に SSH 接続のページでつないでください。",
-			"remoteTargetRequired": "先に遠隔のホストへつないで、使える保存先フォルダを選んでください。",
+			"refresh": "再読み込み",
+			"up": "親フォルダー",
+			"remoteLoading": "フォルダーを読み込み中...",
+			"remoteEmpty": "このフォルダーに下位フォルダーはありません。",
+			"remoteNotConnected": "接続情報が正しくないか、まだ接続されていません。先に SSH 接続のページで接続してください。",
+			"remoteTargetRequired": "先に接続先のホストへ接続して、使える保存先フォルダーを選んでください。",
 			"where": "プロジェクトは“%1”に作られます。",
 			"confirm": "次へ"
 		},
 		"openRemote": {
-			"title": "遠隔プロジェクトを開く",
-			"subtitle": "遠隔側に既にある YSS プロジェクト（project.yssp）を選びます。",
+			"title": "ほかの端末のプロジェクトを開く",
+			"subtitle": "ほかの端末に既にある YSS プロジェクト（project.yssp）を選びます。",
 			"open": "開く",
 			"selected": "“%1”を開きます。",
 			"none": "一覧からプロジェクトのファイルを選んでください。"
 		},
 		"create": {
 			"exists": {
-				"title": "プロジェクトのフォルダが既にあります",
+				"title": "プロジェクトのフォルダーが既にあります",
 				"message": "“%1”は既にあるか、空ではありません。ここに新しいプロジェクトは作れません。"
 			},
 			"failed": {
@@ -174,7 +174,7 @@
 				"message": "ファイル名は空にできず、パス区切り文字を含めることもできません。"
 			}
 		},
-		"remoteInfoUnavailable": "（未接続時は見えません）",
+		"remoteInfoUnavailable": "（未接続時は表示されません）",
 		"author": "作者",
 		"description": "説明",
 		"debugServer": "デバッグサーバー",
@@ -185,7 +185,7 @@
 		"createTime": "作成日時",
 		"size": "容量",
 		"calculating": "計算中...",
-		"remoteSizeUnavailable": "（遠隔プロジェクトでは計算されません）",
+		"remoteSizeUnavailable": "（ほかの端末のプロジェクトでは計算されません）",
 		"showInBrowser": "エクスプローラーで表示",
 		"delete": "プロジェクトを削除",
 		"deleteConfirm": "Yayin Story Studioは現在、プロジェクトをごみ箱へ安全に削除する機能に対応していません。\nそのため、安全のため、OKを押してもプロジェクトは一覧から削除されるだけです。\n後でエクスプローラーでプロジェクトを手動で削除できます。\n\n続行しますか？",
@@ -193,11 +193,11 @@
 		"createNewProject": "新しいプロジェクトを作成",
 		"createNewFile": "新しいファイルを作成",
 		"openFolder": "プロジェクトを開く",
-		"openRemoteProject": "遠隔プロジェクトを開く",
+		"openRemoteProject": "ほかの端末のプロジェクトを開く",
 		"openYSSProject": "YSSプロジェクトを開く",
 		"cloneFromGit": "Gitから複製",
-		"createFromTemplate": "雛形から作成",
-		"searchWithTags": "タグで雛形を検索",
+		"createFromTemplate": "ひな形から作成",
+		"searchWithTags": "タグでひな形を検索",
 		"projectVersionTooNew": {
 			"title": "プロジェクトが新しすぎます",
 			"message": "プロジェクト「%1」は未知の新しいバージョンのプロジェクトです。現在のバージョンで開くと、データが失われたり正常に使用できなくなったりする可能性があります。プロジェクトのデータの控えを取ってあることをご確認ください。\n\nプロジェクトを開く操作を続けますか？"
@@ -209,8 +209,11 @@
 		"recentUsed": "最近使用",
 		"openProjectFailed": {
 			"message": "プロジェクトを開けませんでした",
-			"ParseError": "プロジェクトの情報を読み取れませんでした。書式に誤りがあるか、破損している可能性があります。",
-			"InvaildConfig": "プロジェクト構成が無効です。必須の項目がないか、項目の型が正しくありません。",
+			"NotFound": "プロジェクトの設定ファイルが見つかりません。移動または削除された可能性があります。",
+			"ReadFailed": "プロジェクトの設定ファイルを読めません。アクセス権限や接続状態を確かめてください。",
+			"ParseError": "プロジェクトのファイルを解析できませんでした。構文に誤りがあるか、破損している可能性があります。",
+			"InvalidConfig": "プロジェクトの構成が正しくありません。必要な項目がないか、項目の型が正しくありません。",
+			"InvaildConfig": "プロジェクトの構成が正しくありません。必要な項目がないか、項目の型が正しくありません。",
 			"UnknownError": "不明なエラーが発生し、プロジェクトを開けませんでした。"
 		},
 		"requiredPluginsNotAvailable": {
@@ -242,7 +245,9 @@
 			"projectConfig": "プロジェクト設定",
 			"showInExplorer": "エクスプローラーで表示",
 			"closeAll": "すべて閉じる",
-			"closeSaved": "保存済みを閉じる"
+			"closeSaved": "保存済みを閉じる",
+			"compareAsOld": "古い側のファイルとして比べる",
+			"compareAsNew": "新しい側のファイルとして比べる"
 		},
 		"edit": {
 			"title": "編集",
@@ -250,8 +255,8 @@
 			"redo": "やり直す",
 			"cut": "切り取り",
 			"copy": "コピー",
-			"copyPath": "場所をコピー",
-			"copyName": "名前をコピー",
+			"copyPath": "ファイルの場所をコピー",
+			"copyName": "ファイル名をコピー",
 			"paste": "貼り付け",
 			"selectAll": "すべて選択",
 			"findAndReplace": "検索と置換"
@@ -263,17 +268,17 @@
 			"stop": "停止",
 			"restart": "再起動",
 			"build": "プロジェクトをビルド",
-			"rebuild": "強制的に作り直す",
+			"rebuild": "強制的に再構築",
 			"clean": "ビルド結果を消去",
-			"stepInto": "中へ入る",
+			"stepInto": "内部へ進む",
 			"stepOver": "またいで進む",
 			"suspend": "一時停止",
 			"resume": "再開"
 		},
 		"view": {
 			"title": "表示",
-			"resourceBrowser": "資源参照",
-			"messageViewer": "お知らせ表示",
+			"resourceBrowser": "ファイル一覧",
+			"messageViewer": "お知らせ一覧",
 			"pluginTools": "プラグインツール",
 			"fullScreenToggle": "全画面切り替え",
 			"noTools": "表示できるツールがありません"
@@ -281,7 +286,7 @@
 	},
 	"editor": {
 		"messageViewer": {
-			"title": "お知らせ表示",
+			"title": "お知らせ一覧",
 			"error": "エラー",
 			"warning": "警告",
 			"info": "情報",
@@ -298,6 +303,16 @@
 			"closeOtherTerminals": "他のターミナルを閉じる",
 			"closeAllTerminals": "すべてのターミナルを閉じる",
 			"terminalName": "ターミナル %1"
+		},
+		"codeDiff": {
+			"takeOld": "左側を取る",
+			"takeNew": "右側を取る",
+			"progress": "%2 か所中 %1 か所目の違い（%3 か所を処理済み）",
+			"progressSimple": "%1/%2 か所の違いを処理済み",
+			"allResolved": "%1 か所の違いをすべて処理しました",
+			"noDifference": "左右の内容は同じです",
+			"loading": "ファイルを読み込み中…",
+			"readFailed": "ファイルを読めません：%1"
 		},
 		"far": {
 			"title": "検索と置換",
@@ -316,8 +331,8 @@
 			"matchCount": "合計 %1"
 		},
 		"stackWidgetArea": {
-			"noFileOpened": "何も開かれていません",
-			"dragInFile": "札を離してここへ移動します"
+			"noFileOpened": "開いているファイルがありません",
+			"dragInFile": "タブを離すとここへ移動します"
 		},
 		"toolWidgetArea": {
 			"noToolWidget": "表示できるツールがありません"
@@ -325,6 +340,15 @@
 		"bottomInfoWidget": {
 			"debugMessage": {
 				"prepared": "準備完了"
+			},
+			"transfer": {
+				"title": "合計",
+				"tooltip": "統一ファイルシステムの読み書きの統計（↑ 書き出し / ↓ 読み込み）",
+				"local": "この端末",
+				"current": "%1 を %2 中",
+				"idle": "進行中の操作はありません",
+				"queued": "あと %1 件の処理が待っています",
+				"queuedNone": "待っている処理はありません"
 			},
 			"cursorInfo_s": "行 %1、列 %2（選択 %3）",
 			"cursorInfo": "行 %1、列 %2",
@@ -374,16 +398,16 @@
 				"all": "すべての候補"
 			},
 			"suggestion":{
-				"inlineEdit": "行全体入れ替えの提案",
+				"inlineEdit": "行全体の置換の提案",
 				"pureAdd": "内容追加の提案",
 				"multiLineEdit": "複数行挿入の提案",
 				"blockRemove": "行削除の提案",
-				"scrollUp": "行 %1 へ上へ送る",
-				"scrollDown": "行 %1 へ下へ送る",
+				"scrollUp": "行 %1 まで上へ送る",
+				"scrollDown": "行 %1 まで下へ送る",
 				"accept": "受け入れる",
-				"reject": "断る"
+				"reject": "拒否する"
 			},
-			"inlayHintVisible": "行内の手掛かり",
+			"inlayHintVisible": "行内のヒント",
 			"hintSettings": "ヒント設定",
 			"completerLevel": "補完の段階"
 		},
@@ -411,13 +435,13 @@
 		},
 		"externalChange": {
 			"project": {
-				"title": "Project file modified outside the app",
-				"message": "The project file %1 was modified outside Yayin Story Studio. Discard the changes in this project and reload it from disk?",
-				"informative": "Reloading closes the current editor window (unsaved files are still asked about one by one), then reopens the project from what is on disk."
+				"title": "プロジェクトのファイルが外部で変更されました",
+				"message": "プロジェクトのファイル %1 が Yayin Story Studio の外で変更されました。このプロジェクトの変更を捨てて、ディスクから再読み込みしますか？",
+				"informative": "再読み込みすると現在の編集画面を閉じ（保存していないファイルは 1 つずつ確認します）、ディスク上の内容でプロジェクトを開き直します。"
 			},
 			"reopenFailed": {
-				"title": "Failed to reload the project",
-				"message": "Could not reload the project file %1. Returning to the project page."
+				"title": "プロジェクトを再読み込みできませんでした",
+				"message": "プロジェクトのファイル %1 を再読み込みできませんでした。プロジェクトのページに戻ります。"
 			}
 		},
 		"renameDialog": {
@@ -464,7 +488,7 @@
 		"deleteFile": {
 			"title": "削除の確認",
 			"message": "ファイルまたはフォルダー %1 を削除してもよろしいですか？削除された項目はシステムのごみ箱に移動されるため、ごみ箱から復元できます。",
-			"permanentMessage": "%1 のある場所にはゴミ箱がありません（遠隔のプロジェクトなど）。削除すると元に戻せません。続行しますか？"
+			"permanentMessage": "%1 のある場所にはごみ箱がありません（ほかの端末のプロジェクトなど）。削除すると元に戻せません。続行しますか？"
 		}
 	},
 	"colorThemeSettings": {
@@ -486,7 +510,7 @@
 			"message": "配色「%1」を削除してもよろしいですか？この操作は元に戻せません。"
 		},
 		"font": "書体",
-		"preview": "試し表示",
+		"preview": "見本表示",
 		"textColor": "文字の色",
 		"bgColor": "背景色",
 		"bgColorEnabled": "背景色を使用",
@@ -514,13 +538,13 @@
 	},
 	"agent": {
 		"title": "Visindigo Agent 会話",
-		"placeholder": "文を書き入れ、Enter で送り、Shift+Enter で改行",
-		"send": "送る",
-		"ready": "使える状態です。いまの機種：%1",
+		"placeholder": "メッセージを入力し、Enter で送信、Shift+Enter で改行",
+		"send": "送信",
+		"ready": "準備完了。現在のモデル：%1",
 		"generating": "生成中…",
-		"reasoning": "考えの道筋",
+		"reasoning": "思考の流れ",
 		"runError": "実行に失敗しました：%1",
-		"configError": "机の上（デスクトップ）の機種設定を読めませんでした：%1"
+		"configError": "デスクトップ上のモデル設定を読み込めませんでした：%1"
 	},
 	"pluginLoadFaultDialog": {
 		"title": "プラグインの読み込みに失敗しました",
@@ -541,16 +565,16 @@
 			"message": "プラグインは正しく読み込まれました。"
 		},
 		"Deactivated": {
-			"title": "無効にされています",
-			"message": "このプラグインはプラグイン設定で無効にされているため、読み込まれません。使用するにはプラグイン設定で再び有効にしてください。"
+			"title": "無効化されています",
+			"message": "このプラグインはプラグイン設定で無効化されているため、読み込まれません。使用するにはプラグイン設定で再び有効にしてください。"
 		},
 		"PlatformNotSupported": {
 			"title": "対応していない環境です",
-			"message": "このプラグインは現在の基本ソフトウェアまたは CPU の種類に対応していません。プラグインの作者に現在の環境向けのものを依頼してください。"
+			"message": "このプラグインは現在の OS または CPU の種類に対応していません。プラグインの作者に現在の環境向けの版を依頼してください。"
 		},
 		"InvalidPluginBinary": {
 			"title": "プラグイン本体が無効です",
-			"message": "プラグインの本体を Visindigo プラグインとして正しく見分けられません。古すぎてまったく読み込めないか、別の原因で壊れている可能性があります。このプラグインを入れ直してください。"
+			"message": "プラグインの本体を Visindigo プラグインとして正しく識別できません。古すぎてまったく読み込めないか、別の原因で壊れている可能性があります。このプラグインを入れ直してください。"
 		},
 		"InvalidDependLib": {
 			"title": "依存ライブラリが無効です",
@@ -561,20 +585,20 @@
 			"message": "このプラグインに必要な依存ライブラリが、既に読み込まれている別の版と衝突しています。衝突するプラグインを外すか更新してください。"
 		},
 		"EntryPointNotFound": {
-			"title": "入口が見つかりません",
-			"message": "プラグインに正しい入口の関数が見つかりません。有効な Visindigo プラグインではない可能性があります。"
+			"title": "入口の関数が見つかりません",
+			"message": "プラグインに正しい入口となる関数が見つかりません。有効な Visindigo プラグインではない可能性があります。"
 		},
 		"ConstructorError": {
 			"title": "生成時のエラー",
 			"message": "プラグインの生成時に例外が発生したか、空のオブジェクトが返されました。プラグインの作者に連絡してください。"
 		},
 		"IncompatibleABI": {
-			"title": "ABI が合いません",
-			"message": "プラグインは現在のプログラムの核心部の ABI 版と合いません。プラグインまたはプログラムを更新してください。"
+			"title": "ABI に互換性がありません",
+			"message": "プラグインは現在のプログラム本体の ABI 版と互換性がありません。プラグインまたはプログラムを更新してください。"
 		},
 		"IncompatibleAPI": {
-			"title": "API が合いません",
-			"message": "プラグインは現在のプログラムの API 版と合いません。プラグインまたはプログラムを更新してください。"
+			"title": "API に互換性がありません",
+			"message": "プラグインは現在のプログラムの API の版と互換性がありません。プラグインまたはプログラムを更新してください。"
 		},
 		"AlreadyLoaded": {
 			"title": "重複して読み込まれています",
@@ -589,12 +613,12 @@
 			"message": "このプラグインが依存する他のプラグインの読み込みに失敗しました。先にそのプラグインの読み込みの問題を解決してください。"
 		},
 		"DependencyDeactivated": {
-			"title": "依存プラグインが無効にされています",
-			"message": "このプラグインが依存する他のプラグインが無効にされています。依存するプラグインを有効にするか、このプラグインも無効にしてください。"
+			"title": "依存プラグインが無効化されています",
+			"message": "このプラグインが依存する他のプラグインが無効化されています。依存するプラグインを有効にするか、このプラグインも無効にしてください。"
 		},
 		"MetadataNotFound": {
 			"title": "メタデータが見つかりません",
-			"message": "プラグインのメタデータが見つからず、プラグインを見分けられません。プラグインを入れ直してください。"
+			"message": "プラグインのメタデータが見つからず、プラグインを識別できません。プラグインを入れ直してください。"
 		},
 		"MetadataNotSame": {
 			"title": "メタデータが一致しません",
@@ -603,7 +627,7 @@
 	},
 	"sshConnection": {
 		"title": "SSH 接続",
-		"subtitle": "リモート先のプロジェクトの接続をここで管理します。パスワードと鍵は保存されません。",
+		"subtitle": "ほかの端末のプロジェクトの接続と認証をここで管理します。パスワードと鍵は保存されません。",
 		"authentic": "接続識別子",
 		"connect": "接続",
 		"disconnect": "切断",
@@ -656,11 +680,11 @@
 		"moveDown": "下へ",
 		"resetOrder": "既定の順序に戻す",
 		"singleServerHint": "このファイルの種類は開き方が一つしかないため、順序を変えられません。",
-		"noServerHint": "このファイルの種類を開けるものがありません。"
+		"noServerHint": "このファイルの種類を開ける機能がありません。"
 	},
 	"stackTag": {
 		"reopenWith": "開き方を指定して開き直す",
-		"reopenWithDescription": "「%1」を開くものを選択：",
+		"reopenWithDescription": "「%1」を開く機能を選択：",
 		"reopenWithReset": "既定の方法で開き直す"
 	}
 }

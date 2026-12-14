@@ -1,7 +1,7 @@
 {
 	"general": {
 		"fileName": "ファイル名",
-		"about": "情報",
+		"about": "バージョン情報",
 		"abort": "中止",
 		"active": "アクティブ",
 		"add": "追加",

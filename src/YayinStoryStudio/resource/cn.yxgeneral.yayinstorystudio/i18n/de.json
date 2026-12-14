@@ -31,7 +31,7 @@
 			"updateChannel": {
 				"title": "Update-Kanal",
 				"text": "Wählen Sie den von der Anwendung verwendeten Update-Kanal. Die stabile Version akzeptiert nur stabile Update-Meldungen; die Beta-Version akzeptiert sowohl stabile als auch Beta-Update-Meldungen; die technische Vorschauversion akzeptiert alle Update-Meldungen der drei Versionen.",
-				"release": "Stable",
+				"release": "Stabil",
 				"beta": "Beta",
 				"tp": "Technische Vorschau"
 			}
@@ -118,15 +118,15 @@
 	"project": {
 		"locate": {
 			"title": "Projektspeicherort wählen",
-			"subtitle": "Wähle, wo das Projekt erstellt wird, und fülle auf der nächsten Seite die Vorlagenoptionen aus.",
+			"subtitle": "Wählen Sie, wo das Projekt erstellt wird, und füllen Sie auf der nächsten Seite die Vorlagenoptionen aus.",
 			"local": "Lokal",
 			"remote": "Remote",
 				"newFolder": "Neuer Ordner",
 				"newFolderDialog": {
 				    "title": "Neuer Ordner",
-				    "text": "Gib einen Namen für den neuen Ordner ein.",
+				    "text": "Geben Sie einen Namen für den neuen Ordner ein.",
 				    "failedTitle": "Ordner kann nicht erstellt werden",
-				    "failedMessage": "In “%1” kann kein Ordner erstellt werden. Prüfe Berechtigungen oder den Verbindungsstatus."
+				    "failedMessage": "In “%1” kann kein Ordner erstellt werden. Prüfen Sie Berechtigungen oder den Verbindungsstatus."
 				},
 			"name": {
 				"title": "Projektname",
@@ -138,17 +138,17 @@
 			"up": "Übergeordnet",
 			"remoteLoading": "Verzeichnis wird gelesen...",
 			"remoteEmpty": "Keine Unterordner in diesem Verzeichnis.",
-			"remoteNotConnected": "Die Verbindungsidentität ist ungültig oder nicht verbunden. Stelle die Verbindung zuerst auf der SSH-Seite her.",
-			"remoteTargetRequired": "Stelle zuerst eine Verbindung zum Remote-Host her und wähle einen nutzbaren Zielordner.",
+			"remoteNotConnected": "Die Verbindungsidentität ist ungültig oder nicht verbunden. Stellen Sie die Verbindung zuerst auf der SSH-Seite her.",
+			"remoteTargetRequired": "Stellen Sie zuerst eine Verbindung zum Remote-Host her und wählen Sie einen nutzbaren Zielordner.",
 			"where": "Das Projekt wird unter “%1” erstellt.",
 			"confirm": "Weiter"
 		},
 		"openRemote": {
 			"title": "Remote-Projekt öffnen",
-			"subtitle": "Wähle ein bereits auf einem Remote-Host liegendes YSS-Projekt (project.yssp).",
+			"subtitle": "Wählen Sie ein bereits auf einem Remote-Host liegendes YSS-Projekt (project.yssp).",
 			"open": "Öffnen",
 			"selected": "“%1” wird geöffnet.",
-			"none": "Wähle eine Projektdatei in der Liste."
+			"none": "Wählen Sie eine Projektdatei in der Liste."
 		},
 		"create": {
 			"exists": {
@@ -157,7 +157,7 @@
 			},
 			"failed": {
 				"title": "Projekt konnte nicht erstellt werden",
-				"message": "Projekt “%1” kann nicht erstellt werden. Prüfe, ob der Zielort existiert und beschreibbar ist."
+				"message": "Projekt “%1” kann nicht erstellt werden. Prüfen Sie, ob der Zielort existiert und beschreibbar ist."
 			}
 		},
 		"newFile": {
@@ -209,7 +209,10 @@
 		"recentUsed": "Zuletzt verwendet",
 		"openProjectFailed": {
 			"message": "Projekt konnte nicht geöffnet werden",
+			"NotFound": "Die Projektkonfigurationsdatei wurde nicht gefunden. Sie wurde möglicherweise verschoben oder gelöscht.",
+			"ReadFailed": "Die Projektkonfigurationsdatei konnte nicht gelesen werden. Prüfen Sie die Zugriffsrechte oder die Remote-Verbindung.",
 			"ParseError": "Die Projektdatei konnte nicht analysiert werden. Möglicherweise enthält sie Syntaxfehler oder ist beschädigt.",
+			"InvalidConfig": "Ungültige Projektkonfiguration: Pflichtfelder fehlen oder Feldtypen sind falsch.",
 			"InvaildConfig": "Ungültige Projektkonfiguration: Pflichtfelder fehlen oder Feldtypen sind falsch.",
 			"UnknownError": "Ein unbekannter Fehler ist aufgetreten. Das Projekt konnte nicht geöffnet werden."
 		},
@@ -242,7 +245,9 @@
 			"projectConfig": "Projekteinstellungen",
 			"showInExplorer": "Im Datei-Explorer anzeigen",
 			"closeAll": "Alle schließen",
-			"closeSaved": "Gespeicherte schließen"
+			"closeSaved": "Gespeicherte schließen",
+			"compareAsOld": "Als alte Datei vergleichen",
+			"compareAsNew": "Als neue Datei vergleichen"
 		},
 		"edit": {
 			"title": "Bearbeiten",
@@ -299,6 +304,16 @@
 			"closeAllTerminals": "Alle Terminals schließen",
 			"terminalName": "Terminal %1"
 		},
+		"codeDiff": {
+			"takeOld": "Linke Seite übernehmen",
+			"takeNew": "Rechte Seite übernehmen",
+			"progress": "Unterschied %1 von %2 (%3 behoben)",
+			"progressSimple": "%1 von %2 Unterschieden behoben",
+			"allResolved": "Alle %1 Unterschiede behoben",
+			"noDifference": "Beide Seiten sind identisch",
+			"loading": "Dateien werden gelesen…",
+			"readFailed": "Datei konnte nicht gelesen werden: %1"
+		},
 		"far": {
 			"title": "Suchen und Ersetzen",
 			"find": "Suchen",
@@ -325,6 +340,15 @@
 		"bottomInfoWidget": {
 			"debugMessage": {
 				"prepared": "Bereit"
+			},
+			"transfer": {
+				"title": "Gesamt",
+				"tooltip": "Statistik des einheitlichen Dateisystems (↑ geschrieben / ↓ gelesen)",
+				"local": "Lokal",
+				"current": "%1 wird verarbeitet (%2)",
+				"idle": "Kein Vorgang läuft",
+				"queued": "%1 Aufgabe(n) in der Warteschlange",
+				"queuedNone": "Keine Aufgaben in der Warteschlange"
 			},
 			"cursorInfo_s": "Zeile %1, Spalte %2 (ausgewählt %3)",
 			"cursorInfo": "Zeile %1, Spalte %2",
@@ -411,13 +435,13 @@
 		},
 		"externalChange": {
 			"project": {
-				"title": "Project file modified outside the app",
-				"message": "The project file %1 was modified outside Yayin Story Studio. Discard the changes in this project and reload it from disk?",
-				"informative": "Reloading closes the current editor window (unsaved files are still asked about one by one), then reopens the project from what is on disk."
+				"title": "Projektdatei außerhalb der Anwendung geändert",
+				"message": "Die Projektdatei %1 wurde außerhalb von Yayin Story Studio geändert. Die Änderungen in diesem Projekt verwerfen und neu von der Festplatte laden?",
+				"informative": "Beim Neuladen wird das aktuelle Editorfenster geschlossen (nicht gespeicherte Dateien werden weiterhin einzeln abgefragt) und das Projekt anschließend mit dem Inhalt auf der Festplatte neu geöffnet."
 			},
 			"reopenFailed": {
-				"title": "Failed to reload the project",
-				"message": "Could not reload the project file %1. Returning to the project page."
+				"title": "Projekt konnte nicht neu geladen werden",
+				"message": "Die Projektdatei %1 konnte nicht neu geladen werden. Sie kehren zur Projektseite zurück."
 			}
 		},
 		"renameDialog": {
