@@ -58,15 +58,15 @@
   <PropertyGroup Label="UserMacros" />
   <PropertyGroup Condition="'$(Configuration)|$(Platform)' == 'Debug|x64'">
     <IncludePath>$(SolutionDir)src\Visindigo;$(SolutionDir)src\YSSCore;$(SolutionDir)src\VIAgent;$(IncludePath)</IncludePath>
-    <LibraryPath>$(VC_LibraryPath_x64);$(WindowsSDK_LibraryPath_x64);$(SolutionDir)$(Platform)\$(Configuration)</LibraryPath>
-    <OutDir>$(SolutionDir)$(Platform)\$(Configuration)\</OutDir>
+    <LibraryPath>$(VC_LibraryPath_x64);$(WindowsSDK_LibraryPath_x64);$(SolutionDir)$(Platform)\0.18\$(Configuration)</LibraryPath>
+    <OutDir>$(SolutionDir)$(Platform)\0.18\$(Configuration)\</OutDir>
     <PreBuildEventUseInBuild>true</PreBuildEventUseInBuild>
     <PostBuildEventUseInBuild>true</PostBuildEventUseInBuild>
   </PropertyGroup>
   <PropertyGroup Condition="'$(Configuration)|$(Platform)' == 'Release|x64'">
     <IncludePath>$(VC_IncludePath);$(WindowsSDK_IncludePath);$(SolutionDir)src\Visindigo;$(SolutionDir)src\YSSCore;$(SolutionDir)src\VIAgent;</IncludePath>
-    <LibraryPath>$(LibraryPath);$(SolutionDir)$(Platform)\$(Configuration)</LibraryPath>
-    <OutDir>$(SolutionDir)$(Platform)\$(Configuration)\</OutDir>
+    <LibraryPath>$(LibraryPath);$(SolutionDir)$(Platform)\0.18\$(Configuration)</LibraryPath>
+    <OutDir>$(SolutionDir)$(Platform)\0.18\$(Configuration)\</OutDir>
     <PreBuildEventUseInBuild>true</PreBuildEventUseInBuild>
     <PostBuildEventUseInBuild>false</PostBuildEventUseInBuild>
   </PropertyGroup>
@@ -97,7 +97,7 @@
   -->
   <ItemDefinitionGroup>
     <PreBuildEvent>
-      <Command>if exist "$(ASERStudioProject)" "$(MSBuildBinPath)\MSBuild.exe" "$(ASERStudioProject)" /t:Build /nologo /v:m /p:Configuration=$(Configuration) /p:Platform=$(Platform) /p:YSSRoot=$(SolutionDir). /p:YSSLibDir=$(SolutionDir)$(Platform)\$(Configuration) "/p:QtMsBuild=$(QtMsBuild)"</Command>
+      <Command>if exist "$(ASERStudioProject)" "$(MSBuildBinPath)\MSBuild.exe" "$(ASERStudioProject)" /t:Build /nologo /v:m /p:Configuration=$(Configuration) /p:Platform=$(Platform) /p:YSSRoot=$(SolutionDir). /p:YSSLibDir=$(SolutionDir)$(Platform)\0.18\$(Configuration) "/p:QtMsBuild=$(QtMsBuild)"</Command>
       <Message>Building ASER Studio plugin</Message>
       <StdOutEncoding>UTF-8</StdOutEncoding>
       <StdErrEncoding>UTF-8</StdErrEncoding>
