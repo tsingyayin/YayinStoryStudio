@@ -15,6 +15,7 @@
 #include <Network/SftpRequest.h>
 #include <Network/SshPath.h>
 #include <optional>
+#include "General/private/YSSUnifiedFileSystemPrivate_p.h"
 #include "General/private/YSSUnifiedFileSystem_p.h"
 
 namespace {
@@ -50,10 +51,9 @@ namespace {
 
 	// 连接不可用时统一用这一条错误：配置可能没问题，只是需要重新登录。
 	YSSCore::General::YSSFileError notConnectedError() {
-		YSSCore::General::YSSFileError error;
-		error.setType(YSSCore::General::YSSFileError::ErrorType::NeedsCredentials);
-		error.setMessage(QStringLiteral("The SSH filesystem is not connected"));
-		return error;
+		return YSSCore::__Private__::makeFileError(
+			YSSCore::General::YSSFileError::ErrorType::NeedsCredentials,
+			QStringLiteral("The SSH filesystem is not connected"));
 	}
 
 	YSSCore::General::YSSFileError mapSshError(const Visindigo::Network::SshError& source) {
@@ -169,10 +169,9 @@ namespace {
 		entries.reserve(source.size());
 		for (const Visindigo::Network::SftpEntry& item : source) {
 			// SFTP 的目录项包含 POSIX 的 "." 与 ".."，它们不是可操作的文件项；
-			// 原样返回会让空目录看起来非空，也会在界面上显示点项。
-			if (item.Name.isEmpty() || item.Name == QLatin1String(".")
-				|| item.Name == QLatin1String("..") || item.Name.contains(QChar('/'))
-				|| item.Name.contains(QChar('\0'))) {
+			// 原样返回会让空目录看起来非空，也会在界面上显示点项。其余名字必须
+			// 是单一叶子名，带分隔符或 NUL 的项直接丢弃。
+			if (!YSSCore::__Private__::isSafeLeafName(item.Name)) {
 				continue;
 			}
 			YSSCore::General::YSSFileEntry entry;
@@ -208,11 +207,15 @@ namespace {
 	class SshRemoveWalker : public QObject {
 	public:
 		using Done = std::function<void(const std::optional<Visindigo::Network::SshError>&)>;
+		struct WalkStep {
+			QString Path;
+			// 为真表示"子项都处理完了，把这层目录 rmdir 掉"。
+			bool Close = false;
+		};
 	public:
 		SshRemoveWalker(Visindigo::Network::SshSession* session, const QString& root, Done done, QObject* parent)
 			: QObject(parent), Session(session), DoneFn(std::move(done)) {
-			// pair 的 second 为 true 表示"子项都处理完了，把这层目录 rmdir 掉"。
-			this->Steps.append(qMakePair(root, false));
+			this->Steps.append(WalkStep{ root, false });
 		}
 		void start() {
 			this->step();
@@ -223,12 +226,12 @@ namespace {
 				this->finish(std::nullopt);
 				return;
 			}
-			const QPair<QString, bool> item = this->Steps.takeLast();
-			if (item.second) {
-				this->submitRmdir(item.first);
+			const WalkStep item = this->Steps.takeLast();
+			if (item.Close) {
+				this->submitRmdir(item.Path);
 				return;
 			}
-			this->submitInspect(item.first);
+			this->submitInspect(item.Path);
 		}
 		void submitInspect(const QString& path) {
 			Visindigo::Network::SftpReply* reply = this->submit(Visindigo::Network::SftpOperation::LStat, path);
@@ -269,13 +272,12 @@ namespace {
 				childPaths.reserve(entries.size());
 				for (const Visindigo::Network::SftpEntry& entry : entries) {
 					const QString& name = entry.Name;
-					if (name == QLatin1String(".") || name == QLatin1String("..")) {
+					if (YSSCore::__Private__::isDotEntryName(name)) {
 						continue;
 					}
 					// 目录项必须是单一名字；恶意或损坏的服务端返回带分隔符的名字时
 					// 不能把它拼进待删除路径，否则会删到目录树之外。
-					if (name.isEmpty() || name.contains(QChar('/')) || name.contains(QChar('\\'))
-						|| name.contains(QChar('\0'))) {
+					if (!YSSCore::__Private__::isSafeLeafName(name)) {
 						Visindigo::Network::SshError error;
 						error.Type = Visindigo::Network::SshError::ErrorType::ProtocolError;
 						error.Message = QStringLiteral("The server returned an invalid file name");
@@ -286,9 +288,9 @@ namespace {
 					childPaths.append(joinRemotePath(path, name));
 				}
 				// 先压入"关"这一步，再压入子项；step() 从尾部取，所以子项会先被处理。
-				this->Steps.append(qMakePair(path, true));
+				this->Steps.append(WalkStep{ path, true });
 				for (int i = childPaths.size() - 1; i >= 0; --i) {
-					this->Steps.append(qMakePair(childPaths.at(i), false));
+					this->Steps.append(WalkStep{ childPaths.at(i), false });
 				}
 				this->step();
 			});
@@ -337,7 +339,7 @@ namespace {
 		}
 	private:
 		Visindigo::Network::SshSession* Session = nullptr;
-		QList<QPair<QString, bool>> Steps;
+		QList<WalkStep> Steps;
 		Done DoneFn;
 		bool Finished = false;
 	};
@@ -361,8 +363,8 @@ namespace YSSCore::General {
 		\brief SSH 远端目录后端.
 
 		把通用文件操作翻译成 SFTP 请求，连接与认证交给
-		Visindigo::Network::SshSession。相对根的路径先经 YSSURI::resolve()
-		拼成远端绝对路径，再交给 SFTP。
+		Visindigo::Network::SshSession。请求携带的绝对 URI 直接提供远端路径，
+		子项路径由 YSSURI::resolve() 生成。
 
 		连接是显式的：先 setConnectConfig() 给出凭据，再 connect()。
 		连接成功之前提交的操作会直接以 YSSFileError::ErrorType::NeedsCredentials
@@ -446,7 +448,7 @@ namespace YSSCore::General {
 			// SFTP 没有回收站，因此不置 CanRecycle：Recycle 请求会在门面层就以
 			// NotSupported 失败，而不是在这里退化成 unlink。
 			Q_UNUSED(uri);
-			return YSSUnifiedFileSystem::AllCapabilities | YSSUnifiedFileSystem::Capability::PathCaseSensitive;
+			return __Private__::sshCapabilities();
 		}
 
 	/*!
@@ -500,10 +502,9 @@ namespace YSSCore::General {
 		\since YSS 0.18.0
 
 		开始连接。配置不完整时不会发起连接，而是直接发出 connectFinished() 失败信号。
-		根是可选的：没有根时必须显式设置连接配置。
 	*/
 	void YSSSshFileSystemProvider::connect() {
-			if (!this->d->Config.isValid()) {
+		if (!this->d->Config.isValid()) {
 			emit this->connectFinished(false,
 				QStringLiteral("The SSH connection configuration is incomplete"));
 			return;

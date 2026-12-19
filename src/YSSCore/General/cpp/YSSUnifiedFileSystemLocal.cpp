@@ -147,6 +147,12 @@ namespace {
 		return uri.getLocalPath();
 	}
 
+	// 本机路径上是否存在条目：目录联接与悬空符号链接本身也算存在。
+	bool localEntryExists(const QString& path) {
+		const QFileInfo info(path);
+		return info.exists() || info.isSymLink() || FileUtility::isReparsePoint(path);
+	}
+
 	// QFileInfo::ownerId() / groupId() 在不支持 owner 的平台上返回 (uint)-2。
 	const quint32 InvalidFileId = static_cast<quint32>(-2);
 
@@ -444,13 +450,13 @@ namespace {
 		using namespace YSSCore::General;
 		YSSLocalOutcome outcome;
 		const QFileInfo sourceInfo(source);
-		if (!sourceInfo.exists() && !sourceInfo.isSymLink()) {
+		if (!localEntryExists(source)) {
 			outcome.Error = makeLocalError(YSSFileError::ErrorType::NotFound,
 				QStringLiteral("No such file or directory"), source);
 			return outcome;
 		}
 		const QFileInfo targetInfo(target);
-		if (targetInfo.exists() || targetInfo.isSymLink()) {
+		if (localEntryExists(target)) {
 			outcome.Error = makeLocalError(YSSFileError::ErrorType::AlreadyExists,
 				QStringLiteral("The target already exists"), target);
 			return outcome;
@@ -628,9 +634,7 @@ namespace {
 				mode = QIODevice::ReadWrite | QIODevice::ExistingOnly;
 			}
 			if (!file.open(mode)) {
-				if (writeOffset == 0 && request.isExclusive()
-					&& (QFileInfo::exists(target) || QFileInfo(target).isSymLink()
-						|| FileUtility::isReparsePoint(target))) {
+				if (writeOffset == 0 && request.isExclusive() && localEntryExists(target)) {
 					outcome.Error = makeLocalError(YSSFileError::ErrorType::AlreadyExists,
 						QStringLiteral("The target already exists"), detail);
 				}
@@ -713,7 +717,7 @@ namespace {
 			return outcome;
 		}
 		case FileOperation::Recycle: {
-			if (!QFileInfo::exists(target) && !QFileInfo(target).isSymLink()) {
+			if (!localEntryExists(target)) {
 				outcome.Error = makeLocalError(YSSFileError::ErrorType::NotFound,
 					QStringLiteral("No such file or directory"), detail);
 				return outcome;
@@ -735,13 +739,12 @@ namespace {
 					QStringLiteral("Target path is not usable on the local filesystem"), request.getTargetUri().toString());
 				return outcome;
 			}
-			if (!QFileInfo::exists(target)) {
+			if (!localEntryExists(target)) {
 				outcome.Error = makeLocalError(YSSFileError::ErrorType::NotFound,
 					QStringLiteral("No such file or directory"), detail);
 				return outcome;
 			}
-			const QFileInfo targetInfo(targetPath);
-			if (targetInfo.exists() || targetInfo.isSymLink()) {
+			if (localEntryExists(targetPath)) {
 				// 与复制/移动保持一致：重命名不允许覆盖已有目标。
 				outcome.Error = makeLocalError(YSSFileError::ErrorType::AlreadyExists,
 					QStringLiteral("The target already exists"), targetPath);
@@ -776,7 +779,7 @@ namespace {
 				request.getOperation() == FileOperation::Move, report);
 		}
 		case FileOperation::Mkdir: {
-			if (QFileInfo::exists(target)) {
+			if (localEntryExists(target)) {
 				outcome.Error = makeLocalError(YSSFileError::ErrorType::AlreadyExists,
 					QStringLiteral("Already exists"), detail);
 				return outcome;
@@ -791,7 +794,7 @@ namespace {
 		}
 		case FileOperation::Rmdir: {
 			const QFileInfo info(target);
-			if (!info.exists()) {
+			if (!localEntryExists(target)) {
 				outcome.Error = makeLocalError(YSSFileError::ErrorType::NotFound,
 					QStringLiteral("No such directory"), detail);
 				return outcome;
@@ -850,11 +853,11 @@ namespace YSSCore::General {
 		\inmodule YSSCore
 		\brief 本机目录后端.
 
-		把相对根的路径映射到本机绝对路径，读写落在 Qt 的工作线程池里，调用方线程
+		把 URI 映射到本机绝对路径，读写落在独立的工作线程池里，调用方线程
 		不会被文件 IO 阻塞。文件属性直接来自 QFileInfo。
 
-		根必须是 YSSURI::Scheme::Local。越出根的相对路径（例如 \c{../..}）
-		会被判为无效，而不是被钳制到根。
+		后端不持有"根"：任何有效的本机 URI 都会按其绝对路径访问。虚拟文档
+		由上层 FileServer 体系处理，不经过本后端。
 	*/
 
 	/*!
@@ -905,24 +908,24 @@ namespace YSSCore::General {
 
 		return 能力集合。
 		*/
-		YSSUnifiedFileSystem::Capabilities YSSLocalFileSystemProvider::getCapabilities(const YSSURI& uri) const {
-			YSSUnifiedFileSystem::Capabilities capabilities = YSSUnifiedFileSystem::AllCapabilities;
-			if (Visindigo::Utility::FileUtility::isPathCaseSensitive()) {
-				capabilities |= YSSUnifiedFileSystem::Capability::PathCaseSensitive;
-			}
-			// 回收站是卷级别特性，只能按 URI 判定；资源（qrc）与不存在的盘符不行。
-			if (Visindigo::Utility::FileUtility::canMoveToTrash(uri.getLocalPath())) {
-				capabilities |= YSSUnifiedFileSystem::Capability::CanRecycle;
-			}
-			// 监听能力不做同步文件探测：getCapabilities() 会在每次请求的能力检查里被调用，
-			// 在离线的网络盘上 QFileInfo 可能阻塞界面线程。这里对任何有本地路径的 URI
-			// 乐观地报告支持，真正的目录/文件校验由 watchDirectory()/watchFile() 完成。
-			if (!uri.getLocalPath().isEmpty()) {
-				capabilities |= YSSUnifiedFileSystem::Capability::CanWatchDirectory;
-				capabilities |= YSSUnifiedFileSystem::Capability::CanWatchFile;
-			}
-			return capabilities;
+	YSSUnifiedFileSystem::Capabilities YSSLocalFileSystemProvider::getCapabilities(const YSSURI& uri) const {
+		YSSUnifiedFileSystem::Capabilities capabilities = YSSUnifiedFileSystem::AllCapabilities;
+		if (Visindigo::Utility::FileUtility::isPathCaseSensitive()) {
+			capabilities |= YSSUnifiedFileSystem::Capability::PathCaseSensitive;
 		}
+		// 回收站是卷级别特性，只能按 URI 判定；资源（qrc）与不存在的盘符不行。
+		if (Visindigo::Utility::FileUtility::canMoveToTrash(uri.getLocalPath())) {
+			capabilities |= YSSUnifiedFileSystem::Capability::CanRecycle;
+		}
+		// 监听能力不做同步文件探测：getCapabilities() 会在每次请求的能力检查里被调用，
+		// 在离线的网络盘上 QFileInfo 可能阻塞界面线程。这里对任何有本地路径的 URI
+		// 乐观地报告支持，真正的目录/文件校验由 watchDirectory()/watchFile() 完成。
+		if (!uri.getLocalPath().isEmpty()) {
+			capabilities |= YSSUnifiedFileSystem::Capability::CanWatchDirectory;
+			capabilities |= YSSUnifiedFileSystem::Capability::CanWatchFile;
+		}
+		return capabilities;
+	}
 
 	// 填充错误信息并返回 false，便于失败分支直接 return。
 	static bool failWatch(YSSFileError* error, YSSFileError::ErrorType type,
@@ -994,6 +997,12 @@ namespace YSSCore::General {
 		}
 		const QString key = watchPathKey(path);
 		if (this->d->WatchedByPath.contains(key)) {
+			// 目录可能在监听期间消失又被重建；再次登记时补挂回 watcher。
+			this->d->MissingDirectories.remove(key);
+			this->ensureWatcher();
+			if (!this->d->Watcher->directories().contains(path)) {
+				this->d->Watcher->addPath(path);
+			}
 			return true;
 		}
 		if (this->d->WatchedByPath.size() >= LocalWatchMaxDirectories) {
@@ -1076,6 +1085,12 @@ namespace YSSCore::General {
 		}
 		const QString key = watchPathKey(path);
 		if (this->d->WatchedFilesByPath.contains(key)) {
+			// 文件可能在监听期间被替换；再次登记时补挂回 watcher。
+			this->d->MissingFiles.remove(key);
+			this->ensureWatcher();
+			if (!this->d->Watcher->files().contains(path)) {
+				this->d->Watcher->addPath(path);
+			}
 			return true;
 		}
 		if (this->d->WatchedFilesByPath.size() >= LocalWatchMaxFiles) {

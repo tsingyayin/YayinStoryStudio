@@ -343,17 +343,6 @@ namespace YSSCore::General {
 		if (reply->d->Finished) {
 			return;
 		}
-		const bool autoDelete = reply->d->AutoDelete;
-		reply->d->Data = data;
-		reply->d->Entries = entries;
-		reply->d->Attributes = attributes;
-		reply->d->BytesTransferred = bytesTransferred;
-		reply->d->TotalBytes = totalBytes;
-		reply->d->Finished = true;
-		if (reply->d->Operation == YSSUnifiedFileSystem::Operation::Read
-			|| reply->d->Operation == YSSUnifiedFileSystem::Operation::Write) {
-			emit reply->progressed(bytesTransferred, totalBytes);
-		}
 		const quint64 requestId = reply->d->Id;
 		QString result;
 		switch (reply->d->Operation) {
@@ -373,12 +362,19 @@ namespace YSSCore::General {
 		}
 		YSSUFS->debug() << "done" << __Private__::describeRequest(requestId, reply->d->Operation, reply->d->Uri)
 			<< "->" << result;
-		emit reply->succeeded();
-		emit reply->finished();
+		ReplyFinalization settlement;
+		settlement.Ok = true;
+		settlement.HasPayload = true;
+		settlement.Data = data;
+		settlement.Entries = entries;
+		settlement.Attributes = attributes;
+		settlement.HasCounters = true;
+		settlement.BytesTransferred = bytesTransferred;
+		settlement.TotalBytes = totalBytes;
+		settlement.EmitProgress = reply->d->Operation == YSSUnifiedFileSystem::Operation::Read
+			|| reply->d->Operation == YSSUnifiedFileSystem::Operation::Write;
+		YSSUnifiedFileSystemPrivate::finalizeReply(reply, settlement);
 		emit this->finished(id, true);
-		if (autoDelete) {
-			reply->deleteLater();
-		}
 	}
 
 	/*!
@@ -401,9 +397,6 @@ namespace YSSCore::General {
 		if (reply->d->Finished) {
 			return;
 		}
-		const bool autoDelete = reply->d->AutoDelete;
-		reply->d->Error = error;
-		reply->d->Finished = true;
 		const quint64 requestId = reply->d->Id;
 		const QString line = __Private__::describeRequest(requestId, reply->d->Operation, reply->d->Uri);
 		// 这些失败是正常业务结果（探测文件是否存在、只读后端等），用调试级别记录；
@@ -419,11 +412,10 @@ namespace YSSCore::General {
 			YSSUFS->warning() << "done" << line << "-> failed," << error.toString();
 			break;
 		}
-		emit reply->failed(error);
-		emit reply->finished();
+		ReplyFinalization settlement;
+		settlement.Ok = false;
+		settlement.Error = error;
+		YSSUnifiedFileSystemPrivate::finalizeReply(reply, settlement);
 		emit this->finished(id, false);
-		if (autoDelete) {
-			reply->deleteLater();
-		}
 	}
 }

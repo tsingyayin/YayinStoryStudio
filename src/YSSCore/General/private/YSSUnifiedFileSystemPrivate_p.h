@@ -21,6 +21,7 @@
 #include <QtCore/qmap.h>
 #include <QtCore/qset.h>
 #include <QtCore/qstring.h>
+#include <functional>
 #include <tuple>
 // Main
 namespace YSSCore::General {
@@ -110,17 +111,57 @@ namespace YSSCore::General {
 		}
 	};
 
+	// 一次 Reply 收尾需要写入的内容与信号行为。集中描述后由 finalizeReply() 统一执行，
+	// 保证 provider 完成、中继完成、强制中止三条路径的信号顺序与自动回收一致。
+	struct ReplyFinalization {
+		bool Ok = false;
+		YSSFileError Error;
+		bool HasPayload = false;
+		QByteArray Data;
+		QList<YSSFileEntry> Entries;
+		YSSFileAttributes Attributes;
+		bool HasCounters = false;
+		qint64 BytesTransferred = 0;
+		qint64 TotalBytes = -1;
+		bool EmitProgress = false;
+	};
+
 	// 门面私有实现：请求调度、同 URI 串行化、跨后端中继、监听去重与统计。
 	// 所有"同一文件"的判定都用 YSSURI 作键：它的相等语义已按 scheme 区分大小写
 	// （本机跟随平台、SSH 与 QRC 区分），与各后端的能力位一致，无需再手工折叠。
 	class YSSUnifiedFileSystemPrivate {
 		friend class YSSUnifiedFileSystem;
+		friend class YSSUnifiedFileSystemProvider;
 	protected:
 		// 中继块大小：越大往返越少，单块占用内存越多。
 		static constexpr qint64 RelayChunkBytes = 1024 * 1024;
 	protected:
+		// 统一结束一条结果对象：写入结果字段、发出信号并按需稍后回收。
+		static void finalizeReply(YSSFileSystemReply* reply, const ReplyFinalization& settlement);
 		// 等待请求结束并填写错误；超时按 IoError 返回。
 		bool waitForReply(YSSFileSystemReply* reply, YSSFileError* error, int timeoutMs = 30000);
+		// 同步接口的公共实现：提交请求、阻塞等待并回收结果对象。
+		bool executeSync(YSSUnifiedFileSystem* facade, const YSSFileSystemRequest& request,
+			QByteArray* data, YSSFileError* error);
+		// 把门面提交的请求延后到下一轮事件循环再失败（只读位置、能力不足等）。
+		YSSFileSystemReply* rejectRequestLater(YSSFileSystemReply* reply,
+			YSSUnifiedFileSystemProvider* provider, const YSSFileSystemRequest& request,
+			const YSSFileError& error);
+		// 连接门面与后端的公共信号；facade 同时作为连接上下文。
+		void attachProviderSignals(YSSUnifiedFileSystem* facade, YSSUnifiedFileSystemProvider* provider);
+		// 给成功结束的结果对象累计读写统计。
+		void trackReplyStatistics(YSSFileSystemReply* reply, const YSSFileSystemRequest& request,
+			bool relayedTransfer);
+		// 门面请求的结果对象被调用方销毁时的清理入口。
+		void onPublicReplyDestroyed(quint64 taskId);
+		// 释放任务占用的串行化身份键。
+		void releaseTaskKeys(quint64 id);
+		// 从任务表、回复表与排队队列中移除任务；返回它是否曾在任务表里。
+		bool takeTask(quint64 id);
+		// 移除 SSH 连接时的分阶段收尾：排队项、中继、仍在运行的任务。
+		void abortPendingRequestsForProvider(YSSUnifiedFileSystemProvider* provider, const YSSFileError& error);
+		void abortTransfersForProvider(YSSUnifiedFileSystemProvider* provider, const YSSFileError& error);
+		void abortRunningTasksForProvider(YSSUnifiedFileSystemProvider* provider, const YSSFileError& error);
 		void onProviderStarted(quint64 id);
 		void onProviderProgressed(quint64 id, qint64 transferred, qint64 total);
 		void onProviderFinished(quint64 id, bool ok);
@@ -147,6 +188,13 @@ namespace YSSCore::General {
 		void startTransfer(quint64 id);
 		// 探测源类型：文件直接按块搬，目录先压入根节点。
 		void beginTransferStat(quint64 id);
+		// 提交一条内部 reply 并跟踪为当前中继的在途操作；handler 在结果结束时调用。
+		void submitInternalReply(quint64 id, YSSUnifiedFileSystemProvider* provider,
+			const YSSFileSystemRequest& request, const std::tuple<qint64, qint64>& range,
+			const std::function<void(TransferTask&, YSSFileSystemReply*)>& handler,
+			const std::function<void(YSSFileSystemReply*)>& prepare = std::function<void(YSSFileSystemReply*)>());
+		// 在途回调的公共取消检查：已请求取消时以取消原因收尾并返回 true。
+		bool handleTransferCancellation(quint64 id, const TransferTask& transfer);
 		// 取下一个节点；栈空表示整棵树已搬完。
 		void processNextTransferStep(quint64 id);
 		// 目录节点：目标建同名目录，然后列出源目录子项。
@@ -255,5 +303,18 @@ namespace YSSCore::__Private__ {
 	// 日志中的任务描述：read #12 <uri>；带目标时追加 " -> <target>"。
 	QString describeRequest(quint64 id, YSSCore::General::YSSUnifiedFileSystem::Operation operation,
 		const YSSCore::General::YSSURI& uri, const YSSCore::General::YSSURI& target = YSSCore::General::YSSURI());
+
+	// 构造一条统一格式的文件系统错误。
+	YSSCore::General::YSSFileError makeFileError(YSSCore::General::YSSFileError::ErrorType type,
+		const QString& message, const QString& detail = QString());
+
+	// 目录项是否为 POSIX 的 "." / ".."。
+	bool isDotEntryName(const QString& name);
+
+	// 目录项名是否是可以安全拼接进子路径的单一叶子名（非空、非点项、不含分隔符与 NUL）。
+	bool isSafeLeafName(const QString& name);
+
+	// SSH 后端的固定能力集合：全部操作能力，外加 POSIX 路径区分大小写（不含回收站）。
+	YSSCore::General::YSSUnifiedFileSystem::Capabilities sshCapabilities();
 }
 #endif // YSSCore_General_private_YSSUnifiedFileSystemPrivate_p_h
