@@ -226,6 +226,19 @@
     <ClInclude Include="Editor\private\EditorPlugin_p.h" />
     <QtMoc Include="Editor\private\TextEdit_p.h" />
     <QtMoc Include="Editor\private\TabCompleterProvider_p.h" />
+    <ClInclude Include="Editor\SourceControl.h" />
+    <ClInclude Include="Editor\SourceControlAction.h" />
+    <ClInclude Include="Editor\SourceControlContentReply.h" />
+    <ClInclude Include="Editor\SourceControlDecoration.h" />
+    <ClInclude Include="Editor\SourceControlHistoryReply.h" />
+    <ClInclude Include="Editor\SourceControlInputBox.h" />
+    <ClInclude Include="Editor\SourceControlManager.h" />
+    <ClInclude Include="Editor\SourceControlProvider.h" />
+    <ClInclude Include="Editor\SourceControlReply.h" />
+    <ClInclude Include="Editor\SourceControlResourceGroup.h" />
+    <ClInclude Include="Editor\SourceControlResourceState.h" />
+    <ClInclude Include="Editor\SourceControlRevision.h" />
+    <ClInclude Include="Editor\SourceControlStatusItem.h" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Condition="Exists('$(QtMsBuild)\qt.targets')">
