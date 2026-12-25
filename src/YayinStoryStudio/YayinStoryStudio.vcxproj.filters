@@ -107,6 +107,18 @@
     <ClCompile Include="Editor\MainEditor\cpp\MainEditorBuiltinPlugin.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="Editor\CodingAgent\cpp\CodingAgentBuiltinPlugin.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="Editor\CodingAgent\cpp\CodingAgentPage.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="Editor\CodingAgent\cpp\CodingAgentTranscript.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="Editor\CodingAgent\cpp\CodingAgentSettingsPage.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="Editor\MainEditor\cpp\BottomInfoWidget.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -223,6 +235,12 @@
     <QtMoc Include="Editor\MainEditor\MainEditorBuiltinPlugin.h">
       <Filter>Header Files</Filter>
     </QtMoc>
+    <QtMoc Include="Editor\CodingAgent\CodingAgentBuiltinPlugin.h">
+      <Filter>Header Files</Filter>
+    </QtMoc>
+    <QtMoc Include="Editor\CodingAgent\CodingAgentPage.h">
+      <Filter>Header Files</Filter>
+    </QtMoc>
     <QtMoc Include="Editor\MainEditor\MessageViewer.h">
       <Filter>Header Files</Filter>
     </QtMoc>
@@ -263,6 +281,12 @@
       <Filter>Header Files</Filter>
     </QtMoc>
     <ClInclude Include="Editor\MainEditor\FileTypeOpenWith.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="Editor\CodingAgent\CodingAgentTranscript.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="Editor\CodingAgent\CodingAgentSettingsPage.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <QtMoc Include="Editor\MainEditor\TreeLayoutWidget.h">

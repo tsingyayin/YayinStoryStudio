@@ -103,6 +103,7 @@ namespace YSS::Editor {
 
 		QMenu* ViewMenu;
 		QAction* View_FullScreenToggle;
+		QAction* View_CodingAgent;
 		QAction* View_NothingToShow;
 		QList<YSSCore::Editor::FileServer*> PluginToolsList;
 		QMap<QAction*, YSSCore::Editor::FileServer*> PluginToolsActionMap;
@@ -265,6 +266,9 @@ namespace YSS::Editor {
 			View_FullScreenToggle->setCheckable(true);
 			View_FullScreenToggle->setChecked(false);
 			View_FullScreenToggle->setShortcut(QKeySequence("F11"));
+			View_CodingAgent = ViewMenu->addAction(VITRL("YSS::menu.view.codingAgent"));
+			View_CodingAgent->setObjectName("codingAgent");
+			View_CodingAgent->setShortcut(QKeySequence("Ctrl+Alt+A"));
 			ViewMenu->addSeparator();
 			View_NothingToShow = ViewMenu->addAction(VITRL("YSS::menu.view.noTools"));
 			View_NothingToShow->setObjectName("noTools");
@@ -272,6 +276,9 @@ namespace YSS::Editor {
 			View_NothingToShow->setVisible(false);
 
 			QObject::connect(View_FullScreenToggle, &QAction::triggered, q, &MainWinMenu::view_fullScreenToggle);
+			QObject::connect(View_CodingAgent, &QAction::triggered, q, [this]() {
+				YSSFSM->openFile(QString("@YSS.MainEditor.CodingAgent!%1?").arg(VITRL("YSS::editor.codingAgent.title")));
+				});
 			QObject::connect(ViewMenu, &QMenu::aboutToShow, q, &MainWinMenu::onPluginToolMenuAboutToShow);
 		}
 	};

@@ -9,6 +9,7 @@
 #include <Utility/FileOperation.h>
 #include <Utility/FileUtility.h>
 #include <Editor/YSSCoreBuiltinPlugin.h>
+#include "Editor/CodingAgent/CodingAgentBuiltinPlugin.h"
 #include "Editor/MainEditor/MainEditorBuiltinPlugin.h"
 #include "Editor/TitlePage/TitlePage.h"
 #include "Widgets/YSSCrashHandler.h"
@@ -116,6 +117,9 @@ R"(警告！
 
 	YSS::Editor::MainEditorBuiltinPlugin* mainEditorBuiltinPlugin = new YSS::Editor::MainEditorBuiltinPlugin();
 	app.addDependencyPlugin(mainEditorBuiltinPlugin);
+
+	YSS::Editor::CodingAgentBuiltinPlugin* codingAgentBuiltinPlugin = new YSS::Editor::CodingAgentBuiltinPlugin();
+	app.addDependencyPlugin(codingAgentBuiltinPlugin);
 
 #ifdef Q_OS_ANDROID
 	{

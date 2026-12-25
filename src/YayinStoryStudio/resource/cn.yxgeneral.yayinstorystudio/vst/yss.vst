@@ -348,3 +348,345 @@ QPushButton[dialogRole="secondary"] {
 	color: $[WindowText];
 }
 QPushButton[dialogRole="secondary"]:hover { background: $[Inset]; }
+
+
+@Editor.CodingAgent
+QWidget#agentPage { background: $[Window]; color: $[WindowText]; }
+QWidget#agentChatPage, QWidget#agentSettingsPage { background: $[Window]; color: $[WindowText]; }
+QSplitter#agentSplitter::handle { background: transparent; border-left: 1px solid $[Border]; }
+QSplitter#agentSplitter::handle:hover { background: $[AccentFill]; border-left: 1px solid $[AccentFill]; }
+
+QFrame#agentSidebar { background: $[Inset]; border-right: 1px solid $[Border]; }
+QPushButton#agentNewChatButton {
+	background: $[AccentFill]; color: $[HighlightedText]; border: 1px solid $[AccentFill];
+	border-radius: 8px; padding: 8px 12px; font-weight: 600;
+}
+QPushButton#agentNewChatButton:hover { background: $[AccentHover]; border-color: $[AccentHover]; }
+QPushButton#agentNewChatButton:pressed { background: $[AccentPressed]; border-color: $[AccentPressed]; }
+QPushButton#agentSettingsButton {
+	background: transparent; color: $[WindowText]; border: 1px solid $[Border];
+	border-radius: 8px; padding: 8px 12px; text-align: left;
+}
+QPushButton#agentSettingsButton:hover { background: $[Card]; border-color: $[Highlight]; }
+QLabel#agentSidebarStatus { color: $[Dim]; font-size: 8.5pt; padding: 2px 4px; }
+QLabel#agentSidebarStatus[state="warning"] { color: $[Danger]; }
+QToolButton#agentSidebarCollapseButton, QToolButton#agentSidebarExpandButton {
+background: transparent; border: none; border-radius: 7px; padding: 4px;
+}
+QToolButton#agentSidebarCollapseButton:hover, QToolButton#agentSidebarExpandButton:hover {
+background: $[Card]; color: $[WindowText];
+}
+
+QListWidget#agentConversationList { background: transparent; border: none; outline: none; color: $[WindowText]; }
+QListWidget#agentConversationList::item { border-radius: 8px; border: 1px solid transparent; padding: 0px; }
+QListWidget#agentConversationList::item:hover { background: $[Card]; }
+QListWidget#agentConversationList::item:selected { background: $[Selection]; border: 1px solid $[Border]; }
+QWidget#agentConversationRow { background: transparent; }
+QLabel#agentConversationTitle { color: $[WindowText]; font-size: 9.5pt; font-weight: 600; }
+QLabel#agentConversationSubtitle { color: $[Dim]; font-size: 8pt; }
+
+QFrame#agentHeader { background: $[Window]; border-bottom: 1px solid $[Border]; }
+QLabel#agentHeaderTitle { color: $[WindowText]; font-size: 12pt; font-weight: 700; }
+QLabel#agentHeaderSubtitle { color: $[Dim]; font-size: 8.5pt; }
+QLabel#agentModelBadge {
+	background: $[Card]; border: 1px solid $[Border]; border-radius: 10px;
+	padding: 4px 10px; color: $[Dim]; font-size: 8.5pt;
+}
+QLabel#agentModelBadge[valid="true"] { color: $[WindowText]; }
+QLabel#agentModelBadge[valid="false"] { color: $[Danger]; border-color: $[WarnBorder]; background: $[WarnBackground]; }
+
+QComboBox#agentCombo, QComboBox#agentPersonaCombo, QComboBox#agentApprovalModeCombo {
+	background: $[Card]; border: 1px solid $[Border]; border-radius: 6px;
+	padding: 5px 10px; min-height: 22px; color: $[WindowText];
+}
+QComboBox#agentCombo:focus, QComboBox#agentPersonaCombo:focus, QComboBox#agentApprovalModeCombo:focus { border-color: $[AccentFill]; }
+QComboBox#agentCombo:disabled, QComboBox#agentPersonaCombo:disabled, QComboBox#agentApprovalModeCombo:disabled { background: $[Inset]; color: $[Dim]; }
+QComboBox#agentCombo::drop-down, QComboBox#agentPersonaCombo::drop-down, QComboBox#agentApprovalModeCombo::drop-down { border: none; width: 20px; }
+QComboBox#agentCombo QAbstractItemView, QComboBox#agentPersonaCombo QAbstractItemView, QComboBox#agentApprovalModeCombo QAbstractItemView {
+	background: $[Card]; border: 1px solid $[Border]; color: $[WindowText];
+	selection-background-color: $[AccentFill]; selection-color: $[HighlightedText]; outline: none;
+}
+QComboBox#agentCombo[composerCompact="true"], QComboBox#agentPersonaCombo[composerCompact="true"], QComboBox#agentApprovalModeCombo[composerCompact="true"] {
+	padding: 2px 4px; min-height: 14px; font-size: 8pt; border-radius: 5px;
+}
+QComboBox#agentCombo[composerCompact="true"]::drop-down,
+QComboBox#agentPersonaCombo[composerCompact="true"]::drop-down,
+QComboBox#agentApprovalModeCombo[composerCompact="true"]::drop-down { width: 0px; border: none; }
+
+QScrollArea#agentTranscriptScroll, QScrollArea#agentSettingsScroll { background: transparent; border: none; }
+QScrollArea#agentTranscriptScroll QScrollBar:vertical,
+QScrollArea#agentSettingsScroll QScrollBar:vertical,
+QListWidget#agentConversationList QScrollBar:vertical {
+	background: transparent;
+	width: 10px;
+	margin: 2px 1px 2px 1px;
+}
+QScrollArea#agentTranscriptScroll QScrollBar::handle:vertical,
+QScrollArea#agentSettingsScroll QScrollBar::handle:vertical,
+QListWidget#agentConversationList QScrollBar::handle:vertical {
+	background: $[Border];
+	min-height: 32px;
+	border-radius: 3px;
+}
+QScrollArea#agentTranscriptScroll QScrollBar::handle:vertical:hover,
+QScrollArea#agentSettingsScroll QScrollBar::handle:vertical:hover,
+QListWidget#agentConversationList QScrollBar::handle:vertical:hover {
+	background: $[Dim];
+}
+QScrollArea#agentTranscriptScroll QScrollBar::handle:vertical:pressed,
+QScrollArea#agentSettingsScroll QScrollBar::handle:vertical:pressed,
+QListWidget#agentConversationList QScrollBar::handle:vertical:pressed {
+	background: $[Highlight];
+}
+QScrollArea#agentTranscriptScroll QScrollBar::add-line:vertical,
+QScrollArea#agentTranscriptScroll QScrollBar::sub-line:vertical,
+QScrollArea#agentSettingsScroll QScrollBar::add-line:vertical,
+QScrollArea#agentSettingsScroll QScrollBar::sub-line:vertical,
+QListWidget#agentConversationList QScrollBar::add-line:vertical,
+QListWidget#agentConversationList QScrollBar::sub-line:vertical {
+	height: 0px;
+	background: transparent;
+	border: none;
+}
+QScrollArea#agentTranscriptScroll QScrollBar::add-page:vertical,
+QScrollArea#agentTranscriptScroll QScrollBar::sub-page:vertical,
+QScrollArea#agentSettingsScroll QScrollBar::add-page:vertical,
+QScrollArea#agentSettingsScroll QScrollBar::sub-page:vertical,
+QListWidget#agentConversationList QScrollBar::add-page:vertical,
+QListWidget#agentConversationList QScrollBar::sub-page:vertical {
+	background: transparent;
+}
+QScrollArea#agentTranscriptScroll > QWidget > QWidget { background: transparent; }
+QScrollArea#agentSettingsScroll > QWidget > QWidget { background: transparent; }
+QScrollArea#agentDialogScroll { background: transparent; border: none; }
+QScrollArea#agentDialogScroll > QWidget > QWidget { background: transparent; }
+QScrollArea#agentDialogScroll QScrollBar:vertical {
+	background: transparent;
+	width: 10px;
+	margin: 2px 1px 2px 1px;
+}
+QScrollArea#agentDialogScroll QScrollBar::handle:vertical {
+	background: $[Border];
+	min-height: 32px;
+	border-radius: 3px;
+}
+QScrollArea#agentDialogScroll QScrollBar::handle:vertical:hover { background: $[Dim]; }
+QScrollArea#agentDialogScroll QScrollBar::handle:vertical:pressed { background: $[Highlight]; }
+QScrollArea#agentDialogScroll QScrollBar::add-line:vertical,
+QScrollArea#agentDialogScroll QScrollBar::sub-line:vertical {
+	height: 0px;
+	background: transparent;
+	border: none;
+}
+QScrollArea#agentDialogScroll QScrollBar::add-page:vertical,
+QScrollArea#agentDialogScroll QScrollBar::sub-page:vertical {
+	background: transparent;
+}
+QWidget#agentTranscriptContainer, QWidget#agentSettingsContainer, QWidget#agentWelcome { background: transparent; }
+
+QFrame#agentUserBubble { background: $[AccentFill]; border: 1px solid $[AccentFill]; border-radius: 12px; }
+QLabel#agentUserText { color: $[HighlightedText]; font-size: 10pt; background: transparent; }
+QLabel#agentSteerBadge { color: $[HighlightedText]; font-size: 8pt; font-weight: 600; background: transparent; }
+QToolButton#agentUserEditButton {
+	background: transparent; border: 1px solid transparent; border-radius: 6px;
+	color: $[Dim]; padding: 3px 7px; font-size: 8pt;
+}
+QToolButton#agentUserEditButton:hover { background: $[Inset]; border-color: $[Border]; color: $[WindowText]; }
+QToolButton#agentUserEditButton:disabled { color: $[Dim]; }
+
+QFrame#agentAssistantRow { background: transparent; border: none; }
+QFrame#agentSubagentCard { background: $[Inset]; border: 1px solid $[Border]; border-radius: 8px; }
+QLabel#agentAssistantRole { color: $[Dim]; font-size: 8.5pt; font-weight: 600; background: transparent; }
+QLabel#agentStreamingLabel { color: $[Highlight]; font-size: 8.5pt; background: transparent; }
+QLabel#agentAssistantText { color: $[WindowText]; font-size: 10pt; background: transparent; }
+QLabel#agentAssistantText a { color: $[Link]; }
+
+QToolButton#agentReasoningToggle { background: transparent; border: none; color: $[Dim]; padding: 2px 0px; text-align: left; font-size: 8.5pt; }
+QToolButton#agentReasoningToggle:hover { color: $[WindowText]; }
+QPlainTextEdit#agentReasoningText { background: transparent; border: none; color: $[Dim]; font-size: 8.5pt; padding: 2px 0px; }
+
+QFrame#agentToolCard { background: $[Card]; border: 1px solid $[Border]; border-radius: 10px; }
+QFrame#agentToolCard[compact="true"] { background: $[Inset]; border: 1px solid $[Border]; border-radius: 8px; }
+QLabel#agentToolStatusBadge {
+	background: $[Inset]; border: 1px solid $[Border]; border-radius: 9px;
+	padding: 2px 8px; color: $[Dim]; font-size: 8pt; font-weight: 600;
+}
+QLabel#agentToolStatusBadge[toolStatus="requested"] { color: $[Highlight]; }
+QLabel#agentToolStatusBadge[toolStatus="running"] { color: $[Highlight]; border-color: $[AccentFill]; }
+QLabel#agentToolStatusBadge[toolStatus="waiting_for_approval"], QLabel#agentToolStatusBadge[toolStatus="waiting_for_input"] { color: $[Danger]; border-color: $[WarnBorder]; background: $[WarnBackground]; }
+QLabel#agentToolStatusBadge[toolStatus="ok"] { color: $[Success]; }
+QLabel#agentToolStatusBadge[toolStatus="failed"] { color: $[Danger]; border-color: $[WarnBorder]; background: $[WarnBackground]; }
+QLabel#agentToolStatusBadge[toolStatus="denied"] { color: $[Danger]; }
+QLabel#agentToolStatusBadge[toolStatus="interrupted"] { color: $[Dim]; }
+QLabel#agentToolTitle { color: $[WindowText]; font-size: 9.5pt; font-weight: 600; background: transparent; }
+QLabel#agentToolSummary { color: $[Dim]; font-size: 9pt; background: transparent; }
+QLabel#agentToolSummary[toolFailed="true"] { color: $[Danger]; }
+QLabel#agentToolProgress { color: $[Dim]; font-size: 8.5pt; font-style: italic; background: transparent; }
+QLabel#agentToolChanges { color: $[Success]; font-size: 8.5pt; background: transparent; }
+QToolButton#agentToolDetailsToggle { background: transparent; border: none; color: $[Dim]; padding: 2px 4px; font-size: 8.5pt; }
+QToolButton#agentToolDetailsToggle:hover { color: $[WindowText]; }
+QPlainTextEdit#agentToolDetails {
+	background: $[Inset]; border: 1px solid $[Border]; border-radius: 6px; color: $[WindowText];
+	font-family: Consolas, "Cascadia Mono", "Courier New", monospace; font-size: 8.5pt; padding: 6px;
+}
+QFrame#agentApprovalBox { background: $[WarnBackground]; border: 1px solid $[WarnBorder]; border-radius: 8px; }
+QLabel#agentApprovalTitle { color: $[Danger]; font-size: 9pt; font-weight: 700; background: transparent; }
+QLabel#agentApprovalDesc { color: $[WindowText]; font-size: 9pt; background: transparent; }
+QLabel#agentApprovalArgs { color: $[Dim]; font-size: 8.5pt; font-family: Consolas, "Cascadia Mono", "Courier New", monospace; background: transparent; }
+QLabel#agentApprovalResolved { color: $[Dim]; font-size: 8.5pt; background: transparent; }
+QLabel#agentApprovalResolved[approvalDecision="allowed"] { color: $[Success]; }
+QLabel#agentApprovalResolved[approvalDecision="denied"] { color: $[Danger]; }
+QFrame#agentQuestionBox { background: $[Inset]; border: 1px solid $[Border]; border-radius: 8px; }
+QLabel#agentQuestionTitle { color: $[WindowText]; font-size: 9pt; font-weight: 700; background: transparent; }
+QLabel#agentQuestionText { color: $[WindowText]; font-size: 9pt; background: transparent; }
+QLabel#agentQuestionResolved { color: $[Dim]; font-size: 8.5pt; background: transparent; }
+QFrame#agentAttachmentBar { background: transparent; }
+QFrame#agentAttachmentChip { background: $[Inset]; border: 1px solid $[Border]; border-radius: 6px; }
+QLabel#agentAttachmentName { color: $[WindowText]; font-size: 8.5pt; background: transparent; }
+QToolButton#agentAttachmentRemove { background: transparent; border: none; color: $[Dim]; }
+QToolButton#agentAttachmentRemove:hover { color: $[Danger]; }
+QPushButton#agentAttachButton { background: transparent; color: $[Dim]; border: 1px solid $[Border]; border-radius: 6px; font-weight: 700; }
+QPushButton#agentAttachButton:hover { color: $[WindowText]; background: $[Inset]; }
+QFrame#agentPlanPanel { background: $[Inset]; border: 1px solid $[Border]; border-radius: 8px; }
+QToolButton#agentPlanToggle { background: transparent; border: none; color: $[WindowText]; font-size: 9pt; font-weight: 700; padding: 2px 2px; text-align: left; }
+QToolButton#agentPlanToggle:hover { color: $[WindowText]; }
+QLabel#agentPlanProgress { color: $[Dim]; font-size: 8.5pt; background: transparent; }
+QLabel#agentPlanIcon { font-size: 9pt; background: transparent; }
+QLabel#agentPlanIcon[planStatus="done"] { color: $[Success]; }
+QLabel#agentPlanIcon[planStatus="active"] { color: $[WindowText]; }
+QLabel#agentPlanIcon[planStatus="pending"] { color: $[Dim]; }
+QLabel#agentPlanText { font-size: 9pt; background: transparent; }
+QLabel#agentPlanText[planStatus="done"] { color: $[Dim]; }
+QLabel#agentPlanText[planStatus="active"] { color: $[WindowText]; font-weight: 600; }
+QLabel#agentPlanText[planStatus="pending"] { color: $[Dim]; }
+
+QFrame#agentErrorCard { background: $[WarnBackground]; border: 1px solid $[WarnBorder]; border-radius: 8px; }
+QLabel#agentErrorTitle { color: $[Danger]; font-size: 9.5pt; font-weight: 700; background: transparent; }
+QLabel#agentErrorDetail { color: $[WindowText]; font-size: 9pt; background: transparent; }
+QLabel#agentNoticeText { color: $[Dim]; font-size: 8.5pt; background: transparent; }
+QPushButton#agentRetryButton {
+	background: transparent; color: $[WindowText]; border: 1px solid $[Border];
+	border-radius: 7px; padding: 6px 12px; min-height: 20px; font-weight: 600;
+}
+QPushButton#agentRetryButton:hover { background: $[Inset]; }
+QPushButton#agentRetryButton:disabled { color: $[Dim]; border-color: $[Border]; }
+
+QFrame#agentStepGroupBar { background: transparent; border: none; border-radius: 6px; }
+QFrame#agentStepGroupBar:hover { background: $[Card]; }
+QLabel#agentStepDots { color: $[Highlight]; font-size: 12pt; font-weight: 700; background: transparent; }
+QLabel#agentStepSummary { color: $[Dim]; font-size: 9pt; background: transparent; }
+QLabel#agentStepChevron { color: $[Dim]; font-size: 8pt; background: transparent; }
+QLabel#agentStepAdded { color: $[Success]; font-size: 8.5pt; background: transparent; }
+QLabel#agentStepRemoved { color: $[Danger]; font-size: 8.5pt; background: transparent; }
+
+QLabel#agentAssistantText[stepDimmed="true"],
+QLabel#agentAssistantRole[stepDimmed="true"],
+QLabel#agentStreamingLabel[stepDimmed="true"],
+QToolButton#agentReasoningToggle[stepDimmed="true"],
+QLabel#agentToolTitle[stepDimmed="true"],
+QLabel#agentToolSummary[stepDimmed="true"],
+QLabel#agentToolProgress[stepDimmed="true"],
+QLabel#agentToolChanges[stepDimmed="true"],
+QToolButton#agentToolDetailsToggle[stepDimmed="true"] { color: $[Dim]; }
+QPlainTextEdit#agentReasoningText[stepDimmed="true"],
+QPlainTextEdit#agentToolDetails[stepDimmed="true"] { color: $[Dim]; }
+QLabel#agentToolStatusBadge[stepDimmed="true"] {
+    color: $[Dim]; border-color: $[Border]; background: $[Inset];
+}
+
+QLabel#agentWelcomeTitle { color: $[WindowText]; font-size: 22pt; font-weight: 700; background: transparent; }
+QLabel#agentWelcomeSubtitle { color: $[Dim]; font-size: 10pt; background: transparent; }
+QFrame#agentWelcomeStatusCard { background: $[Card]; border: 1px solid $[Border]; border-radius: 12px; }
+QLabel#agentWelcomeStatusIcon { color: $[Highlight]; font-size: 15pt; font-weight: 700; background: transparent; }
+QLabel#agentWelcomeStatusIcon[state="ready"] { color: $[Success]; }
+QLabel#agentWelcomeStatusIcon[state="warning"] { color: $[Danger]; }
+QLabel#agentWelcomeStatusText { color: $[WindowText]; font-size: 10pt; background: transparent; }
+QLabel#agentWelcomeStatusDetail { color: $[Dim]; font-size: 8.5pt; background: transparent; }
+QPushButton#agentSuggestionButton {
+	background: $[Card]; color: $[WindowText]; border: 1px solid $[Border];
+	border-radius: 10px; padding: 10px 16px;
+}
+QPushButton#agentSuggestionButton:hover { background: $[Inset]; border-color: $[Highlight]; }
+
+QFrame#agentComposer { background: $[Window]; }
+QFrame#agentComposerBox { background: $[Card]; border: 1px solid $[Border]; border-radius: 12px; }
+QPlainTextEdit#agentInput { background: transparent; border: none; color: $[WindowText]; font-size: 10pt; padding: 2px; }
+QLabel#agentComposerStatus { color: $[Dim]; font-size: 8.5pt; background: transparent; }
+QLabel#agentComposerStatus[state="error"] { color: $[Danger]; }
+QLabel#agentComposerStatus[state="warning"] { color: $[Danger]; }
+QLabel#agentComposerStatus[state="editing"] { color: $[Highlight]; }
+
+QPushButton#agentPrimaryButton, QPushButton#agentSendButton, QPushButton#agentApproveButton {
+	background: $[AccentFill]; color: $[HighlightedText]; border: 1px solid $[AccentFill];
+	border-radius: 7px; padding: 7px 16px; min-height: 22px; font-weight: 600;
+}
+QPushButton#agentPrimaryButton:hover, QPushButton#agentSendButton:hover, QPushButton#agentApproveButton:hover { background: $[AccentHover]; border-color: $[AccentHover]; }
+QPushButton#agentPrimaryButton:pressed, QPushButton#agentSendButton:pressed, QPushButton#agentApproveButton:pressed { background: $[AccentPressed]; border-color: $[AccentPressed]; }
+QPushButton#agentPrimaryButton:disabled, QPushButton#agentSendButton:disabled, QPushButton#agentApproveButton:disabled {
+	background: $[Inset]; color: $[Dim]; border-color: $[Border];
+}
+QPushButton#agentSecondaryButton, QPushButton#agentBackButton, QPushButton#agentWelcomeSettingsButton {
+	background: transparent; color: $[WindowText]; border: 1px solid $[Border];
+	border-radius: 7px; padding: 7px 14px; min-height: 22px;
+}
+QPushButton#agentSecondaryButton:hover, QPushButton#agentBackButton:hover, QPushButton#agentWelcomeSettingsButton:hover { background: $[Inset]; }
+QPushButton#agentSecondaryButton:disabled, QPushButton#agentBackButton:disabled { color: $[Dim]; border-color: $[Border]; }
+QPushButton#agentDangerButton, QPushButton#agentDenyButton, QPushButton#agentStopButton {
+	background: transparent; color: $[Danger]; border: 1px solid $[Border];
+	border-radius: 7px; padding: 7px 14px; min-height: 22px;
+}
+QPushButton#agentDangerButton:hover, QPushButton#agentDenyButton:hover, QPushButton#agentStopButton:hover { background: $[WarnBackground]; border-color: $[WarnBorder]; }
+QPushButton#agentDangerButton:disabled, QPushButton#agentDenyButton:disabled, QPushButton#agentStopButton:disabled { color: $[Dim]; border-color: $[Border]; }
+
+QFrame#agentSettingsHeader { background: $[Window]; border-bottom: 1px solid $[Border]; }
+QLabel#agentSettingsTitle { color: $[WindowText]; font-size: 13pt; font-weight: 700; background: transparent; }
+QLabel#agentSettingsStatus { color: $[Dim]; font-size: 9pt; background: transparent; }
+QLabel#agentSettingsStatus[error="true"] { color: $[Danger]; }
+QFrame#agentCard { background: $[Card]; border: 1px solid $[Border]; border-radius: 12px; }
+QLabel#agentCardTitle { color: $[WindowText]; font-size: 11pt; font-weight: 700; background: transparent; }
+QLabel#agentCardDescription { color: $[Dim]; font-size: 9pt; background: transparent; }
+QLabel#agentFieldLabel { color: $[WindowText]; font-size: 9pt; background: transparent; }
+QLabel#agentFieldHint { color: $[Dim]; font-size: 8.5pt; background: transparent; }
+QLabel#agentFieldHint[valid="false"] { color: $[Danger]; }
+QLabel#agentFieldHint[valid="true"] { color: $[Success]; }
+QLabel#agentFieldHint[danger="true"] { color: $[Danger]; }
+
+QLineEdit#agentLineEdit, QSpinBox#agentSpinBox, QDoubleSpinBox#agentDoubleSpinBox, QPlainTextEdit#agentTextEdit {
+	background: $[Inset]; border: 1px solid $[Border]; border-radius: 6px;
+	padding: 6px 10px; min-height: 20px; color: $[WindowText];
+}
+QPlainTextEdit#agentTextEdit { padding: 8px; }
+QLineEdit#agentLineEdit:focus, QSpinBox#agentSpinBox:focus, QDoubleSpinBox#agentDoubleSpinBox:focus, QPlainTextEdit#agentTextEdit:focus { border-color: $[AccentFill]; }
+QCheckBox#agentCheckBox { color: $[WindowText]; spacing: 8px; background: transparent; }
+QListWidget#agentModelList, QListWidget#agentPersonaList, QListWidget#agentMcpList, QListWidget#agentSkillList {
+	background: $[Inset]; border: 1px solid $[Border]; border-radius: 8px;
+	color: $[WindowText]; padding: 4px; outline: none;
+}
+QListWidget#agentModelList::item, QListWidget#agentPersonaList::item,
+QListWidget#agentMcpList::item, QListWidget#agentSkillList::item { padding: 6px 8px; border-radius: 6px; }
+QListWidget#agentModelList::item:hover, QListWidget#agentPersonaList::item:hover,
+QListWidget#agentMcpList::item:hover, QListWidget#agentSkillList::item:hover { background: $[Card]; }
+QListWidget#agentModelList::item:selected, QListWidget#agentPersonaList::item:selected,
+QListWidget#agentMcpList::item:selected, QListWidget#agentSkillList::item:selected { background: $[AccentFill]; color: $[HighlightedText]; }
+
+QDialog#agentDialog { background: $[Window]; color: $[WindowText]; }
+QLabel#agentDialogTitle { color: $[WindowText]; font-size: 12pt; font-weight: 700; background: transparent; }
+QLabel#agentDialogError { color: $[Danger]; font-size: 9pt; background: transparent; }
+QTabWidget#agentSettingsTabs::pane { border: none; background: transparent; top: -1px; }
+QTabWidget#agentSettingsTabs QTabBar::tab {
+	background: transparent; color: $[Dim]; padding: 8px 18px; border: none;
+	border-bottom: 2px solid transparent;
+}
+QTabWidget#agentSettingsTabs QTabBar::tab:hover { color: $[WindowText]; }
+QTabWidget#agentSettingsTabs QTabBar::tab:selected {
+	color: $[WindowText]; border-bottom: 2px solid $[AccentFill]; font-weight: 600;
+}
+QTabWidget#agentTabs::pane { border: none; background: transparent; top: -1px; }
+QTabWidget#agentTabs QTabBar::tab {
+	background: transparent; color: $[Dim]; padding: 6px 16px; border: none;
+	border-bottom: 2px solid transparent;
+}
+QTabWidget#agentTabs QTabBar::tab:hover { color: $[WindowText]; }
+QTabWidget#agentTabs QTabBar::tab:selected {
+	color: $[WindowText]; border-bottom: 2px solid $[AccentFill]; font-weight: 600;
+}

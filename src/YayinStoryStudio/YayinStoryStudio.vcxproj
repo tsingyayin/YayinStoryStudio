@@ -149,6 +149,10 @@
     <ClCompile Include="Editor\MainEditor\cpp\DocumentMessageTracer.cpp" />
     <ClCompile Include="Editor\MainEditor\cpp\UfsTreeModel.cpp" />
     <ClCompile Include="Editor\MainEditor\cpp\MainEditorBuiltinPlugin.cpp" />
+    <ClCompile Include="Editor\CodingAgent\cpp\CodingAgentBuiltinPlugin.cpp" />
+    <ClCompile Include="Editor\CodingAgent\cpp\CodingAgentPage.cpp" />
+    <ClCompile Include="Editor\CodingAgent\cpp\CodingAgentTranscript.cpp" />
+    <ClCompile Include="Editor\CodingAgent\cpp\CodingAgentSettingsPage.cpp" />
     <ClCompile Include="Editor\MainEditor\cpp\MainWin.cpp" />
     <ClCompile Include="Editor\MainEditor\cpp\MainWinMenu.cpp" />
     <ClCompile Include="Editor\MainEditor\cpp\MessageCenter.cpp" />
@@ -203,6 +207,8 @@
     <QtMoc Include="Editor\MainEditor\MainWinMenu.h" />
     <QtMoc Include="Editor\MainEditor\DebugServerRouter.h" />
     <QtMoc Include="Editor\MainEditor\MainEditorBuiltinPlugin.h" />
+    <QtMoc Include="Editor\CodingAgent\CodingAgentBuiltinPlugin.h" />
+    <QtMoc Include="Editor\CodingAgent\CodingAgentPage.h" />
     <QtMoc Include="Editor\MainEditor\MessageViewer.h" />
     <QtMoc Include="Editor\MainEditor\MessageCenter.h" />
     <QtMoc Include="Editor\MainEditor\BottomInfoWidget.h" />
@@ -214,6 +220,8 @@
     <QtMoc Include="Editor\MainEditor\private\ColorThemeSettings_p.h" />
     <QtMoc Include="Editor\MainEditor\FileTypeSettingsWidget.h" />
     <ClInclude Include="Editor\MainEditor\FileTypeOpenWith.h" />
+    <ClInclude Include="Editor\CodingAgent\CodingAgentTranscript.h" />
+    <ClInclude Include="Editor\CodingAgent\CodingAgentSettingsPage.h" />
     <ClInclude Include="Editor\MainEditor\BottomInfoWidget_p.h" />
     <QtMoc Include="Editor\MainEditor\PreferenceEditWidget.h" />
     <QtMoc Include="Editor\MainEditor\ProgramSettingsWidget.h" />
