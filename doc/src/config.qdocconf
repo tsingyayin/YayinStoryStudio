@@ -1,4 +1,4 @@
-include(qt-html-templates-online.qdocconf)
+﻿include(qt-html-templates-online.qdocconf)
 include(D:\Qt\Docs\Qt-6.10.3\global\fileextensions.qdocconf)
 include(D:\Qt\Docs\Qt-6.10.3\global\qt-cpp-defines.qdocconf)
 
@@ -17,7 +17,6 @@ indexes = \
 includepaths += .\
 	../../src/Visindigo \
 	../../src/YSSCore \
-	../../src/VIAgent \
 	../../src/YayinStoryStudio \
 	../../src/Plugin_YSSFileExt \
 	../../src/Plugin_YSSMediaPlayer \
@@ -33,7 +32,6 @@ includepaths += .\
 headerdirs += .\
 	../../src/Visindigo \
 	../../src/YSSCore \
-	../../src/VIAgent \
 	../../src/YayinStoryStudio \
 	../../src/Plugin_YSSFileExt \
 	../../src/Plugin_YSSMediaPlayer \
@@ -49,7 +47,6 @@ headerdirs += .\
 sourcedirs +=.\
 	../../src/Visindigo \
 	../../src/YSSCore \
-	../../src/VIAgent \
 	../../src/YayinStoryStudio \
 	../../src/Plugin_YSSFileExt \
 	../../src/Plugin_YSSMediaPlayer \
@@ -73,3 +70,4 @@ naturallanguage = zh-Hans
 exampledirs = ./examples
 
 imagedirs   = ./images
+

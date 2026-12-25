@@ -18,7 +18,6 @@
 #include <QtGui/qscreen.h>
 #include <QtWidgets/qlabel.h>
 #include <QtWidgets/qwidget.h>
-#include <AgentPage/AgentWin.h>
 #include <Editor/ColorThemeProvider.h>
 #include <Editor/FileServerManager.h>
 #include <Editor/FileTemplateManager.h>
@@ -241,8 +240,6 @@ namespace YSS {
 	void Main::onTest() {
 		YSS::Test::LiquidGlassDragTestWidget* dragTest = new YSS::Test::LiquidGlassDragTestWidget();
 		dragTest->show();
-		Visindigo::AgentPage::AgentWin* agentWin = new Visindigo::AgentPage::AgentWin();
-		agentWin->show();
 	}
 
 	void Main::releaseInstaller(){
