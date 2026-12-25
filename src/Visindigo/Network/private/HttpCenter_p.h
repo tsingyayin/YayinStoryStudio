@@ -28,6 +28,7 @@ namespace Visindigo::Network {
 		QHash<QString, QNetworkProxy> Overrides;
 		QNetworkProxy Fallback;
 		bool HasFallback = false;
+		bool UseSystemProxy = true;
 	public:
 		virtual QList<QNetworkProxy> queryProxy(const QNetworkProxyQuery& query) override;
 	};
@@ -61,7 +62,7 @@ namespace Visindigo::Network {
 		QUrl DefaultBaseUrl;
 		QString DefaultUserAgent;
 		qint32 DefaultTimeoutMs = 30000;
-		qint32 DefaultIdleTimeoutMs = 60000;
+		qint32 DefaultIdleTimeoutMs = 600000;
 		RetryPolicy DefaultRetryPolicy;
 		qint32 MaxConcurrentRequests = 6;
 		qint32 MaxQueuedRequests = 128;

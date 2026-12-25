@@ -43,6 +43,12 @@ namespace Visindigo::Network {
 		if (HasFallback) {
 			return { Fallback };
 		}
+		if (UseSystemProxy) {
+			const QList<QNetworkProxy> systemProxies = QNetworkProxyFactory::systemProxyForQuery(query);
+			if (!systemProxies.isEmpty()) {
+				return systemProxies;
+			}
+		}
 		return { QNetworkProxy(QNetworkProxy::NoProxy) };
 	}
 
@@ -352,7 +358,7 @@ namespace Visindigo::Network {
 	/*!
 		\since Visindigo 0.17.0
 
-		设置默认空闲超时毫秒数，即两次数据到达之间的最大间隔，默认 60000。
+		设置默认空闲超时毫秒数，即两次数据到达之间的最大间隔，默认 600000。
 		请求可用 Visindigo::Network::HttpRequest::setIdleTimeoutMs() 单独覆盖。
 
 		这是长连接唯一合适的超时形式：只要服务端持续推送数据，连接就不会被判
@@ -421,7 +427,8 @@ namespace Visindigo::Network {
 	/*!
 		\since Visindigo 0.17.0
 
-		设置全局代理，传入空 URL 表示不使用代理。单个请求可通过
+		设置全局代理，传入空 URL 表示不使用代理。未调用本函数时默认自动跟随
+		操作系统代理设置。单个请求可通过
 		Visindigo::Network::HttpRequest::setProxyOverride() 覆盖本设置。
 
 		\note 代理在传输层是按主机名匹配的，因此同一个主机在同一时刻只能
@@ -432,6 +439,7 @@ namespace Visindigo::Network {
 	*/
 	void HttpCenter::setProxy(const QUrl& proxy) {
 		d->Proxy = proxy;
+		d->ProxyFactory->UseSystemProxy = false;
 		d->ProxyFactory->HasFallback = !proxy.isEmpty();
 		if (!proxy.isEmpty()) {
 			d->ProxyFactory->Fallback = QNetworkProxy(

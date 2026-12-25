@@ -46,7 +46,7 @@ namespace Visindigo::Network {
 		void setMaxConcurrentRequests(qint32 count);
 		void setMaxQueuedRequests(qint32 count);
 		void setAllowedUrlSchemes(const QStringList& schemes);        // 默认 { "https", "http" }
-		void setProxy(const QUrl& proxy);                             // 空 URL = 不使用代理
+		void setProxy(const QUrl& proxy);                             // 未设置时跟随系统代理；空 URL = 禁用代理
 		void setCookieJarEnabled(bool enabled);
 		void setCertificateVerificationEnabled(bool enabled);         // 默认 true
 		void setLogSensitiveHeaders(bool enabled);                    // 默认 false：不记录 Authorization/Cookie
