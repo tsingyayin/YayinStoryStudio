@@ -168,6 +168,7 @@
     <ClCompile Include="General\cpp\YSSUnifiedFileSystemSsh.cpp" />
     <ClCompile Include="main.cpp" />
     <ClCompile Include="Mystery.cpp" />
+    <ClCompile Include="Widgets\cpp\MarkdownView.cpp" />
   </ItemGroup>
   <ItemGroup>
     <QtMoc Include="Editor\DebugServerManager.h" />
@@ -239,6 +240,7 @@
     <ClInclude Include="Editor\SourceControlResourceState.h" />
     <ClInclude Include="Editor\SourceControlRevision.h" />
     <ClInclude Include="Editor\SourceControlStatusItem.h" />
+    <ClInclude Include="Widgets\MarkdownView.h" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Condition="Exists('$(QtMsBuild)\qt.targets')">

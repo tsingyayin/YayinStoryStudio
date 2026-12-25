@@ -6,6 +6,10 @@
 #include <QtWidgets/qboxlayout.h>
 #include "Editor/HoverInfoProvider.h"
 class QTextDocument;
+class QStackedWidget;
+namespace YSSCore::Widgets {
+	class MarkdownBrowser;
+}
 namespace YSSCore::__Private__ {
 	class TextEditPrivate;
 }
@@ -33,7 +37,9 @@ namespace YSSCore::__Private__ {
 		static constexpr qint32 DefaultHeight = 150;
 	protected:
 		HoverInfoWidget(QWidget* parent = nullptr);
-		QTextBrowser* ContentArea;
+		QStackedWidget* ContentStack = nullptr;
+		QTextBrowser* ContentArea = nullptr;
+		YSSCore::Widgets::MarkdownBrowser* MarkdownArea = nullptr;
 		QVBoxLayout* Layout;
 		void setPlainText(const QString& text);
 		void setMarkdown(const QString& md);

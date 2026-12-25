@@ -17,8 +17,10 @@ class QToolButton;
 class QGridLayout;
 class QVBoxLayout;
 class QRadioButton;
-class QTextBrowser;
 class QNetworkAccessManager;
+namespace YSSCore::Widgets {
+	class MarkdownBrowser;
+}
 namespace YSSCore::General {
 	class YSSProject;
 }
@@ -48,7 +50,7 @@ namespace YSS::ProjectPage {
 		QScrollArea* HistoryProjectArea;
 		QWidget* HistoryProjectWidget;
 		QVBoxLayout* HistoryProjectLayout;
-		QTextBrowser* NewsWidget;
+		YSSCore::Widgets::MarkdownBrowser* NewsWidget;
 		QWidget* OptionWidget;
 		QToolButton* CreateProjectButton;
 		QToolButton* OpenFolderButton;
