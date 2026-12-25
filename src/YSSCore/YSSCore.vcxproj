@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="utf-8"?>
+﻿<?xml version="1.0" encoding="utf-8"?>
 <Project DefaultTargets="Build" ToolsVersion="17.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <ItemGroup Label="ProjectConfigurations">
     <ProjectConfiguration Include="Debug|x64">
@@ -168,6 +168,18 @@
     <ClCompile Include="General\cpp\YSSUnifiedFileSystemSsh.cpp" />
     <ClCompile Include="main.cpp" />
     <ClCompile Include="Mystery.cpp" />
+    <ClCompile Include="YSSAgent\Execution\Models\cpp\ProtocolAdapters.cpp" />
+    <ClCompile Include="YSSAgent\Execution\Models\cpp\ModelClient.cpp" />
+    <ClCompile Include="YSSAgent\Execution\Workspace\cpp\Workspace.cpp" />
+    <ClCompile Include="YSSAgent\Execution\Workspace\cpp\CommandRunner.cpp" />
+    <ClCompile Include="YSSAgent\Execution\Mcp\cpp\McpClient.cpp" />
+    <ClCompile Include="YSSAgent\Runtime\Context\cpp\ContextPolicies.cpp" />
+    <ClCompile Include="YSSAgent\Runtime\Tools\cpp\BuiltinTools.cpp" />
+    <ClCompile Include="YSSAgent\Runtime\cpp\AgentRuntime.cpp" />
+    <ClCompile Include="YSSAgent\Host\cpp\CliHost.cpp" />
+    <ClCompile Include="YSSAgent\Host\cpp\UiHost.cpp" />
+    <ClCompile Include="YSSAgent\Host\cpp\AgentExtensionRegistry.cpp" />
+    <ClCompile Include="YSSAgent\Host\cpp\CodingAgentHost.cpp" />
     <ClCompile Include="Widgets\cpp\MarkdownView.cpp" />
   </ItemGroup>
   <ItemGroup>
@@ -240,7 +252,25 @@
     <ClInclude Include="Editor\SourceControlResourceState.h" />
     <ClInclude Include="Editor\SourceControlRevision.h" />
     <ClInclude Include="Editor\SourceControlStatusItem.h" />
+    <ClInclude Include="YSSAgent\YSSAgent.h" />
+    <ClInclude Include="YSSAgent\Common\AgentTypes.h" />
+    <ClInclude Include="YSSAgent\Common\ModelTypes.h" />
+    <ClInclude Include="YSSAgent\Common\ToolTypes.h" />
+    <ClInclude Include="YSSAgent\Common\ContextTypes.h" />
+    <ClInclude Include="YSSAgent\Common\AgentEvents.h" />
+    <ClInclude Include="YSSAgent\Execution\Models\ProtocolAdapter.h" />
+    <ClInclude Include="YSSAgent\Execution\Models\ModelClient.h" />
+    <ClInclude Include="YSSAgent\Execution\Workspace\Workspace.h" />
+    <ClInclude Include="YSSAgent\Execution\Workspace\CommandRunner.h" />
+    <ClInclude Include="YSSAgent\Execution\Mcp\McpClient.h" />
+    <ClInclude Include="YSSAgent\Runtime\Context\ContextPolicies.h" />
+    <ClInclude Include="YSSAgent\Runtime\Tools\BuiltinTools.h" />
+    <ClInclude Include="YSSAgent\Host\CliHost.h" />
     <ClInclude Include="Widgets\MarkdownView.h" />
+    <QtMoc Include="YSSAgent\Runtime\AgentRuntime.h" />
+    <QtMoc Include="YSSAgent\Host\UiHost.h" />
+    <QtMoc Include="YSSAgent\Host\AgentExtensionRegistry.h" />
+    <QtMoc Include="YSSAgent\Host\CodingAgentHost.h" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Condition="Exists('$(QtMsBuild)\qt.targets')">

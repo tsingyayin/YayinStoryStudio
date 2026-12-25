@@ -31,11 +31,11 @@
 */
 
 /*!
-	\inmodule Visindigo
-	\namespace Visindigo::Agent
-	\brief 内核模块中面向AI代理的命名空间.
+	\inmodule YSSCore
+	\namespace YSSCore::YSSAgent
+	\brief Yayin Story Studio 核心模块中面向 AI 编程代理的命名空间.
 
-	所有 Visindigo 内核模块中用于构建AI代理（模型、提示词、技能、MCP与对话）的组件都在此命名空间下。
+	所有 YSSAgent 模块中用于构建 AI 编程代理（模型协议、工作区、工具、上下文、运行时与宿主适配器）的组件都在此命名空间下。
 */
 
 /*!
