@@ -1369,226 +1369,158 @@ namespace YSSCore::YSSAgent {
 		binding.d->ExtraBody = object.value(QStringLiteral("extraBody")).toObject();
 		return binding;
 	}
-	class CompositeModelPrivate {
-		friend class CompositeModel;
+	class ModelProviderPrivate {
+		friend class ModelProvider;
 	protected:
 		QString Id;
-		QString DisplayName;
-		QString Description;
-		QStringList MemberIds;
-		QString RouterModelId;
-		QString DefaultMemberId;
+		QString Name;
+		ModelBinding::Protocol Protocol = ModelBinding::Protocol::OpenAIChatCompletions;
+		QString BaseUrl;
+		QString ApiKey;
+		QMap<QString, QString> Headers;
+		QMap<QString, QString> Query;
+		QString EndpointOverride;
+		qint32 TimeoutMs = 0;
+		qint32 IdleTimeoutMs = 600000;
+		QList<ModelBinding> Models;
 	};
 
 	/*!
-		\class YSSCore::YSSAgent::CompositeModel
+		\class YSSCore::YSSAgent::ModelProvider
 		\inheaderfile YSSAgent/Common/ModelTypes.h
 		\since YSS 0.19.0
 		\inmodule YSSCore
-		\brief 由多个模型成员组成的复合模型定义。
+		\brief 模型提供商配置，统一保存连接信息及其下的多个模型。
 
-		可通过路由模型在成员之间选择实际执行模型，并指定默认成员。
+		同一个提供商下的全部模型共享协议、BaseUrl、密钥与自定义请求参数。
 	*/
 
-	/*!
-		\fn YSSCore::YSSAgent::CompositeModel::CompositeModel(const YSSCore::YSSAgent::CompositeModel& other)
-		\since YSS 0.19.0
-
-		复制构造函数，基于 \a other 创建一份独立副本。
-	*/
-	/*!
-		\fn YSSCore::YSSAgent::CompositeModel::CompositeModel(YSSCore::YSSAgent::CompositeModel&& other) noexcept
-		\since YSS 0.19.0
-
-		移动构造函数，接管 \a other 的资源并将其置为空状态。
-	*/
-	/*!
-		\fn YSSCore::YSSAgent::CompositeModel& YSSCore::YSSAgent::CompositeModel::operator=(const YSSCore::YSSAgent::CompositeModel& other)
-		\since YSS 0.19.0
-
-		复制赋值运算符。
-	*/
-	/*!
-		\fn YSSCore::YSSAgent::CompositeModel& YSSCore::YSSAgent::CompositeModel::operator=(YSSCore::YSSAgent::CompositeModel&& other) noexcept
-		\since YSS 0.19.0
-
-		移动赋值运算符。
-	*/
-
-	/*!
-		\since YSS 0.19.0
-
-		构造一个默认的组合模型对象。
-	*/
-	CompositeModel::CompositeModel() : d(new CompositeModelPrivate()) {
+	ModelProvider::ModelProvider() : d(new ModelProviderPrivate()) {
 	}
 
-	/*!
-		\since YSS 0.19.0
-
-		析构函数。
-	*/
-	CompositeModel::~CompositeModel() {
+	ModelProvider::~ModelProvider() {
 		delete d;
 		d = nullptr;
 	}
 
-	VICopyable_Impl(CompositeModel);
-	VIMoveable_Impl(CompositeModel);
+	VICopyable_Impl(ModelProvider);
+	VIMoveable_Impl(ModelProvider);
 
-	/*!
-		\since YSS 0.19.0
+	QString& ModelProvider::getId() { return d->Id; }
+	const QString& ModelProvider::getId() const { return d->Id; }
+	void ModelProvider::setId(const QString& id) { d->Id = id; }
+	QString& ModelProvider::getName() { return d->Name; }
+	const QString& ModelProvider::getName() const { return d->Name; }
+	void ModelProvider::setName(const QString& name) { d->Name = name; }
+	ModelBinding::Protocol& ModelProvider::getProtocol() { return d->Protocol; }
+	ModelBinding::Protocol ModelProvider::getProtocol() const { return d->Protocol; }
+	void ModelProvider::setProtocol(ModelBinding::Protocol protocol) { d->Protocol = protocol; }
+	QString& ModelProvider::getBaseUrl() { return d->BaseUrl; }
+	const QString& ModelProvider::getBaseUrl() const { return d->BaseUrl; }
+	void ModelProvider::setBaseUrl(const QString& baseUrl) { d->BaseUrl = baseUrl; }
+	QString& ModelProvider::getApiKey() { return d->ApiKey; }
+	const QString& ModelProvider::getApiKey() const { return d->ApiKey; }
+	void ModelProvider::setApiKey(const QString& apiKey) { d->ApiKey = apiKey; }
+	QMap<QString, QString>& ModelProvider::getHeaders() { return d->Headers; }
+	const QMap<QString, QString>& ModelProvider::getHeaders() const { return d->Headers; }
+	void ModelProvider::setHeaders(const QMap<QString, QString>& headers) { d->Headers = headers; }
+	QMap<QString, QString>& ModelProvider::getQuery() { return d->Query; }
+	const QMap<QString, QString>& ModelProvider::getQuery() const { return d->Query; }
+	void ModelProvider::setQuery(const QMap<QString, QString>& query) { d->Query = query; }
+	QString& ModelProvider::getEndpointOverride() { return d->EndpointOverride; }
+	const QString& ModelProvider::getEndpointOverride() const { return d->EndpointOverride; }
+	void ModelProvider::setEndpointOverride(const QString& endpointOverride) { d->EndpointOverride = endpointOverride; }
+	qint32& ModelProvider::getTimeoutMs() { return d->TimeoutMs; }
+	qint32 ModelProvider::getTimeoutMs() const { return d->TimeoutMs; }
+	void ModelProvider::setTimeoutMs(qint32 timeoutMs) { d->TimeoutMs = timeoutMs; }
+	qint32& ModelProvider::getIdleTimeoutMs() { return d->IdleTimeoutMs; }
+	qint32 ModelProvider::getIdleTimeoutMs() const { return d->IdleTimeoutMs; }
+	void ModelProvider::setIdleTimeoutMs(qint32 idleTimeoutMs) { d->IdleTimeoutMs = idleTimeoutMs; }
+	QList<ModelBinding>& ModelProvider::getModels() { return d->Models; }
+	const QList<ModelBinding>& ModelProvider::getModels() const { return d->Models; }
+	void ModelProvider::setModels(const QList<ModelBinding>& models) { d->Models = models; }
 
-		获取复合模型 ID。
-	*/
-	QString& CompositeModel::getId() { return d->Id; }
-	/*!
-		\since YSS 0.19.0
-
-		获取复合模型 ID。
-	*/
-	const QString& CompositeModel::getId() const { return d->Id; }
-	/*!
-		\since YSS 0.19.0
-
-		设置复合模型 ID。
-	*/
-	void CompositeModel::setId(const QString& id) { d->Id = id; }
-	/*!
-		\since YSS 0.19.0
-
-		获取显示名称。
-	*/
-	QString& CompositeModel::getDisplayName() { return d->DisplayName; }
-	/*!
-		\since YSS 0.19.0
-
-		获取显示名称。
-	*/
-	const QString& CompositeModel::getDisplayName() const { return d->DisplayName; }
-	/*!
-		\since YSS 0.19.0
-
-		设置显示名称。
-	*/
-	void CompositeModel::setDisplayName(const QString& displayName) { d->DisplayName = displayName; }
-	/*!
-		\since YSS 0.19.0
-
-		获取描述。
-	*/
-	QString& CompositeModel::getDescription() { return d->Description; }
-	/*!
-		\since YSS 0.19.0
-
-		获取描述。
-	*/
-	const QString& CompositeModel::getDescription() const { return d->Description; }
-	/*!
-		\since YSS 0.19.0
-
-		设置描述。
-	*/
-	void CompositeModel::setDescription(const QString& description) { d->Description = description; }
-	/*!
-		\since YSS 0.19.0
-
-		获取成员模型 ID 列表。
-	*/
-	QStringList& CompositeModel::getMemberIds() { return d->MemberIds; }
-	/*!
-		\since YSS 0.19.0
-
-		获取成员模型 ID 列表。
-	*/
-	const QStringList& CompositeModel::getMemberIds() const { return d->MemberIds; }
-	/*!
-		\since YSS 0.19.0
-
-		设置成员模型 ID 列表。
-	*/
-	void CompositeModel::setMemberIds(const QStringList& memberIds) { d->MemberIds = memberIds; }
-	/*!
-		\since YSS 0.19.0
-
-		获取路由模型 ID。
-	*/
-	QString& CompositeModel::getRouterModelId() { return d->RouterModelId; }
-	/*!
-		\since YSS 0.19.0
-
-		获取路由模型 ID。
-	*/
-	const QString& CompositeModel::getRouterModelId() const { return d->RouterModelId; }
-	/*!
-		\since YSS 0.19.0
-
-		设置路由模型 ID。
-	*/
-	void CompositeModel::setRouterModelId(const QString& routerModelId) { d->RouterModelId = routerModelId; }
-	/*!
-		\since YSS 0.19.0
-
-		获取默认成员模型 ID。
-	*/
-	QString& CompositeModel::getDefaultMemberId() { return d->DefaultMemberId; }
-	/*!
-		\since YSS 0.19.0
-
-		获取默认成员模型 ID。
-	*/
-	const QString& CompositeModel::getDefaultMemberId() const { return d->DefaultMemberId; }
-	/*!
-		\since YSS 0.19.0
-
-		设置默认成员模型 ID。
-	*/
-	void CompositeModel::setDefaultMemberId(const QString& defaultMemberId) { d->DefaultMemberId = defaultMemberId; }
-
-	/*!
-		\since YSS 0.19.0
-
-		判断复合模型是否包含有效 ID 与成员。
-	*/
-	bool CompositeModel::isValid() const {
-		return !d->Id.isEmpty() && !d->MemberIds.isEmpty();
+	bool ModelProvider::isValid() const {
+		return !d->Id.trimmed().isEmpty() && !d->BaseUrl.trimmed().isEmpty();
 	}
 
-	/*!
-		\since YSS 0.19.0
+	QList<ModelBinding> ModelProvider::resolveBindings() const {
+		QList<ModelBinding> bindings;
+		for (ModelBinding binding : d->Models) {
+			binding.setProtocol(d->Protocol);
+			binding.setBaseUrl(d->BaseUrl);
+			binding.setApiKey(d->ApiKey);
+			binding.setHeaders(d->Headers);
+			binding.setQuery(d->Query);
+			binding.setEndpointOverride(d->EndpointOverride);
+			binding.setTimeoutMs(d->TimeoutMs);
+			binding.setIdleTimeoutMs(d->IdleTimeoutMs);
+			bindings.append(binding);
+		}
+		return bindings;
+	}
 
-		将复合模型序列化为 JSON。
-	*/
-	QJsonObject CompositeModel::toJson() const {
+	QJsonObject ModelProvider::toJson(bool includeSecrets) const {
 		QJsonObject object;
 		object.insert(QStringLiteral("id"), d->Id);
-		object.insert(QStringLiteral("displayName"), d->DisplayName);
-		object.insert(QStringLiteral("description"), d->Description);
-		object.insert(QStringLiteral("memberIds"), QJsonArray::fromStringList(d->MemberIds));
-		object.insert(QStringLiteral("routerModelId"), d->RouterModelId);
-		object.insert(QStringLiteral("defaultMemberId"), d->DefaultMemberId);
+		object.insert(QStringLiteral("name"), d->Name);
+		object.insert(QStringLiteral("protocol"), ModelBinding::protocolName(d->Protocol));
+		object.insert(QStringLiteral("baseUrl"), d->BaseUrl);
+		object.insert(QStringLiteral("apiKey"), includeSecrets ? d->ApiKey : QString());
+		QJsonObject headers;
+		for (auto it = d->Headers.constBegin(); it != d->Headers.constEnd(); ++it) {
+			headers.insert(it.key(), it.value());
+		}
+		object.insert(QStringLiteral("headers"), headers);
+		QJsonObject query;
+		for (auto it = d->Query.constBegin(); it != d->Query.constEnd(); ++it) {
+			query.insert(it.key(), it.value());
+		}
+		object.insert(QStringLiteral("query"), query);
+		object.insert(QStringLiteral("endpointOverride"), d->EndpointOverride);
+		object.insert(QStringLiteral("timeoutMs"), d->TimeoutMs);
+		object.insert(QStringLiteral("idleTimeoutMs"), d->IdleTimeoutMs);
+		QJsonArray modelArray;
+		for (ModelBinding binding : d->Models) {
+			binding.setProtocol(d->Protocol);
+			binding.setBaseUrl(QString());
+			binding.setApiKey(QString());
+			binding.setHeaders(QMap<QString, QString>());
+			binding.setQuery(QMap<QString, QString>());
+			binding.setEndpointOverride(QString());
+			binding.setTimeoutMs(0);
+			binding.setIdleTimeoutMs(0);
+			modelArray.append(binding.toJson(true));
+		}
+		object.insert(QStringLiteral("models"), modelArray);
 		return object;
 	}
 
-	/*!
-		\since YSS 0.19.0
-
-		从 JSON 恢复复合模型定义，并规范化成员列表。
-	*/
-	CompositeModel CompositeModel::fromJson(const QJsonObject& object) {
-		CompositeModel composite;
-		composite.d->Id = object.value(QStringLiteral("id")).toString();
-		composite.d->DisplayName = object.value(QStringLiteral("displayName")).toString();
-		composite.d->Description = object.value(QStringLiteral("description")).toString();
-		for (const QJsonValue& value : object.value(QStringLiteral("memberIds")).toArray()) {
-			const QString id = value.toString().trimmed();
-			if (!id.isEmpty() && !composite.d->MemberIds.contains(id)) {
-				composite.d->MemberIds.append(id);
-			}
+	ModelProvider ModelProvider::fromJson(const QJsonObject& object) {
+		ModelProvider provider;
+		provider.d->Id = object.value(QStringLiteral("id")).toString();
+		provider.d->Name = object.value(QStringLiteral("name")).toString();
+		provider.d->Protocol = ModelBinding::protocolFromName(object.value(QStringLiteral("protocol")).toString());
+		if (object.contains(QStringLiteral("protocol")) && provider.d->Protocol == ModelBinding::Protocol::Unknown) {
+			provider.d->Protocol = ModelBinding::Protocol::OpenAIChatCompletions;
 		}
-		composite.d->RouterModelId = object.value(QStringLiteral("routerModelId")).toString();
-		composite.d->DefaultMemberId = object.value(QStringLiteral("defaultMemberId")).toString();
-		return composite;
+		provider.d->BaseUrl = object.value(QStringLiteral("baseUrl")).toString();
+		provider.d->ApiKey = object.value(QStringLiteral("apiKey")).toString();
+		const QJsonObject headers = object.value(QStringLiteral("headers")).toObject();
+		for (auto it = headers.constBegin(); it != headers.constEnd(); ++it) {
+			provider.d->Headers.insert(it.key(), it.value().toString());
+		}
+		const QJsonObject query = object.value(QStringLiteral("query")).toObject();
+		for (auto it = query.constBegin(); it != query.constEnd(); ++it) {
+			provider.d->Query.insert(it.key(), it.value().toString());
+		}
+		provider.d->EndpointOverride = object.value(QStringLiteral("endpointOverride")).toString();
+		provider.d->TimeoutMs = object.value(QStringLiteral("timeoutMs")).toInt(0);
+		provider.d->IdleTimeoutMs = object.value(QStringLiteral("idleTimeoutMs")).toInt(600000);
+		for (const QJsonValue& modelValue : object.value(QStringLiteral("models")).toArray()) {
+			provider.d->Models.append(ModelBinding::fromJson(modelValue.toObject()));
+		}
+		return provider;
 	}
 		/*!
 		\since YSS 0.19.0

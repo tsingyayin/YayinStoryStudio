@@ -426,12 +426,23 @@ namespace YSS::Editor {
 				return VITRL("YSS::editor.codingAgent.modelNotConfigured");
 			}
 			const CodingAgentSettings& settings = host->getSettings();
-			if (host->isCompositeModelId(settings.getLeadModelId())) {
-				const CompositeModel composite = host->getCompositeModel(settings.getLeadModelId());
-				const QString name = composite.getDisplayName().trimmed().isEmpty() ? composite.getId() : composite.getDisplayName().trimmed();
-				return QStringLiteral("%1 · %2").arg(name, VITRL("YSS::editor.codingAgent.settings.composite.suffix"));
+			const QString roleId = settings.getDefaultPersonaId();
+			PersonaProfile persona = settings.findPersona(roleId);
+			if (!persona.isValid()) {
+				const RoleRoute route = settings.findRoute(roleId);
+				if (route.isValid()) {
+					persona = settings.findPersona(route.getDefaultPersonaId());
+					if (!persona.isValid() && !route.getMemberPersonaIds().isEmpty()) {
+						persona = settings.findPersona(route.getMemberPersonaIds().first());
+					}
+				}
 			}
-			return modelDisplayText(host->getLeadBinding());
+			const ModelBinding binding = host->getRoleModelBinding(roleId);
+			if (!persona.isValid()) {
+				return modelDisplayText(binding);
+			}
+			const QString personaName = persona.getName().trimmed().isEmpty() ? persona.getId() : persona.getName().trimmed();
+			return QStringLiteral("%1 · %2").arg(personaName, modelDisplayText(binding));
 		}
 
 		QString attachmentMimeTypeForPath(const QString& path) {
@@ -637,7 +648,6 @@ namespace YSS::Editor {
 				VIApp->getNamedFontIcon(QString::fromLatin1(iconName), 64, { iconColor }));
 		};
 		applyLeadingIcon(PersonaCombo, "Contact");
-		applyLeadingIcon(ModelSelectCombo, "Agents");
 		applyLeadingIcon(ReasoningEffortCombo, "Lightbulb");
 		applyLeadingIcon(ServiceTierCombo, "LightningBolt");
 		applyLeadingIcon(ApprovalModeCombo, "Shield");
@@ -936,16 +946,6 @@ namespace YSS::Editor {
 				Host->setConversationPersona(CurrentConversationId, personaId);
 			}
 		});
-		ModelSelectCombo = new WheelSafeComboBox(controlsHost);
-		ModelSelectCombo->setObjectName(QStringLiteral("agentCombo"));
-		ModelSelectCombo->setProperty("composerCompact", true);
-		ModelSelectCombo->setFixedWidth(108);
-		ModelSelectCombo->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
-		ModelSelectCombo->setMinimumContentsLength(6);
-		ModelSelectCombo->setIconSize(QSize(14, 14));
-		static_cast<WheelSafeComboBox*>(ModelSelectCombo)->setCenteredContent(true);
-		ModelSelectCombo->setToolTip(VITRL("YSS::editor.codingAgent.settings.models.lead"));
-		controlsLayout->addWidget(ModelSelectCombo);
 		ReasoningEffortCombo = new WheelSafeComboBox(controlsHost);
 		ReasoningEffortCombo->setObjectName(QStringLiteral("agentCombo"));
 		ReasoningEffortCombo->setProperty("composerCompact", true);
@@ -994,40 +994,32 @@ namespace YSS::Editor {
 				Host->setApprovalMode(CodingAgentHost::ApprovalMode::Manual);
 			}
 		});
-		QObject::connect(ModelSelectCombo, &QComboBox::currentIndexChanged, this, [this](int index) {
-			if (Host == nullptr || ModelSelectCombo == nullptr || index < 0) {
-				return;
-			}
-			const QString modelId = ModelSelectCombo->itemData(index).toString();
-			if (modelId.isEmpty() || modelId == Host->getSettings().getLeadModelId()) {
-				return;
-			}
-			CodingAgentSettings updated = Host->getSettings();
-			updated.getLeadModelId() = modelId;
-			QString error;
-			if (!Host->updateSettings(updated, &error)) {
-				refreshModelControls();
-			}
-		});
 		QObject::connect(ReasoningEffortCombo, &QComboBox::currentIndexChanged, this, [this](int index) {
 			if (Host == nullptr || ReasoningEffortCombo == nullptr || index < 0) {
 				return;
 			}
 			const QString effort = ModelBinding::normalizeReasoningEffortValue(ReasoningEffortCombo->itemData(index).toString());
 			CodingAgentSettings updated = Host->getSettings();
-			for (ModelBinding& binding : updated.getModels()) {
-				if (binding.getId() != updated.getLeadModelId()) {
-					continue;
+			const QString roleId = CurrentConversationId.isEmpty() ? updated.getDefaultPersonaId() : Host->getConversationPersona(CurrentConversationId);
+			QString modelId = updated.findPersona(roleId).getModelId();
+			if (modelId.isEmpty()) {
+				const RoleRoute route = updated.findRoute(roleId);
+				if (route.isValid()) {
+					modelId = updated.findPersona(route.getDefaultPersonaId()).getModelId();
 				}
-				if (binding.getReasoningEffort() == effort) {
+			}
+			for (ModelProvider& provider : updated.getProviders()) {
+				for (ModelBinding& binding : provider.getModels()) {
+					if (binding.getId() != modelId || binding.getReasoningEffort() == effort) {
+						continue;
+					}
+					binding.getReasoningEffort() = effort;
+					QString error;
+					if (!Host->updateSettings(updated, &error)) {
+						refreshModelControls();
+					}
 					return;
 				}
-				binding.getReasoningEffort() = effort;
-				QString error;
-				if (!Host->updateSettings(updated, &error)) {
-					refreshModelControls();
-				}
-				return;
 			}
 		});
 		QObject::connect(ServiceTierCombo, &QComboBox::currentIndexChanged, this, [this](int index) {
@@ -1036,19 +1028,26 @@ namespace YSS::Editor {
 			}
 			const QString tier = ModelBinding::normalizeServiceTierValue(ServiceTierCombo->itemData(index).toString());
 			CodingAgentSettings updated = Host->getSettings();
-			for (ModelBinding& binding : updated.getModels()) {
-				if (binding.getId() != updated.getLeadModelId()) {
-					continue;
+			const QString roleId = CurrentConversationId.isEmpty() ? updated.getDefaultPersonaId() : Host->getConversationPersona(CurrentConversationId);
+			QString modelId = updated.findPersona(roleId).getModelId();
+			if (modelId.isEmpty()) {
+				const RoleRoute route = updated.findRoute(roleId);
+				if (route.isValid()) {
+					modelId = updated.findPersona(route.getDefaultPersonaId()).getModelId();
 				}
-				if (binding.getServiceTier() == tier) {
+			}
+			for (ModelProvider& provider : updated.getProviders()) {
+				for (ModelBinding& binding : provider.getModels()) {
+					if (binding.getId() != modelId || binding.getServiceTier() == tier) {
+						continue;
+					}
+					binding.getServiceTier() = tier;
+					QString error;
+					if (!Host->updateSettings(updated, &error)) {
+						refreshModelControls();
+					}
 					return;
 				}
-				binding.getServiceTier() = tier;
-				QString error;
-				if (!Host->updateSettings(updated, &error)) {
-					refreshModelControls();
-				}
-				return;
 			}
 		});
 		ComposerStatus = new ElidedStatusLabel(controlsHost);
@@ -1713,15 +1712,7 @@ namespace YSS::Editor {
 		if (ModelBadge->text() != modelText) {
 			ModelBadge->setText(modelText);
 		}
-		if (Host->isCompositeModelId(Host->getSettings().getLeadModelId())) {
-			const CompositeModel composite = Host->getCompositeModel(Host->getSettings().getLeadModelId());
-			QStringList tooltipParts{ VITRL("YSS::editor.codingAgent.settings.composite.suffix") };
-			if (!composite.getDescription().trimmed().isEmpty()) {
-				tooltipParts.append(composite.getDescription().trimmed());
-			}
-			ModelBadge->setToolTip(tooltipParts.join(QStringLiteral(" · ")));
-		}
-		else if (binding.isValid()) {
+		if (binding.isValid()) {
 			QStringList tooltipParts{ ModelBinding::protocolName(binding.getProtocol()), binding.getModelName() };
 			if (!binding.getReasoningEffort().isEmpty()) {
 				tooltipParts.append(QStringLiteral("effort: %1").arg(binding.getReasoningEffort()));
@@ -1756,8 +1747,18 @@ namespace YSS::Editor {
 				const QString name = persona.getName().trimmed().isEmpty() ? persona.getId() : persona.getName().trimmed();
 				PersonaCombo->addItem(name, persona.getId());
 			}
-			PersonaCombo->setCurrentIndex(qMax(0, PersonaCombo->findData(selected)));
+			for (const RoleRoute& route : settings.getRoutes()) {
+				const QString name = route.getDisplayName().trimmed().isEmpty() ? route.getId() : route.getDisplayName().trimmed();
+				PersonaCombo->addItem(QStringLiteral("◆ %1").arg(name), route.getId());
+			}
+			int selectedIndex = PersonaCombo->findData(selected);
+			if (selectedIndex < 0) {
+				PersonaCombo->insertItem(0, VITRL("YSS::editor.codingAgent.settings.models.selectModel"), QString());
+				selectedIndex = 0;
+			}
+			PersonaCombo->setCurrentIndex(selectedIndex);
 			PersonaCombo->setEnabled(conversation != nullptr);
+			PersonaCombo->setToolTip(VITRL("YSS::editor.codingAgent.personaTooltip") + QStringLiteral("\n") + leadModelDisplayText(Host));
 		}
 		UpdatingList = false;
 	}
@@ -1899,36 +1900,14 @@ namespace YSS::Editor {
 			return;
 		}
 		const CodingAgentSettings& settings = Host->getSettings();
-		const ModelBinding lead = Host->getLeadBinding();
-		if (ModelSelectCombo != nullptr) {
-			const QSignalBlocker blocker(ModelSelectCombo);
-			ModelSelectCombo->clear();
-			for (const ModelBinding& binding : settings.getModels()) {
-				const QString display = binding.getDisplayName().trimmed().isEmpty() ? binding.getModelName() : binding.getDisplayName().trimmed();
-				ModelSelectCombo->addItem(display, binding.getId());
+		QString roleId = settings.getDefaultPersonaId();
+		if (!CurrentConversationId.isEmpty()) {
+			const QString conversationRole = Host->getConversationPersona(CurrentConversationId);
+			if (!conversationRole.isEmpty()) {
+				roleId = conversationRole;
 			}
-			for (const CompositeModel& composite : settings.getCompositeModels()) {
-				const QString display = composite.getDisplayName().trimmed().isEmpty() ? composite.getId() : composite.getDisplayName().trimmed();
-				ModelSelectCombo->addItem(QStringLiteral("◆ %1").arg(display), composite.getId());
-			}
-			if (settings.getModels().isEmpty() && settings.getCompositeModels().isEmpty()) {
-				ModelSelectCombo->addItem(VITRL("YSS::editor.codingAgent.modelNotConfigured"), QString());
-			}
-			int modelIndex = ModelSelectCombo->findData(settings.getLeadModelId());
-			if (modelIndex < 0 && (!settings.getModels().isEmpty() || !settings.getCompositeModels().isEmpty())) {
-				ModelSelectCombo->insertItem(0, VITRL("YSS::editor.codingAgent.settings.models.selectModel"), QString());
-				modelIndex = 0;
-			}
-			if (modelIndex >= 0) {
-				ModelSelectCombo->setCurrentIndex(modelIndex);
-			}
-			ModelSelectCombo->setEnabled(!settings.getModels().isEmpty() || !settings.getCompositeModels().isEmpty());
-			const bool compositeLead = Host->isCompositeModelId(settings.getLeadModelId());
-			ModelSelectCombo->setToolTip(compositeLead
-				? VITRL("YSS::editor.codingAgent.settings.models.lead") + QStringLiteral("\n") + leadModelDisplayText(Host)
-				: (lead.isValid() ? VITRL("YSS::editor.codingAgent.settings.models.lead") + QStringLiteral("\n") + modelDisplayText(lead)
-					: VITRL("YSS::editor.codingAgent.settings.models.lead")));
 		}
+		const ModelBinding lead = Host->getRoleModelBinding(roleId);
 		if (ReasoningEffortCombo != nullptr) {
 			const QSignalBlocker blocker(ReasoningEffortCombo);
 			ReasoningEffortCombo->clear();
@@ -1971,6 +1950,7 @@ namespace YSS::Editor {
 	void CodingAgentPage::onSettingsChanged() {
 		refreshHeader();
 		refreshWelcomeState();
+		refreshPersonaCombo();
 		refreshModelControls();
 		refreshComposer();
 		if (Host != nullptr && ConversationList != nullptr) {

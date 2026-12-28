@@ -42,7 +42,7 @@ namespace YSS::Editor {
 	private:
 		void buildUi();
 		QWidget* buildModelCard();
-		QWidget* buildCompositeCard();
+		QWidget* buildPromptGroupCard();
 		QWidget* buildWorkspaceCard();
 		QWidget* buildRuntimeCard();
 		QWidget* buildToolsCard();
@@ -54,8 +54,10 @@ namespace YSS::Editor {
 		void loadDraftIntoUi();
 		void collectUiIntoDraft();
 		void refreshModelWidgets(const QString& selectedId = QString());
-		void refreshCompositeWidgets(const QString& selectedId = QString());
+		void refreshPromptGroupWidgets(const QString& selectedId = QString());
+		void refreshPromptItemWidgets(const QString& selectedId = QString());
 		void refreshPersonaWidgets(const QString& selectedId = QString());
+		void refreshRouteWidgets(const QString& selectedId = QString());
 		void refreshSkillWidgets(const QString& selectedId = QString());
 		void refreshMcpWidgets(const QString& selectedName = QString());
 		void refreshToolWidgets();
@@ -67,24 +69,37 @@ namespace YSS::Editor {
 		void save();
 		void discard();
 
+		void addProvider();
+		void editProvider();
+		void removeProvider();
 		void addModel();
 		void editModel();
 		void removeModel();
-		void addComposite();
-		void editComposite();
-		void removeComposite();
+		void addPromptGroup();
+		void editPromptGroup();
+		void removePromptGroup();
+		void addPromptItem();
+		void editPromptItem();
+		void removePromptItem();
 		void addPersona();
 		void editPersona();
 		void removePersona();
+		void addRoute();
+		void editRoute();
+		void removeRoute();
+		QList<YSSCore::YSSAgent::ModelBinding> resolvedModels() const;
 		void addSkill();
 		void editSkill();
 		void removeSkill();
 		void addMcpServer();
 		void editMcpServer();
 		void removeMcpServer();
+		QString selectedProviderId() const;
 		QString selectedModelId() const;
-		QString selectedCompositeId() const;
+		QString selectedPromptGroupId() const;
+		QString selectedPromptItemId() const;
 		QString selectedPersonaId() const;
+		QString selectedRouteId() const;
 		QString selectedSkillId() const;
 		QString selectedMcpName() const;
 
@@ -100,18 +115,31 @@ namespace YSS::Editor {
 		QLabel* StatusLabel = nullptr;
 		QTabWidget* SettingsTabs = nullptr;
 
-		QComboBox* LeadCombo = nullptr;
-		QComboBox* WorkerCombo = nullptr;
-		QComboBox* ImageModelCombo = nullptr;
+		QListWidget* ProviderList = nullptr;
+		QPushButton* AddProviderButton = nullptr;
+		QPushButton* EditProviderButton = nullptr;
+		QPushButton* RemoveProviderButton = nullptr;
 		QListWidget* ModelList = nullptr;
 		QPushButton* AddModelButton = nullptr;
 		QPushButton* EditModelButton = nullptr;
 		QPushButton* RemoveModelButton = nullptr;
 
-		QListWidget* CompositeList = nullptr;
-		QPushButton* AddCompositeButton = nullptr;
-		QPushButton* EditCompositeButton = nullptr;
-		QPushButton* RemoveCompositeButton = nullptr;
+		QListWidget* PromptGroupList = nullptr;
+		QPushButton* AddPromptGroupButton = nullptr;
+		QPushButton* EditPromptGroupButton = nullptr;
+		QPushButton* RemovePromptGroupButton = nullptr;
+		QListWidget* PromptItemList = nullptr;
+		QPushButton* AddPromptItemButton = nullptr;
+		QPushButton* EditPromptItemButton = nullptr;
+		QPushButton* RemovePromptItemButton = nullptr;
+
+		QListWidget* RouteList = nullptr;
+		QPushButton* AddRouteButton = nullptr;
+		QPushButton* EditRouteButton = nullptr;
+		QPushButton* RemoveRouteButton = nullptr;
+		QComboBox* DefaultPersonaCombo = nullptr;
+		QComboBox* WorkerRoleCombo = nullptr;
+		QComboBox* ImageRoleCombo = nullptr;
 
 		QLineEdit* WorkspaceEdit = nullptr;
 		QPushButton* BrowseWorkspaceButton = nullptr;
@@ -138,7 +166,6 @@ namespace YSS::Editor {
 		QPushButton* EditSkillButton = nullptr;
 		QPushButton* RemoveSkillButton = nullptr;
 
-		QComboBox* DefaultPersonaCombo = nullptr;
 		QListWidget* PersonaList = nullptr;
 		QPushButton* AddPersonaButton = nullptr;
 		QPushButton* EditPersonaButton = nullptr;

@@ -42,30 +42,34 @@ namespace YSSCore::YSSAgent {
 		VIMoveable(CodingAgentSettings);
 		~CodingAgentSettings();
 	public:
-		QList<ModelBinding>& getModels();
-		const QList<ModelBinding>& getModels() const;
-		void setModels(const QList<ModelBinding>& models);
-		QList<CompositeModel>& getCompositeModels();
-		const QList<CompositeModel>& getCompositeModels() const;
-		void setCompositeModels(const QList<CompositeModel>& compositeModels);
-		QString& getLeadModelId();
-		const QString& getLeadModelId() const;
-		void setLeadModelId(const QString& leadModelId);
-		QString& getWorkerModelId();
-		const QString& getWorkerModelId() const;
-		void setWorkerModelId(const QString& workerModelId);
-		QString& getImageModelId();
-		const QString& getImageModelId() const;
-		void setImageModelId(const QString& imageModelId);
+		QList<ModelProvider>& getProviders();
+		const QList<ModelProvider>& getProviders() const;
+		void setProviders(const QList<ModelProvider>& providers);
+		QList<ModelBinding> resolveModelBindings() const;
+		ModelBinding findModelBinding(const QString& id) const;
+		QList<PromptGroup>& getPromptGroups();
+		const QList<PromptGroup>& getPromptGroups() const;
+		void setPromptGroups(const QList<PromptGroup>& promptGroups);
+		QList<RoleRoute>& getRoutes();
+		const QList<RoleRoute>& getRoutes() const;
+		void setRoutes(const QList<RoleRoute>& routes);
 		QString& getWorkspacePath();
 		const QString& getWorkspacePath() const;
 		void setWorkspacePath(const QString& workspacePath);
 		QString& getDefaultPersonaId();
 		const QString& getDefaultPersonaId() const;
 		void setDefaultPersonaId(const QString& defaultPersonaId);
+		QString& getWorkerRoleId();
+		const QString& getWorkerRoleId() const;
+		void setWorkerRoleId(const QString& workerRoleId);
+		QString& getImageRoleId();
+		const QString& getImageRoleId() const;
+		void setImageRoleId(const QString& imageRoleId);
 		QList<PersonaProfile>& getPersonas();
 		const QList<PersonaProfile>& getPersonas() const;
 		void setPersonas(const QList<PersonaProfile>& personas);
+		PersonaProfile findPersona(const QString& id) const;
+		RoleRoute findRoute(const QString& id) const;
 		QList<SkillDefinition>& getSkills();
 		const QList<SkillDefinition>& getSkills() const;
 		void setSkills(const QList<SkillDefinition>& skills);
@@ -335,8 +339,9 @@ namespace YSSCore::YSSAgent {
 		bool updateSettings(const CodingAgentSettings& settings, QString* error = nullptr);
 		ModelBinding getLeadBinding() const;
 		ModelBinding getWorkerBinding() const;
-		CompositeModel getCompositeModel(const QString& id) const;
-		bool isCompositeModelId(const QString& id) const;
+		ModelBinding getRoleModelBinding(const QString& roleOrPersonaId) const;
+		RoleRoute getRoleRoute(const QString& id) const;
+		bool isRoleRouteId(const QString& id) const;
 		bool hasValidLeadBinding() const;
 		bool hasWorkspace() const;
 		bool isRuntimeReady(QString* reasonCode = nullptr) const;
@@ -352,6 +357,7 @@ namespace YSSCore::YSSAgent {
 		bool deleteConversation(const QString& conversationId);
 		bool renameConversation(const QString& conversationId, const QString& title);
 		bool setConversationPersona(const QString& conversationId, const QString& personaId);
+		QString getConversationPersona(const QString& conversationId) const;
 		bool submitMessage(const QString& conversationId, const QString& text,
 			const QList<ContentAttachment>& attachments = {});
 		bool steerActiveRun(const QString& conversationId, const QString& text);
@@ -370,6 +376,7 @@ namespace YSSCore::YSSAgent {
 		static QString getDefaultPersonaId();
 		static PersonaProfile getDefaultPersona();
 		static QList<PersonaProfile> getDefaultPersonas();
+		static QList<PromptGroup> getDefaultPromptGroups();
 		static QStringList getBuiltinToolIds();
 		static QString allocateConversationIndex(const QString& conversationsDirectory, qint64 timestampMs);
 	signals:

@@ -126,7 +126,6 @@ namespace YSS::Editor {
 		QList<ContentAttachment> PendingAttachments;
 		QPushButton* SendButton = nullptr;
 		QPushButton* StopButton = nullptr;
-		QComboBox* ModelSelectCombo = nullptr;
 		QComboBox* ReasoningEffortCombo = nullptr;
 		QComboBox* ServiceTierCombo = nullptr;
 		QComboBox* ApprovalModeCombo = nullptr;

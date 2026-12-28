@@ -232,64 +232,106 @@ namespace YSSCore::YSSAgent {
 		设置来源标识。
 	*/
 	void PromptSection::setSource(const QString& source) { d->Source = source; }
+	class PromptGroupPrivate {
+		friend class PromptGroup;
+	protected:
+		QString Id;
+		QString Name;
+		QString Description;
+		qint32 Order = 0;
+		QList<PromptSection> Prompts;
+	};
+
+	PromptGroup::PromptGroup() : d(new PromptGroupPrivate()) {
+	}
+
+	PromptGroup::~PromptGroup() {
+		delete d;
+		d = nullptr;
+	}
+
+	VICopyable_Impl(PromptGroup);
+	VIMoveable_Impl(PromptGroup);
+
+	QString& PromptGroup::getId() { return d->Id; }
+	const QString& PromptGroup::getId() const { return d->Id; }
+	void PromptGroup::setId(const QString& id) { d->Id = id; }
+	QString& PromptGroup::getName() { return d->Name; }
+	const QString& PromptGroup::getName() const { return d->Name; }
+	void PromptGroup::setName(const QString& name) { d->Name = name; }
+	QString& PromptGroup::getDescription() { return d->Description; }
+	const QString& PromptGroup::getDescription() const { return d->Description; }
+	void PromptGroup::setDescription(const QString& description) { d->Description = description; }
+	qint32& PromptGroup::getOrder() { return d->Order; }
+	qint32 PromptGroup::getOrder() const { return d->Order; }
+	void PromptGroup::setOrder(qint32 order) { d->Order = order; }
+	QList<PromptSection>& PromptGroup::getPrompts() { return d->Prompts; }
+	const QList<PromptSection>& PromptGroup::getPrompts() const { return d->Prompts; }
+	void PromptGroup::setPrompts(const QList<PromptSection>& prompts) { d->Prompts = prompts; }
+
+	bool PromptGroup::isValid() const {
+		return !d->Id.trimmed().isEmpty() && !d->Name.trimmed().isEmpty();
+	}
+
+	QJsonObject PromptGroup::toJson() const {
+		QJsonObject object;
+		object.insert(QStringLiteral("id"), d->Id);
+		object.insert(QStringLiteral("name"), d->Name);
+		object.insert(QStringLiteral("description"), d->Description);
+		object.insert(QStringLiteral("order"), d->Order);
+		QJsonArray promptArray;
+		for (const PromptSection& prompt : d->Prompts) {
+			QJsonObject promptObject;
+			promptObject.insert(QStringLiteral("id"), prompt.getId());
+			promptObject.insert(QStringLiteral("title"), prompt.getTitle());
+			promptObject.insert(QStringLiteral("content"), prompt.getContent());
+			promptObject.insert(QStringLiteral("position"), static_cast<int>(prompt.getPosition()));
+			promptObject.insert(QStringLiteral("priority"), prompt.getPriority());
+			promptObject.insert(QStringLiteral("enabled"), prompt.isEnabled());
+			promptObject.insert(QStringLiteral("trusted"), prompt.isTrusted());
+			promptObject.insert(QStringLiteral("source"), prompt.getSource());
+			promptArray.append(promptObject);
+		}
+		object.insert(QStringLiteral("prompts"), promptArray);
+		return object;
+	}
+
+	PromptGroup PromptGroup::fromJson(const QJsonObject& object) {
+		PromptGroup group;
+		group.d->Id = object.value(QStringLiteral("id")).toString();
+		group.d->Name = object.value(QStringLiteral("name")).toString();
+		group.d->Description = object.value(QStringLiteral("description")).toString();
+		group.d->Order = object.value(QStringLiteral("order")).toInt(0);
+		for (const QJsonValue& value : object.value(QStringLiteral("prompts")).toArray()) {
+			const QJsonObject promptObject = value.toObject();
+			PromptSection prompt;
+			prompt.setId(promptObject.value(QStringLiteral("id")).toString());
+			prompt.setTitle(promptObject.value(QStringLiteral("title")).toString());
+			prompt.setContent(promptObject.value(QStringLiteral("content")).toString());
+			prompt.setPosition(static_cast<PromptSection::Position>(promptObject.value(QStringLiteral("position")).toInt(0)));
+			prompt.setPriority(promptObject.value(QStringLiteral("priority")).toInt(0));
+			prompt.setEnabled(promptObject.value(QStringLiteral("enabled")).toBool(true));
+			prompt.setTrusted(promptObject.value(QStringLiteral("trusted")).toBool(true));
+			prompt.setSource(promptObject.value(QStringLiteral("source")).toString());
+			group.d->Prompts.append(prompt);
+		}
+		return group;
+	}
+
 	class PersonaProfilePrivate {
 		friend class PersonaProfile;
 	protected:
 		QString Id;
 		QString Name;
 		QString Description;
-		QString Language;
-		qint32 Verbosity = 0;
+		QString ModelId;
+		QStringList PromptIds;
 		QStringList Tags;
-		QList<PromptSection> Sections;
 	};
 
-	/*!
-		\class YSSCore::YSSAgent::PersonaProfile
-		\inheaderfile YSSAgent/Common/ContextTypes.h
-		\since YSS 0.19.0
-		\inmodule YSSCore
-		\brief 定义助手说话风格与提示词段落的人格配置。
-	*/
-
-	/*!
-		\fn YSSCore::YSSAgent::PersonaProfile::PersonaProfile(const YSSCore::YSSAgent::PersonaProfile& other)
-		\since YSS 0.19.0
-
-		复制构造函数，基于 \a other 创建一份独立副本。
-	*/
-	/*!
-		\fn YSSCore::YSSAgent::PersonaProfile::PersonaProfile(YSSCore::YSSAgent::PersonaProfile&& other) noexcept
-		\since YSS 0.19.0
-
-		移动构造函数，接管 \a other 的资源并将其置为空状态。
-	*/
-	/*!
-		\fn YSSCore::YSSAgent::PersonaProfile& YSSCore::YSSAgent::PersonaProfile::operator=(const YSSCore::YSSAgent::PersonaProfile& other)
-		\since YSS 0.19.0
-
-		复制赋值运算符。
-	*/
-	/*!
-		\fn YSSCore::YSSAgent::PersonaProfile& YSSCore::YSSAgent::PersonaProfile::operator=(YSSCore::YSSAgent::PersonaProfile&& other) noexcept
-		\since YSS 0.19.0
-
-		移动赋值运算符。
-	*/
-
-	/*!
-		\since YSS 0.19.0
-
-		构造一个默认的人格配置对象。
-	*/
 	PersonaProfile::PersonaProfile() : d(new PersonaProfilePrivate()) {
 	}
 
-	/*!
-		\since YSS 0.19.0
-
-		析构函数。
-	*/
 	PersonaProfile::~PersonaProfile() {
 		delete d;
 		d = nullptr;
@@ -298,206 +340,128 @@ namespace YSSCore::YSSAgent {
 	VICopyable_Impl(PersonaProfile);
 	VIMoveable_Impl(PersonaProfile);
 
-	/*!
-		\since YSS 0.19.0
-
-		获取人格 ID。
-	*/
 	QString& PersonaProfile::getId() { return d->Id; }
-	/*!
-		\since YSS 0.19.0
-
-		获取人格 ID。
-	*/
 	const QString& PersonaProfile::getId() const { return d->Id; }
-	/*!
-		\since YSS 0.19.0
-
-		设置人格 ID。
-	*/
 	void PersonaProfile::setId(const QString& id) { d->Id = id; }
-	/*!
-		\since YSS 0.19.0
-
-		获取人格名称。
-	*/
 	QString& PersonaProfile::getName() { return d->Name; }
-	/*!
-		\since YSS 0.19.0
-
-		获取人格名称。
-	*/
 	const QString& PersonaProfile::getName() const { return d->Name; }
-	/*!
-		\since YSS 0.19.0
-
-		设置人格名称。
-	*/
 	void PersonaProfile::setName(const QString& name) { d->Name = name; }
-	/*!
-		\since YSS 0.19.0
-
-		获取人格描述。
-	*/
 	QString& PersonaProfile::getDescription() { return d->Description; }
-	/*!
-		\since YSS 0.19.0
-
-		获取人格描述。
-	*/
 	const QString& PersonaProfile::getDescription() const { return d->Description; }
-	/*!
-		\since YSS 0.19.0
-
-		设置人格描述。
-	*/
 	void PersonaProfile::setDescription(const QString& description) { d->Description = description; }
-	/*!
-		\since YSS 0.19.0
-
-		获取偏好语言。
-	*/
-	QString& PersonaProfile::getLanguage() { return d->Language; }
-	/*!
-		\since YSS 0.19.0
-
-		获取偏好语言。
-	*/
-	const QString& PersonaProfile::getLanguage() const { return d->Language; }
-	/*!
-		\since YSS 0.19.0
-
-		设置偏好语言。
-	*/
-	void PersonaProfile::setLanguage(const QString& language) { d->Language = language; }
-	/*!
-		\since YSS 0.19.0
-
-		获取回复详尽度。
-	*/
-	qint32& PersonaProfile::getVerbosity() { return d->Verbosity; }
-	/*!
-		\since YSS 0.19.0
-
-		获取回复详尽度。
-	*/
-	qint32 PersonaProfile::getVerbosity() const { return d->Verbosity; }
-	/*!
-		\since YSS 0.19.0
-
-		设置回复详尽度。
-	*/
-	void PersonaProfile::setVerbosity(qint32 verbosity) { d->Verbosity = verbosity; }
-	/*!
-		\since YSS 0.19.0
-
-		获取人格标签。
-	*/
+	QString& PersonaProfile::getModelId() { return d->ModelId; }
+	const QString& PersonaProfile::getModelId() const { return d->ModelId; }
+	void PersonaProfile::setModelId(const QString& modelId) { d->ModelId = modelId; }
+	QStringList& PersonaProfile::getPromptIds() { return d->PromptIds; }
+	const QStringList& PersonaProfile::getPromptIds() const { return d->PromptIds; }
+	void PersonaProfile::setPromptIds(const QStringList& promptIds) { d->PromptIds = promptIds; }
 	QStringList& PersonaProfile::getTags() { return d->Tags; }
-	/*!
-		\since YSS 0.19.0
-
-		获取人格标签。
-	*/
 	const QStringList& PersonaProfile::getTags() const { return d->Tags; }
-	/*!
-		\since YSS 0.19.0
-
-		设置人格标签。
-	*/
 	void PersonaProfile::setTags(const QStringList& tags) { d->Tags = tags; }
-	/*!
-		\since YSS 0.19.0
 
-		获取提示词段落列表。
-	*/
-	QList<PromptSection>& PersonaProfile::getSections() { return d->Sections; }
-	/*!
-		\since YSS 0.19.0
-
-		获取提示词段落列表。
-	*/
-	const QList<PromptSection>& PersonaProfile::getSections() const { return d->Sections; }
-	/*!
-		\since YSS 0.19.0
-
-		设置提示词段落列表。
-	*/
-	void PersonaProfile::setSections(const QList<PromptSection>& sections) { d->Sections = sections; }
-
-	/*!
-		\since YSS 0.19.0
-
-		判断人格是否具备有效 ID 与名称。
-	*/
 	bool PersonaProfile::isValid() const {
-		return !d->Id.isEmpty() && !d->Name.isEmpty();
+		return !d->Id.trimmed().isEmpty() && !d->Name.trimmed().isEmpty();
 	}
 
-	/*!
-		\since YSS 0.19.0
-
-		将人格配置序列化为 JSON。
-	*/
 	QJsonObject PersonaProfile::toJson() const {
 		QJsonObject object;
 		object.insert(QStringLiteral("id"), d->Id);
 		object.insert(QStringLiteral("name"), d->Name);
 		object.insert(QStringLiteral("description"), d->Description);
-		object.insert(QStringLiteral("language"), d->Language);
-		object.insert(QStringLiteral("verbosity"), d->Verbosity);
-		QJsonArray tagArray;
-		for (const QString& tag : d->Tags) {
-			tagArray.append(tag);
-		}
-		object.insert(QStringLiteral("tags"), tagArray);
-		QJsonArray sectionArray;
-		for (const PromptSection& section : d->Sections) {
-			QJsonObject sectionObject;
-			sectionObject.insert(QStringLiteral("id"), section.getId());
-			sectionObject.insert(QStringLiteral("title"), section.getTitle());
-			sectionObject.insert(QStringLiteral("content"), section.getContent());
-			sectionObject.insert(QStringLiteral("position"), static_cast<int>(section.getPosition()));
-			sectionObject.insert(QStringLiteral("priority"), section.getPriority());
-			sectionObject.insert(QStringLiteral("enabled"), section.isEnabled());
-			sectionObject.insert(QStringLiteral("trusted"), section.isTrusted());
-			sectionObject.insert(QStringLiteral("source"), section.getSource());
-			sectionArray.append(sectionObject);
-		}
-		object.insert(QStringLiteral("sections"), sectionArray);
+		object.insert(QStringLiteral("modelId"), d->ModelId);
+		object.insert(QStringLiteral("promptIds"), QJsonArray::fromStringList(d->PromptIds));
+		object.insert(QStringLiteral("tags"), QJsonArray::fromStringList(d->Tags));
 		return object;
 	}
 
-	/*!
-		\since YSS 0.19.0
-
-		从 JSON 恢复人格配置。
-	*/
 	PersonaProfile PersonaProfile::fromJson(const QJsonObject& object) {
 		PersonaProfile profile;
 		profile.d->Id = object.value(QStringLiteral("id")).toString();
 		profile.d->Name = object.value(QStringLiteral("name")).toString();
 		profile.d->Description = object.value(QStringLiteral("description")).toString();
-		profile.d->Language = object.value(QStringLiteral("language")).toString();
-		profile.d->Verbosity = object.value(QStringLiteral("verbosity")).toInt(0);
-		for (const QJsonValue& tag : object.value(QStringLiteral("tags")).toArray()) {
-			profile.d->Tags.append(tag.toString());
+		profile.d->ModelId = object.value(QStringLiteral("modelId")).toString();
+		for (const QJsonValue& value : object.value(QStringLiteral("promptIds")).toArray()) {
+			const QString id = value.toString();
+			if (!id.isEmpty() && !profile.d->PromptIds.contains(id)) {
+				profile.d->PromptIds.append(id);
+			}
 		}
-		for (const QJsonValue& sectionValue : object.value(QStringLiteral("sections")).toArray()) {
-			const QJsonObject sectionObject = sectionValue.toObject();
-			PromptSection section;
-			section.setId(sectionObject.value(QStringLiteral("id")).toString());
-			section.setTitle(sectionObject.value(QStringLiteral("title")).toString());
-			section.setContent(sectionObject.value(QStringLiteral("content")).toString());
-			section.setPosition(static_cast<PromptSection::Position>(
-				sectionObject.value(QStringLiteral("position")).toInt(0)));
-			section.setPriority(sectionObject.value(QStringLiteral("priority")).toInt(0));
-			section.setEnabled(sectionObject.value(QStringLiteral("enabled")).toBool(true));
-			section.setTrusted(sectionObject.value(QStringLiteral("trusted")).toBool(true));
-			section.setSource(sectionObject.value(QStringLiteral("source")).toString());
-			profile.d->Sections.append(section);
+		for (const QJsonValue& value : object.value(QStringLiteral("tags")).toArray()) {
+			profile.d->Tags.append(value.toString());
 		}
 		return profile;
+	}
+
+	class RoleRoutePrivate {
+		friend class RoleRoute;
+	protected:
+		QString Id;
+		QString DisplayName;
+		QString Description;
+		QStringList MemberPersonaIds;
+		QString RouterModelId;
+		QString DefaultPersonaId;
+	};
+
+	RoleRoute::RoleRoute() : d(new RoleRoutePrivate()) {
+	}
+
+	RoleRoute::~RoleRoute() {
+		delete d;
+		d = nullptr;
+	}
+
+	VICopyable_Impl(RoleRoute);
+	VIMoveable_Impl(RoleRoute);
+
+	QString& RoleRoute::getId() { return d->Id; }
+	const QString& RoleRoute::getId() const { return d->Id; }
+	void RoleRoute::setId(const QString& id) { d->Id = id; }
+	QString& RoleRoute::getDisplayName() { return d->DisplayName; }
+	const QString& RoleRoute::getDisplayName() const { return d->DisplayName; }
+	void RoleRoute::setDisplayName(const QString& displayName) { d->DisplayName = displayName; }
+	QString& RoleRoute::getDescription() { return d->Description; }
+	const QString& RoleRoute::getDescription() const { return d->Description; }
+	void RoleRoute::setDescription(const QString& description) { d->Description = description; }
+	QStringList& RoleRoute::getMemberPersonaIds() { return d->MemberPersonaIds; }
+	const QStringList& RoleRoute::getMemberPersonaIds() const { return d->MemberPersonaIds; }
+	void RoleRoute::setMemberPersonaIds(const QStringList& memberPersonaIds) { d->MemberPersonaIds = memberPersonaIds; }
+	QString& RoleRoute::getRouterModelId() { return d->RouterModelId; }
+	const QString& RoleRoute::getRouterModelId() const { return d->RouterModelId; }
+	void RoleRoute::setRouterModelId(const QString& routerModelId) { d->RouterModelId = routerModelId; }
+	QString& RoleRoute::getDefaultPersonaId() { return d->DefaultPersonaId; }
+	const QString& RoleRoute::getDefaultPersonaId() const { return d->DefaultPersonaId; }
+	void RoleRoute::setDefaultPersonaId(const QString& defaultPersonaId) { d->DefaultPersonaId = defaultPersonaId; }
+
+	bool RoleRoute::isValid() const {
+		return !d->Id.trimmed().isEmpty() && !d->MemberPersonaIds.isEmpty();
+	}
+
+	QJsonObject RoleRoute::toJson() const {
+		QJsonObject object;
+		object.insert(QStringLiteral("id"), d->Id);
+		object.insert(QStringLiteral("displayName"), d->DisplayName);
+		object.insert(QStringLiteral("description"), d->Description);
+		object.insert(QStringLiteral("memberPersonaIds"), QJsonArray::fromStringList(d->MemberPersonaIds));
+		object.insert(QStringLiteral("routerModelId"), d->RouterModelId);
+		object.insert(QStringLiteral("defaultPersonaId"), d->DefaultPersonaId);
+		return object;
+	}
+
+	RoleRoute RoleRoute::fromJson(const QJsonObject& object) {
+		RoleRoute route;
+		route.d->Id = object.value(QStringLiteral("id")).toString();
+		route.d->DisplayName = object.value(QStringLiteral("displayName")).toString();
+		route.d->Description = object.value(QStringLiteral("description")).toString();
+		for (const QJsonValue& value : object.value(QStringLiteral("memberPersonaIds")).toArray()) {
+			const QString id = value.toString().trimmed();
+			if (!id.isEmpty() && !route.d->MemberPersonaIds.contains(id)) {
+				route.d->MemberPersonaIds.append(id);
+			}
+		}
+		route.d->RouterModelId = object.value(QStringLiteral("routerModelId")).toString();
+		route.d->DefaultPersonaId = object.value(QStringLiteral("defaultPersonaId")).toString();
+		return route;
 	}
 	class SkillDefinitionPrivate {
 		friend class SkillDefinition;
@@ -2091,6 +2055,8 @@ namespace YSSCore::YSSAgent {
 		QList<MemoryEntry> Memories;
 		QString AuthorNote;
 		QString HarnessContract;
+		QList<PromptGroup> PromptGroups;
+		QMap<QString, QString> PromptVariables;
 		ContextBudget Budget;
 	};
 
@@ -2346,6 +2312,12 @@ namespace YSSCore::YSSAgent {
 		设置执行契约。
 	*/
 	void ContextSnapshot::setHarnessContract(const QString& harnessContract) { d->HarnessContract = harnessContract; }
+	QList<PromptGroup>& ContextSnapshot::getPromptGroups() { return d->PromptGroups; }
+	const QList<PromptGroup>& ContextSnapshot::getPromptGroups() const { return d->PromptGroups; }
+	void ContextSnapshot::setPromptGroups(const QList<PromptGroup>& promptGroups) { d->PromptGroups = promptGroups; }
+	QMap<QString, QString>& ContextSnapshot::getPromptVariables() { return d->PromptVariables; }
+	const QMap<QString, QString>& ContextSnapshot::getPromptVariables() const { return d->PromptVariables; }
+	void ContextSnapshot::setPromptVariables(const QMap<QString, QString>& promptVariables) { d->PromptVariables = promptVariables; }
 	/*!
 		\since YSS 0.19.0
 

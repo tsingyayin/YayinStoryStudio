@@ -663,6 +663,49 @@
 					"openaiResponses": "OpenAI Responses",
 					"gemini": "Google Gemini"
 				},
+				"providerDialog": {
+					"addTitle": "新增模型供應商",
+					"editTitle": "編輯模型供應商",
+					"name": "供應商名稱",
+					"errorName": "請填寫供應商名稱。",
+					"errorBaseUrl": "Base URL 必須是有效的 http/https 位址。"
+				},
+				"routeDialog": {
+					"addTitle": "新增角色路由",
+					"editTitle": "編輯角色路由",
+					"name": "名稱",
+					"namePlaceholder": "例如：程式碼角色路由",
+					"description": "描述",
+					"descriptionPlaceholder": "說明此角色路由的用途（選填）",
+					"members": "候選預設人格（成員）",
+					"router": "路由決策模型",
+					"defaultMember": "預設人格（路由失敗時回退）",
+					"errorMembers": "請填寫名稱並至少勾選一個候選預設人格。",
+					"errorRouter": "請選擇路由決策模型。"
+				},
+				"presetPersonaDialog": {
+					"addTitle": "新增預設人格",
+					"editTitle": "編輯預設人格",
+					"name": "人格名稱",
+					"model": "模型",
+					"noModel": "（無模型）",
+					"pipelineHint": "提示詞管線（勾選的提示詞會對此人格生效）",
+					"errorName": "請填寫人格名稱。"
+				},
+				"promptGroupDialog": {
+					"addTitle": "新增提示詞組",
+					"editTitle": "編輯提示詞組",
+					"name": "組名稱",
+					"order": "裝配順序",
+					"errorName": "請填寫提示詞組名稱。"
+				},
+				"promptDialog": {
+					"addTitle": "新增提示詞",
+					"editTitle": "編輯提示詞",
+					"title": "標題",
+					"content": "內容（支援 {{變數}} 代換）",
+					"errorRequired": "請填寫標題和內容。"
+				},
 				"modelDialog": {
 					"addTitle": "添加模型",
 					"editTitle": "编辑模型",
@@ -829,9 +872,60 @@
 						"add": "新增複合模型",
 						"suffix": "複合"
 					},
+					"providers": {
+						"title": "模型供應商",
+						"description": "一個供應商對應一個 Base URL 與 API Key，其下可掛載多個模型。下方顯示全部已設定模型的總覽。",
+						"list": "供應商",
+						"add": "新增供應商",
+						"edit": "編輯供應商",
+						"remove": "刪除供應商",
+						"modelsOverview": "模型總覽",
+						"addModel": "新增模型",
+						"editModel": "編輯模型",
+						"removeModel": "刪除模型"
+					},
+					"pipeline": {
+						"title": "提示詞管線 · 提示詞組",
+						"description": "按用途分組的候選提示詞。此處只定義候選；具體哪幾條生效，由各預設人格中勾選的提示詞決定。",
+						"groups": "提示詞組",
+						"addGroup": "新增組",
+						"editGroup": "編輯組",
+						"removeGroup": "刪除組",
+						"candidates": "目前組內的候選提示詞",
+						"addPrompt": "新增提示詞",
+						"editPrompt": "編輯提示詞",
+						"removePrompt": "刪除提示詞",
+						"groupItem": "%1  ·  順序 %2  ·  %3 條提示詞"
+					},
+					"roles": {
+						"title": "預設人格與路由",
+						"description": "預設人格把模型與選中的提示詞綁定在一起；路由決定某個角色由哪個預設人格（或角色路由）承擔。",
+						"personas": "預設人格",
+						"addPersona": "新增人格",
+						"editPersona": "編輯人格",
+						"removePersona": "刪除人格",
+						"routing": "路由",
+						"defaultRole": "預設對話角色",
+						"workerRole": "子代理角色",
+						"imageRole": "生圖角色",
+						"routes": "角色路由（由路由模型按任務選擇候選人格）",
+						"addRoute": "新增路由",
+						"editRoute": "編輯路由",
+						"removeRoute": "刪除路由",
+						"followDefault": "（跟隨預設角色）",
+						"followActiveModel": "（跟隨目前模型）",
+						"noModel": "無模型",
+						"personaItem": "%1  ·  %2  ·  %3 條提示詞",
+						"defaultTag": "預設",
+						"routeItem": "%1  ·  成員：%2  ·  預設：%3",
+						"needModelAndPersona": "請先至少設定一個模型和一個預設人格，再建立角色路由。"
+					},
 					"tabModels": "模型與路由",
 					"tabWorkspace": "工作區與執行",
 					"tabTools": "工具與擴充",
+					"tabProviders": "模型供應商",
+					"tabPipeline": "提示詞管線",
+					"tabRoles": "人格預設與路由",
 					"tabPersonas": "角色與指令"
 				},
 				"skillDialog": {

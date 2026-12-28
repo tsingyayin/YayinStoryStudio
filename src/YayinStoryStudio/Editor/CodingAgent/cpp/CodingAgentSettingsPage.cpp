@@ -38,6 +38,7 @@
 #include <QtWidgets/qspinbox.h>
 #include <QtWidgets/qstyle.h>
 #include <QtWidgets/qtabwidget.h>
+#include <QtWidgets/qtreewidget.h>
 #include <General/TranslationHost.h>
 #include <Widgets/ThemeManager.h>
 
@@ -266,875 +267,697 @@ namespace YSS::Editor {
 			return true;
 		}
 
-		class ModelEditorDialog : public QDialog {
-		public:
-			ModelEditorDialog(QWidget* parent, const ModelBinding& original, bool isNew) : QDialog(parent), Binding(original), IsNew(isNew) {
-				setObjectName(QStringLiteral("agentDialog"));
-				setWindowTitle(isNew ? VITRL("YSS::editor.codingAgent.modelDialog.addTitle") : VITRL("YSS::editor.codingAgent.modelDialog.editTitle"));
-				setModal(true);
-				setMinimumWidth(660);
-				setStyleSheet(VISTMGT("YSS::Editor.CodingAgent", this));
-
-				auto* root = new QVBoxLayout(this);
-				root->setContentsMargins(20, 18, 20, 18);
-				root->setSpacing(12);
-				auto* title = new QLabel(isNew ? VITRL("YSS::editor.codingAgent.modelDialog.addTitle") : VITRL("YSS::editor.codingAgent.modelDialog.editTitle"), this);
-				title->setObjectName(QStringLiteral("agentDialogTitle"));
-				root->addWidget(title);
-
-				Tabs = new QTabWidget(this);
-				Tabs->setObjectName(QStringLiteral("agentTabs"));
-				Tabs->setMinimumHeight(360);
-				Tabs->setMaximumHeight(560);
-				Tabs->addTab(wrapDialogTab(buildBasicTab()), VITRL("YSS::editor.codingAgent.modelDialog.tabBasic"));
-				Tabs->addTab(wrapDialogTab(buildAdvancedTab()), VITRL("YSS::editor.codingAgent.modelDialog.tabAdvanced"));
-				root->addWidget(Tabs, 1);
-
-				ErrorLabel = new QLabel(this);
-				ErrorLabel->setObjectName(QStringLiteral("agentDialogError"));
-				ErrorLabel->setWordWrap(true);
-				ErrorLabel->setVisible(false);
-				root->addWidget(ErrorLabel);
-
-				auto* buttons = new QHBoxLayout();
-				buttons->setContentsMargins(0, 6, 0, 0);
-				buttons->addStretch(1);
-				auto* cancelButton = new QPushButton(VITRL("YSS::editor.codingAgent.common.cancel"), this);
-				cancelButton->setObjectName(QStringLiteral("agentSecondaryButton"));
-				auto* okButton = new QPushButton(VITRL("YSS::editor.codingAgent.common.save"), this);
-				okButton->setObjectName(QStringLiteral("agentPrimaryButton"));
-				okButton->setDefault(true);
-				buttons->addWidget(cancelButton);
-				buttons->addWidget(okButton);
-				root->addLayout(buttons);
-				QObject::connect(cancelButton, &QPushButton::clicked, this, &QDialog::reject);
-				QObject::connect(okButton, &QPushButton::clicked, this, [this]() {
-					validateAndAccept();
-				});
-
-				Binding.getId() = Binding.getId().trimmed();
-				if (Binding.getId().isEmpty()) {
-					Binding.getId() = shortId(QStringLiteral("model"));
-				}
-				DisplayNameEdit->setText(Binding.getDisplayName());
-				const int protocolIndex = ProtocolCombo->findData(static_cast<int>(Binding.getProtocol()));
-				ProtocolCombo->setCurrentIndex(protocolIndex >= 0 ? protocolIndex : 0);
-				BaseUrlEdit->setText(Binding.getBaseUrl());
-				ModelNameEdit->setText(Binding.getModelName());
-				ApiKeyEdit->setText(Binding.getApiKey());
-				ContextWindowSpin->setValue(Binding.getContextWindow() > 0 ? Binding.getContextWindow() : 128000);
-				MaxInputSpin->setValue(qMax<qint32>(0, Binding.getMaxInputTokens()));
-				RollingContextSpin->setValue(qMax<qint32>(0, Binding.getRollingContextTokens()));
-				MaxOutputSpin->setValue(Binding.getDefaultMaxOutputTokens() > 0 ? Binding.getDefaultMaxOutputTokens() : 4096);
-				TemperatureSpin->setValue(Binding.getTemperature() >= -1.0 && Binding.getTemperature() <= 2.0 ? Binding.getTemperature() : -1.0);
-				IdleTimeoutSpin->setValue(qMax<qint32>(0, Binding.getIdleTimeoutMs() / 1000));
-				const bool hasTools = Binding.getCapabilities().testFlag(ModelBinding::Capability::ToolUse);
-				ToolUseCheck->setChecked(isNew ? true : hasTools);
-				ImageCheck->setChecked(Binding.getCapabilities().testFlag(ModelBinding::Capability::ImageInput));
-				ImageOutputCheck->setChecked(Binding.getCapabilities().testFlag(ModelBinding::Capability::ImageOutput));
-				AudioOutputCheck->setChecked(Binding.getCapabilities().testFlag(ModelBinding::Capability::AudioOutput));
-				ImageGenToolCheck->setChecked(Binding.isImageGenerationTool());
-				DocumentInputCheck->setChecked(Binding.getCapabilities().testFlag(ModelBinding::Capability::DocumentInput));
-				ReasoningCheck->setChecked(Binding.getCapabilities().testFlag(ModelBinding::Capability::Reasoning));
-				TagsEdit->setText(Binding.getTags().join(QStringLiteral(", ")));
-				AudioVoiceEdit->setText(Binding.getAudioVoice());
-				AudioFormatEdit->setText(Binding.getAudioFormat());
-				Binding.getSupportedReasoningEfforts() = ModelBinding::normalizeReasoningEffortList(Binding.getSupportedReasoningEfforts());
-				Binding.getReasoningEffort() = ModelBinding::normalizeReasoningEffortValue(Binding.getReasoningEffort());
-				Binding.getServiceTier() = ModelBinding::normalizeServiceTierValue(Binding.getServiceTier());
-				ReasoningEffortsEdit->setText(Binding.getSupportedReasoningEfforts().join(QStringLiteral(", ")));
-				populateReasoningEffortCombo(ReasoningEffortCombo, Binding.getSupportedReasoningEfforts(), Binding.getReasoningEffort());
-				const int formatIndex = ReasoningEffortFormatCombo->findData(static_cast<int>(Binding.getReasoningEffortFormat()));
-				ReasoningEffortFormatCombo->setCurrentIndex(formatIndex >= 0 ? formatIndex : 0);
-				populateServiceTierCombo(ServiceTierCombo, Binding.getServiceTier());
-				EndpointOverrideEdit->setText(Binding.getEndpointOverride());
-				RequestTimeoutSpin->setValue(qMax<qint32>(0, Binding.getTimeoutMs()));
-				MaxOutputOverrideSpin->setValue(qMax<qint32>(0, Binding.getMaxOutputTokens()));
-				CustomHeadersEdit->setPlainText(formatJsonObject(stringMapToJson(Binding.getHeaders())));
-				CustomQueryEdit->setPlainText(formatJsonObject(stringMapToJson(Binding.getQuery())));
-				ExtraBodyEdit->setPlainText(formatJsonObject(Binding.getExtraBody()));
-				if (isNew) {
-					ContextWindowSpin->setValue(128000);
-					MaxInputSpin->setValue(0);
-					RollingContextSpin->setValue(0);
-					MaxOutputSpin->setValue(4096);
-					TemperatureSpin->setValue(-1.0);
-					IdleTimeoutSpin->setValue(600);
-					RequestTimeoutSpin->setValue(0);
-					MaxOutputOverrideSpin->setValue(0);
-					ReasoningEffortsEdit->clear();
-					populateReasoningEffortCombo(ReasoningEffortCombo, QStringList(), QString());
-					ReasoningEffortFormatCombo->setCurrentIndex(0);
-					populateServiceTierCombo(ServiceTierCombo, QString());
-				}
-
-				QObject::connect(PresetCombo, &QComboBox::currentIndexChanged, this, [this](int index) {
-					applyPreset(PresetCombo->itemData(index).toString());
-				});
-				QObject::connect(ProtocolCombo, &QComboBox::currentIndexChanged, this, [this](int index) {
-					const auto protocol = static_cast<ModelBinding::Protocol>(ProtocolCombo->itemData(index).toInt());
-					if (isKnownBaseUrl(BaseUrlEdit->text())) {
-						BaseUrlEdit->setText(defaultBaseUrlForProtocol(protocol));
-					}
-				});
-				QObject::connect(ReasoningEffortsEdit, &QLineEdit::textChanged, this, [this](const QString& text) {
-					const QString selected = ReasoningEffortCombo->currentData().toString();
-					populateReasoningEffortCombo(ReasoningEffortCombo, parseReasoningEffortList(text), selected);
-				});
+		class ProviderEditorDialog : public QDialog {
+	public:
+		ProviderEditorDialog(QWidget* parent, const ModelProvider& original, bool isNew)
+			: QDialog(parent), Provider(original), IsNew(isNew) {
+			setObjectName(QStringLiteral("agentDialog"));
+			setWindowTitle(isNew ? VITRL("YSS::editor.codingAgent.providerDialog.addTitle") : VITRL("YSS::editor.codingAgent.providerDialog.editTitle"));
+			setModal(true);
+			setMinimumWidth(620);
+			setStyleSheet(VISTMGT("YSS::Editor.CodingAgent", this));
+			auto* root = new QVBoxLayout(this);
+			root->setContentsMargins(20, 18, 20, 18);
+			root->setSpacing(12);
+			auto* form = new QGridLayout();
+			form->setHorizontalSpacing(12);
+			form->setVerticalSpacing(10);
+			int row = 0;
+			NameEdit = new QLineEdit(this);
+			NameEdit->setText(Provider.getName());
+			form->addWidget(makeFieldLabel(VITRL("YSS::editor.codingAgent.providerDialog.name"), this), row, 0);
+			form->addWidget(NameEdit, row++, 1);
+			ProtocolCombo = new AgentComboBox(this);
+			for (const ModelBinding::Protocol protocol : { ModelBinding::Protocol::OpenAIChatCompletions, ModelBinding::Protocol::OpenAIResponses,
+				ModelBinding::Protocol::GoogleGemini }) {
+				ProtocolCombo->addItem(protocolLabel(protocol), static_cast<int>(protocol));
 			}
-
-			ModelBinding binding() const {
-				return Binding;
-			}
-
-		private:
-			QWidget* buildBasicTab() {
-				auto* page = new QWidget();
-				auto* layout = new QVBoxLayout(page);
-				layout->setContentsMargins(0, 10, 0, 0);
-				layout->setSpacing(0);
-				auto* form = new QGridLayout();
-				form->setHorizontalSpacing(12);
-				form->setVerticalSpacing(10);
-				int row = 0;
-
-				PresetCombo = new AgentComboBox(page);
-				PresetCombo->setObjectName(QStringLiteral("agentCombo"));
-				PresetCombo->addItem(VITRL("YSS::editor.codingAgent.modelDialog.presetCustom"), QString());
-				PresetCombo->addItem(QStringLiteral("OpenAI"), QStringLiteral("openai"));
-				PresetCombo->addItem(QStringLiteral("DeepSeek"), QStringLiteral("deepseek"));
-				PresetCombo->addItem(QStringLiteral("Google Gemini"), QStringLiteral("gemini"));
-				form->addWidget(makeFieldLabel(VITRL("YSS::editor.codingAgent.modelDialog.preset"), page), row, 0);
-				form->addWidget(PresetCombo, row++, 1);
-
-				DisplayNameEdit = new QLineEdit(page);
-				DisplayNameEdit->setObjectName(QStringLiteral("agentLineEdit"));
-				DisplayNameEdit->setPlaceholderText(VITRL("YSS::editor.codingAgent.modelDialog.displayNamePlaceholder"));
-				form->addWidget(makeFieldLabel(VITRL("YSS::editor.codingAgent.modelDialog.displayName"), page), row, 0);
-				form->addWidget(DisplayNameEdit, row++, 1);
-
-				ProtocolCombo = new AgentComboBox(page);
-				ProtocolCombo->setObjectName(QStringLiteral("agentCombo"));
-				for (const ModelBinding::Protocol protocol : { ModelBinding::Protocol::OpenAIChatCompletions, ModelBinding::Protocol::OpenAIResponses,
-					ModelBinding::Protocol::GoogleGemini }) {
-					ProtocolCombo->addItem(protocolLabel(protocol), static_cast<int>(protocol));
-				}
-				form->addWidget(makeFieldLabel(VITRL("YSS::editor.codingAgent.modelDialog.protocol"), page), row, 0);
-				form->addWidget(ProtocolCombo, row++, 1);
-
-				BaseUrlEdit = new QLineEdit(page);
-				BaseUrlEdit->setObjectName(QStringLiteral("agentLineEdit"));
-				BaseUrlEdit->setPlaceholderText(QStringLiteral("https://api.openai.com/v1"));
-				form->addWidget(makeFieldLabel(VITRL("YSS::editor.codingAgent.modelDialog.baseUrl"), page), row, 0);
-				form->addWidget(BaseUrlEdit, row++, 1);
-
-				ModelNameEdit = new QLineEdit(page);
-				ModelNameEdit->setObjectName(QStringLiteral("agentLineEdit"));
-				ModelNameEdit->setPlaceholderText(QStringLiteral("deepseek-chat"));
-				form->addWidget(makeFieldLabel(VITRL("YSS::editor.codingAgent.modelDialog.modelName"), page), row, 0);
-				form->addWidget(ModelNameEdit, row++, 1);
-
-				ApiKeyEdit = new QLineEdit(page);
-				ApiKeyEdit->setObjectName(QStringLiteral("agentLineEdit"));
-				ApiKeyEdit->setEchoMode(QLineEdit::Password);
-				ApiKeyEdit->setPlaceholderText(VITRL("YSS::editor.codingAgent.modelDialog.apiKeyPlaceholder"));
-				form->addWidget(makeFieldLabel(VITRL("YSS::editor.codingAgent.modelDialog.apiKey"), page), row, 0);
-				form->addWidget(ApiKeyEdit, row++, 1);
-
-				ShowKeyCheck = new QCheckBox(VITRL("YSS::editor.codingAgent.modelDialog.showKey"), page);
-				ShowKeyCheck->setObjectName(QStringLiteral("agentCheckBox"));
-				form->addWidget(ShowKeyCheck, row++, 1);
-				QObject::connect(ShowKeyCheck, &QCheckBox::toggled, this, [this](bool checked) {
-					ApiKeyEdit->setEchoMode(checked ? QLineEdit::Normal : QLineEdit::Password);
-				});
-
-				ContextWindowSpin = new AgentSpinBox(page);
-				ContextWindowSpin->setObjectName(QStringLiteral("agentSpinBox"));
-				ContextWindowSpin->setRange(1024, 20000000);
-				ContextWindowSpin->setSingleStep(1024);
-				form->addWidget(makeFieldLabel(VITRL("YSS::editor.codingAgent.modelDialog.contextWindow"), page), row, 0);
-				form->addWidget(ContextWindowSpin, row++, 1);
-
-				MaxInputSpin = new AgentSpinBox(page);
-				MaxInputSpin->setObjectName(QStringLiteral("agentSpinBox"));
-				MaxInputSpin->setRange(0, 20000000);
-				MaxInputSpin->setSingleStep(1024);
-				MaxInputSpin->setSpecialValueText(VITRL("YSS::editor.codingAgent.modelDialog.autoValue"));
-				form->addWidget(makeFieldLabel(VITRL("YSS::editor.codingAgent.modelDialog.maxInputTokens"), page), row, 0);
-				form->addWidget(MaxInputSpin, row++, 1);
-
-				RollingContextSpin = new AgentSpinBox(page);
-				RollingContextSpin->setObjectName(QStringLiteral("agentSpinBox"));
-				RollingContextSpin->setRange(0, 20000000);
-				RollingContextSpin->setSingleStep(1024);
-				RollingContextSpin->setSpecialValueText(VITRL("YSS::editor.codingAgent.modelDialog.autoValue"));
-				form->addWidget(makeFieldLabel(VITRL("YSS::editor.codingAgent.modelDialog.rollingContextTokens"), page), row, 0);
-				form->addWidget(RollingContextSpin, row++, 1);
-
-				MaxOutputSpin = new AgentSpinBox(page);
-				MaxOutputSpin->setObjectName(QStringLiteral("agentSpinBox"));
-				MaxOutputSpin->setRange(256, 20000000);
-				MaxOutputSpin->setSingleStep(256);
-				form->addWidget(makeFieldLabel(VITRL("YSS::editor.codingAgent.modelDialog.maxOutputTokens"), page), row, 0);
-				form->addWidget(MaxOutputSpin, row++, 1);
-
-				TemperatureSpin = new AgentDoubleSpinBox(page);
-				TemperatureSpin->setObjectName(QStringLiteral("agentDoubleSpinBox"));
-				TemperatureSpin->setRange(-1.0, 2.0);
-				TemperatureSpin->setSingleStep(0.1);
-				TemperatureSpin->setDecimals(1);
-				TemperatureSpin->setSpecialValueText(VITRL("YSS::editor.codingAgent.modelDialog.temperatureDefault"));
-				form->addWidget(makeFieldLabel(VITRL("YSS::editor.codingAgent.modelDialog.temperature"), page), row, 0);
-				form->addWidget(TemperatureSpin, row++, 1);
-
-				ReasoningEffortCombo = new AgentComboBox(page);
-				ReasoningEffortCombo->setObjectName(QStringLiteral("agentCombo"));
-				form->addWidget(makeFieldLabel(VITRL("YSS::editor.codingAgent.modelDialog.reasoningEffort"), page), row, 0);
-				form->addWidget(ReasoningEffortCombo, row++, 1);
-
-				ServiceTierCombo = new AgentComboBox(page);
-				ServiceTierCombo->setObjectName(QStringLiteral("agentCombo"));
-				form->addWidget(makeFieldLabel(VITRL("YSS::editor.codingAgent.modelDialog.serviceTier"), page), row, 0);
-				form->addWidget(ServiceTierCombo, row++, 1);
-				auto* serviceTierHint = new QLabel(VITRL("YSS::editor.codingAgent.modelDialog.serviceTierHint"), page);
-				serviceTierHint->setObjectName(QStringLiteral("agentFieldHint"));
-				serviceTierHint->setWordWrap(true);
-				form->addWidget(serviceTierHint, row++, 1);
-
-				IdleTimeoutSpin = new AgentSpinBox(page);
-				IdleTimeoutSpin->setObjectName(QStringLiteral("agentSpinBox"));
-				IdleTimeoutSpin->setRange(0, 3600);
-				IdleTimeoutSpin->setSingleStep(5);
-				IdleTimeoutSpin->setSuffix(QStringLiteral(" s"));
-				form->addWidget(makeFieldLabel(VITRL("YSS::editor.codingAgent.modelDialog.idleTimeout"), page), row, 0);
-				form->addWidget(IdleTimeoutSpin, row++, 1);
-
-				ToolUseCheck = new QCheckBox(VITRL("YSS::editor.codingAgent.modelDialog.toolUse"), page);
-				ToolUseCheck->setObjectName(QStringLiteral("agentCheckBox"));
-				form->addWidget(ToolUseCheck, row++, 1);
-
-				layout->addLayout(form);
-				layout->addStretch(1);
-				return page;
-			}
-
-			QWidget* buildAdvancedTab() {
-				auto* page = new QWidget();
-				auto* layout = new QVBoxLayout(page);
-				layout->setContentsMargins(0, 10, 0, 0);
-				layout->setSpacing(8);
-
-				auto* capabilities = new QGridLayout();
-				capabilities->setContentsMargins(0, 0, 0, 0);
-				capabilities->setHorizontalSpacing(16);
-				capabilities->setVerticalSpacing(6);
-				ImageCheck = new QCheckBox(VITRL("YSS::editor.codingAgent.modelDialog.capabilityImage"), page);
-				ImageCheck->setObjectName(QStringLiteral("agentCheckBox"));
-				ImageOutputCheck = new QCheckBox(VITRL("YSS::editor.codingAgent.modelDialog.capabilityImageOutput"), page);
-				ImageOutputCheck->setObjectName(QStringLiteral("agentCheckBox"));
-				AudioOutputCheck = new QCheckBox(VITRL("YSS::editor.codingAgent.modelDialog.capabilityAudioOutput"), page);
-				AudioOutputCheck->setObjectName(QStringLiteral("agentCheckBox"));
-				DocumentInputCheck = new QCheckBox(VITRL("YSS::editor.codingAgent.modelDialog.capabilityDocumentInput"), page);
-				DocumentInputCheck->setObjectName(QStringLiteral("agentCheckBox"));
-				ReasoningCheck = new QCheckBox(VITRL("YSS::editor.codingAgent.modelDialog.capabilityReasoning"), page);
-				ReasoningCheck->setObjectName(QStringLiteral("agentCheckBox"));
-				capabilities->addWidget(ImageCheck, 0, 0);
-				capabilities->addWidget(DocumentInputCheck, 0, 1);
-				capabilities->addWidget(ReasoningCheck, 0, 2);
-				ImageGenToolCheck = new QCheckBox(VITRL("YSS::editor.codingAgent.modelDialog.capabilityImageGenerationTool"), page);
-				ImageGenToolCheck->setObjectName(QStringLiteral("agentCheckBox"));
-				ImageGenToolCheck->setToolTip(VITRL("YSS::editor.codingAgent.modelDialog.capabilityImageGenerationToolHint"));
-				capabilities->addWidget(ImageOutputCheck, 1, 0);
-				capabilities->addWidget(AudioOutputCheck, 1, 1);
-				capabilities->addWidget(ImageGenToolCheck, 2, 0, 1, 3);
-				capabilities->setColumnStretch(3, 1);
-				layout->addLayout(capabilities);
-				auto* imageGenHint = new QLabel(VITRL("YSS::editor.codingAgent.modelDialog.capabilityImageGenerationToolHint"), page);
-				imageGenHint->setObjectName(QStringLiteral("agentFieldHint"));
-				imageGenHint->setWordWrap(true);
-				layout->addWidget(imageGenHint);
-
-				auto* form = new QGridLayout();
-				form->setHorizontalSpacing(12);
-				form->setVerticalSpacing(10);
-				int row = 0;
-
-				TagsEdit = new QLineEdit(page);
-				TagsEdit->setObjectName(QStringLiteral("agentLineEdit"));
-				TagsEdit->setPlaceholderText(VITRL("YSS::editor.codingAgent.modelDialog.tagsPlaceholder"));
-				TagsEdit->setToolTip(VITRL("YSS::editor.codingAgent.modelDialog.tagsHint"));
-				form->addWidget(makeFieldLabel(VITRL("YSS::editor.codingAgent.modelDialog.tags"), page), row, 0);
-				form->addWidget(TagsEdit, row++, 1);
-				auto* tagsHint = new QLabel(VITRL("YSS::editor.codingAgent.modelDialog.tagsHint"), page);
-				tagsHint->setObjectName(QStringLiteral("agentFieldHint"));
-				tagsHint->setWordWrap(true);
-				form->addWidget(tagsHint, row++, 1);
-
-				AudioVoiceEdit = new QLineEdit(page);
-				AudioVoiceEdit->setObjectName(QStringLiteral("agentLineEdit"));
-				AudioVoiceEdit->setPlaceholderText(QStringLiteral("alloy"));
-				form->addWidget(makeFieldLabel(VITRL("YSS::editor.codingAgent.modelDialog.audioVoice"), page), row, 0);
-				form->addWidget(AudioVoiceEdit, row++, 1);
-
-				AudioFormatEdit = new QLineEdit(page);
-				AudioFormatEdit->setObjectName(QStringLiteral("agentLineEdit"));
-				AudioFormatEdit->setPlaceholderText(QStringLiteral("mp3"));
-				form->addWidget(makeFieldLabel(VITRL("YSS::editor.codingAgent.modelDialog.audioFormat"), page), row, 0);
-				form->addWidget(AudioFormatEdit, row++, 1);
-
-				ReasoningEffortFormatCombo = new AgentComboBox(page);
-				ReasoningEffortFormatCombo->setObjectName(QStringLiteral("agentCombo"));
-				ReasoningEffortFormatCombo->addItem(VITRL("YSS::editor.codingAgent.modelDialog.reasoningEffortFormatAuto"),
-					static_cast<int>(ModelBinding::ReasoningEffortFormat::Auto));
-				ReasoningEffortFormatCombo->addItem(QStringLiteral("chat-completions (reasoning_effort)"),
-					static_cast<int>(ModelBinding::ReasoningEffortFormat::ChatCompletions));
-				ReasoningEffortFormatCombo->addItem(QStringLiteral("responses (reasoning.effort)"),
-					static_cast<int>(ModelBinding::ReasoningEffortFormat::Responses));
-				ReasoningEffortFormatCombo->addItem(QStringLiteral("gemini (thinkingConfig.thinkingLevel)"),
-					static_cast<int>(ModelBinding::ReasoningEffortFormat::Gemini));
-				form->addWidget(makeFieldLabel(VITRL("YSS::editor.codingAgent.modelDialog.reasoningEffortFormat"), page), row, 0);
-				form->addWidget(ReasoningEffortFormatCombo, row++, 1);
-
-				ReasoningEffortsEdit = new QLineEdit(page);
-				ReasoningEffortsEdit->setObjectName(QStringLiteral("agentLineEdit"));
-				ReasoningEffortsEdit->setPlaceholderText(VITRL("YSS::editor.codingAgent.modelDialog.supportedReasoningEffortsPlaceholder"));
-				ReasoningEffortsEdit->setToolTip(VITRL("YSS::editor.codingAgent.modelDialog.supportedReasoningEffortsHint"));
-				form->addWidget(makeFieldLabel(VITRL("YSS::editor.codingAgent.modelDialog.supportedReasoningEfforts"), page), row, 0);
-				form->addWidget(ReasoningEffortsEdit, row++, 1);
-
-				EndpointOverrideEdit = new QLineEdit(page);
-				EndpointOverrideEdit->setObjectName(QStringLiteral("agentLineEdit"));
-				EndpointOverrideEdit->setPlaceholderText(VITRL("YSS::editor.codingAgent.modelDialog.endpointOverridePlaceholder"));
-				form->addWidget(makeFieldLabel(VITRL("YSS::editor.codingAgent.modelDialog.endpointOverride"), page), row, 0);
-				form->addWidget(EndpointOverrideEdit, row++, 1);
-
-				RequestTimeoutSpin = new AgentSpinBox(page);
-				RequestTimeoutSpin->setObjectName(QStringLiteral("agentSpinBox"));
-				RequestTimeoutSpin->setRange(0, 3600000);
-				RequestTimeoutSpin->setSingleStep(1000);
-				RequestTimeoutSpin->setSuffix(QStringLiteral(" ms"));
-				form->addWidget(makeFieldLabel(VITRL("YSS::editor.codingAgent.modelDialog.requestTimeout"), page), row, 0);
-				form->addWidget(RequestTimeoutSpin, row++, 1);
-
-				MaxOutputOverrideSpin = new AgentSpinBox(page);
-				MaxOutputOverrideSpin->setObjectName(QStringLiteral("agentSpinBox"));
-				MaxOutputOverrideSpin->setRange(0, 20000000);
-				MaxOutputOverrideSpin->setSingleStep(256);
-				MaxOutputOverrideSpin->setSpecialValueText(VITRL("YSS::editor.codingAgent.modelDialog.maxOutputOverrideDefault"));
-				form->addWidget(makeFieldLabel(VITRL("YSS::editor.codingAgent.modelDialog.maxOutputOverride"), page), row, 0);
-				form->addWidget(MaxOutputOverrideSpin, row++, 1);
-				layout->addLayout(form);
-
-				layout->addWidget(makeFieldLabel(VITRL("YSS::editor.codingAgent.modelDialog.customHeaders"), page));
-				CustomHeadersEdit = new QPlainTextEdit(page);
-				CustomHeadersEdit->setObjectName(QStringLiteral("agentTextEdit"));
-				CustomHeadersEdit->setPlaceholderText(VITRL("YSS::editor.codingAgent.modelDialog.customHeadersPlaceholder"));
-				CustomHeadersEdit->setMinimumHeight(72);
-				CustomHeadersEdit->setMaximumHeight(96);
-				layout->addWidget(CustomHeadersEdit);
-				auto* mapHint = new QLabel(VITRL("YSS::editor.codingAgent.modelDialog.stringMapHint"), page);
-				mapHint->setObjectName(QStringLiteral("agentFieldHint"));
-				mapHint->setWordWrap(true);
-				layout->addWidget(mapHint);
-
-				layout->addWidget(makeFieldLabel(VITRL("YSS::editor.codingAgent.modelDialog.customQuery"), page));
-				CustomQueryEdit = new QPlainTextEdit(page);
-				CustomQueryEdit->setObjectName(QStringLiteral("agentTextEdit"));
-				CustomQueryEdit->setPlaceholderText(VITRL("YSS::editor.codingAgent.modelDialog.customQueryPlaceholder"));
-				CustomQueryEdit->setMinimumHeight(60);
-				CustomQueryEdit->setMaximumHeight(84);
-				layout->addWidget(CustomQueryEdit);
-
-				layout->addWidget(makeFieldLabel(VITRL("YSS::editor.codingAgent.modelDialog.extraBody"), page));
-				ExtraBodyEdit = new QPlainTextEdit(page);
-				ExtraBodyEdit->setObjectName(QStringLiteral("agentTextEdit"));
-				ExtraBodyEdit->setPlaceholderText(VITRL("YSS::editor.codingAgent.modelDialog.extraBodyPlaceholder"));
-				ExtraBodyEdit->setMinimumHeight(88);
-				ExtraBodyEdit->setMaximumHeight(120);
-				layout->addWidget(ExtraBodyEdit);
-				auto* bodyHint = new QLabel(VITRL("YSS::editor.codingAgent.modelDialog.extraBodyHint"), page);
-				bodyHint->setObjectName(QStringLiteral("agentFieldHint"));
-				bodyHint->setWordWrap(true);
-				layout->addWidget(bodyHint);
-				layout->addStretch(1);
-				return page;
-			}
-
-			void applyPreset(const QString& preset) {
-				ModelBinding::Protocol protocol = ModelBinding::Protocol::OpenAIChatCompletions;
-				QString baseUrl;
-				QString modelName;
-				QString displayName;
-				qint32 presetContext = 0;
-				qint32 presetMaxOutput = 0;
-				if (preset == QStringLiteral("openai")) {
-					protocol = ModelBinding::Protocol::OpenAIChatCompletions;
-					baseUrl = QStringLiteral("https://api.openai.com/v1");
-					modelName = QStringLiteral("gpt-4.1");
-					displayName = QStringLiteral("OpenAI");
-				}
-				else if (preset == QStringLiteral("deepseek")) {
-					protocol = ModelBinding::Protocol::OpenAIChatCompletions;
-					baseUrl = QStringLiteral("https://api.deepseek.com");
-					modelName = QStringLiteral("deepseek-flash");
-					displayName = QStringLiteral("DeepSeek");
-					presetContext = 1048576;
-					presetMaxOutput = 384000;
-				}
-				else if (preset == QStringLiteral("gemini")) {
-					protocol = ModelBinding::Protocol::GoogleGemini;
-					baseUrl = QStringLiteral("https://generativelanguage.googleapis.com");
-					modelName = QStringLiteral("gemini-2.5-pro");
-					displayName = QStringLiteral("Google Gemini");
-				}
-				else {
-					return;
-				}
-				const QSignalBlocker blockProtocol(ProtocolCombo);
-				ProtocolCombo->setCurrentIndex(qMax(0, ProtocolCombo->findData(static_cast<int>(protocol))));
-				BaseUrlEdit->setText(baseUrl);
-				ModelNameEdit->setText(modelName);
-				if (DisplayNameEdit->text().trimmed().isEmpty() || IsNew) {
-					DisplayNameEdit->setText(displayName);
-				}
-				if (presetContext > 0) {
-					ContextWindowSpin->setValue(presetContext);
-					MaxInputSpin->setValue(0);
-					RollingContextSpin->setValue(0);
-				}
-				if (presetMaxOutput > 0) {
-					MaxOutputSpin->setValue(presetMaxOutput);
-					MaxOutputOverrideSpin->setValue(0);
-				}
-			}
-
-			void validateAndAccept() {
-				const QString baseUrl = BaseUrlEdit->text().trimmed();
-				const QString modelName = ModelNameEdit->text().trimmed();
-				if (modelName.isEmpty()) {
-					showError(VITRL("YSS::editor.codingAgent.modelDialog.errorModelName"));
-					return;
-				}
-				if (baseUrl.isEmpty()) {
-					showError(VITRL("YSS::editor.codingAgent.modelDialog.errorBaseUrl"));
-					return;
-				}
-				const QUrl url(baseUrl);
-				if (!url.isValid() || (url.scheme() != QStringLiteral("http") && url.scheme() != QStringLiteral("https"))) {
-					showError(VITRL("YSS::editor.codingAgent.modelDialog.errorBaseUrlInvalid"));
-					return;
-				}
-				const QString endpointOverride = EndpointOverrideEdit->text().trimmed();
-				if (!endpointOverride.isEmpty()) {
-					const QUrl endpointUrl(endpointOverride);
-					if (!endpointUrl.isValid() || (endpointUrl.scheme() != QStringLiteral("http")
-						&& endpointUrl.scheme() != QStringLiteral("https"))) {
-						showError(VITRL("YSS::editor.codingAgent.modelDialog.errorEndpointOverride"));
-						return;
-					}
-				}
-				QString jsonError;
-				QMap<QString, QString> headers;
-				if (!parseStringMapJson(CustomHeadersEdit->toPlainText(), &headers, &jsonError)) {
-					showFieldError(VITRL("YSS::editor.codingAgent.modelDialog.customHeaders"), jsonError);
-					return;
-				}
-				QMap<QString, QString> query;
-				if (!parseStringMapJson(CustomQueryEdit->toPlainText(), &query, &jsonError)) {
-					showFieldError(VITRL("YSS::editor.codingAgent.modelDialog.customQuery"), jsonError);
-					return;
-				}
-				QJsonObject extraBody;
-				if (!parseJsonObjectText(ExtraBodyEdit->toPlainText(), &extraBody, &jsonError)) {
-					showFieldError(VITRL("YSS::editor.codingAgent.modelDialog.extraBody"), jsonError);
-					return;
-				}
-				const QStringList supportedEfforts = parseReasoningEffortList(ReasoningEffortsEdit->text());
-				const QString reasoningEffort = ModelBinding::normalizeReasoningEffortValue(ReasoningEffortCombo->currentData().toString());
-				if (!supportedEfforts.isEmpty() && !reasoningEffort.isEmpty() && !supportedEfforts.contains(reasoningEffort)) {
-					showFieldError(VITRL("YSS::editor.codingAgent.modelDialog.reasoningEffort"),
-						VITRL("YSS::editor.codingAgent.modelDialog.errorReasoningEffortUnsupported"));
-					return;
-				}
-				Binding.getId() = Binding.getId().trimmed().isEmpty() ? shortId(QStringLiteral("model")) : Binding.getId();
-				Binding.getDisplayName() = DisplayNameEdit->text().trimmed().isEmpty() ? modelName : DisplayNameEdit->text().trimmed();
-				Binding.getProtocol() = static_cast<ModelBinding::Protocol>(ProtocolCombo->currentData().toInt());
-				Binding.getBaseUrl() = baseUrl;
-				Binding.getModelName() = modelName;
-				Binding.getApiKey() = ApiKeyEdit->text().trimmed();
-				Binding.getContextWindow() = ContextWindowSpin->value();
-				Binding.getMaxInputTokens() = MaxInputSpin->value();
-				Binding.getRollingContextTokens() = RollingContextSpin->value();
-				Binding.getDefaultMaxOutputTokens() = MaxOutputSpin->value();
-				Binding.getMaxOutputTokens() = MaxOutputOverrideSpin->value();
-				Binding.getTemperature() = TemperatureSpin->value();
-				Binding.getIdleTimeoutMs() = IdleTimeoutSpin->value() * 1000;
-				Binding.getTimeoutMs() = RequestTimeoutSpin->value();
-				Binding.getCapabilities() |= ModelBinding::Capability::Text;
-				Binding.getCapabilities().setFlag(ModelBinding::Capability::ToolUse, ToolUseCheck->isChecked());
-				Binding.getCapabilities().setFlag(ModelBinding::Capability::ImageInput, ImageCheck->isChecked());
-				Binding.getCapabilities().setFlag(ModelBinding::Capability::ImageOutput, ImageOutputCheck->isChecked());
-				Binding.getCapabilities().setFlag(ModelBinding::Capability::AudioOutput, AudioOutputCheck->isChecked());
-				Binding.getCapabilities().setFlag(ModelBinding::Capability::DocumentInput, DocumentInputCheck->isChecked());
-				Binding.getCapabilities().setFlag(ModelBinding::Capability::Reasoning, ReasoningCheck->isChecked());
-				Binding.getTags().clear();
-				for (const QString& rawTag : TagsEdit->text().split(QRegularExpression(QStringLiteral("[,;，；]+")), Qt::SkipEmptyParts)) {
-					const QString tag = rawTag.trimmed();
-					if (!tag.isEmpty() && !Binding.getTags().contains(tag)) {
-						Binding.getTags().append(tag);
-					}
-				}
-				Binding.getAudioVoice() = AudioVoiceEdit->text().trimmed();
-				Binding.getAudioFormat() = AudioFormatEdit->text().trimmed();
-				Binding.isImageGenerationTool() = ImageGenToolCheck->isChecked();
-				Binding.getEndpointOverride() = endpointOverride;
-				Binding.getHeaders() = headers;
-				Binding.getQuery() = query;
-				Binding.getReasoningEffortFormat() = static_cast<ModelBinding::ReasoningEffortFormat>(ReasoningEffortFormatCombo->currentData().toInt());
-				Binding.getSupportedReasoningEfforts() = supportedEfforts;
-				Binding.getReasoningEffort() = reasoningEffort;
-				Binding.getServiceTier() = ModelBinding::normalizeServiceTierValue(ServiceTierCombo->currentData().toString());
-				Binding.getExtraBody() = extraBody;
-				accept();
-			}
-
-			void showError(const QString& text) {
-				ErrorLabel->setText(text);
-				ErrorLabel->setVisible(true);
-			}
-
-			void showFieldError(const QString& label, const QString& message) {
-				showError(QStringLiteral("%1: %2").arg(label, message));
-			}
-
-			ModelBinding Binding;
-			bool IsNew = false;
-			QTabWidget* Tabs = nullptr;
-			QComboBox* PresetCombo = nullptr;
-			QLineEdit* DisplayNameEdit = nullptr;
-			QComboBox* ProtocolCombo = nullptr;
-			QLineEdit* BaseUrlEdit = nullptr;
-			QLineEdit* ModelNameEdit = nullptr;
-			QLineEdit* ApiKeyEdit = nullptr;
-			QCheckBox* ShowKeyCheck = nullptr;
-			QSpinBox* ContextWindowSpin = nullptr;
-			QSpinBox* MaxInputSpin = nullptr;
-			QSpinBox* RollingContextSpin = nullptr;
-			QSpinBox* MaxOutputSpin = nullptr;
-			QDoubleSpinBox* TemperatureSpin = nullptr;
-			QSpinBox* IdleTimeoutSpin = nullptr;
-			QCheckBox* ToolUseCheck = nullptr;
-			QCheckBox* ImageCheck = nullptr;
-			QCheckBox* ImageOutputCheck = nullptr;
-			QCheckBox* AudioOutputCheck = nullptr;
-			QCheckBox* ImageGenToolCheck = nullptr;
-			QCheckBox* DocumentInputCheck = nullptr;
-			QCheckBox* ReasoningCheck = nullptr;
-			QLineEdit* TagsEdit = nullptr;
-			QLineEdit* AudioVoiceEdit = nullptr;
-			QLineEdit* AudioFormatEdit = nullptr;
-			QLineEdit* EndpointOverrideEdit = nullptr;
-			QSpinBox* RequestTimeoutSpin = nullptr;
-			QSpinBox* MaxOutputOverrideSpin = nullptr;
-			QComboBox* ReasoningEffortCombo = nullptr;
-			QComboBox* ReasoningEffortFormatCombo = nullptr;
-			QLineEdit* ReasoningEffortsEdit = nullptr;
-			QComboBox* ServiceTierCombo = nullptr;
-			QPlainTextEdit* CustomHeadersEdit = nullptr;
-			QPlainTextEdit* CustomQueryEdit = nullptr;
-			QPlainTextEdit* ExtraBodyEdit = nullptr;
-			QLabel* ErrorLabel = nullptr;
-		};
-
-		class CompositeEditorDialog : public QDialog {
-		public:
-			CompositeEditorDialog(QWidget* parent, const CompositeModel& original, bool isNew,
-				const QList<ModelBinding>& models) : QDialog(parent), Composite(original), IsNew(isNew), Models(models) {
-				setObjectName(QStringLiteral("agentDialog"));
-				setWindowTitle(isNew ? VITRL("YSS::editor.codingAgent.compositeDialog.addTitle")
-					: VITRL("YSS::editor.codingAgent.compositeDialog.editTitle"));
-				setModal(true);
-				setMinimumWidth(620);
-				setStyleSheet(VISTMGT("YSS::Editor.CodingAgent", this));
-				auto* root = new QVBoxLayout(this);
-				root->setContentsMargins(20, 18, 20, 18);
-				root->setSpacing(10);
-				auto* title = new QLabel(windowTitle(), this);
-				title->setObjectName(QStringLiteral("agentDialogTitle"));
-				root->addWidget(title);
-
-				auto* form = new QFormLayout();
-				form->setHorizontalSpacing(12);
-				form->setVerticalSpacing(8);
-				NameEdit = new QLineEdit(this);
-				NameEdit->setObjectName(QStringLiteral("agentLineEdit"));
-				NameEdit->setPlaceholderText(VITRL("YSS::editor.codingAgent.compositeDialog.namePlaceholder"));
-				form->addRow(makeFieldLabel(VITRL("YSS::editor.codingAgent.compositeDialog.name"), this), NameEdit);
-				DescriptionEdit = new QLineEdit(this);
-				DescriptionEdit->setObjectName(QStringLiteral("agentLineEdit"));
-				DescriptionEdit->setPlaceholderText(VITRL("YSS::editor.codingAgent.compositeDialog.descriptionPlaceholder"));
-				form->addRow(makeFieldLabel(VITRL("YSS::editor.codingAgent.compositeDialog.description"), this), DescriptionEdit);
-				root->addLayout(form);
-
-				auto* memberLabel = makeFieldLabel(VITRL("YSS::editor.codingAgent.compositeDialog.members"), this);
-				root->addWidget(memberLabel);
-				MemberList = new QListWidget(this);
-				MemberList->setObjectName(QStringLiteral("agentModelList"));
-				MemberList->setMinimumHeight(150);
-				MemberList->setMaximumHeight(220);
-				for (const ModelBinding& model : Models) {
-					const QString display = model.getDisplayName().trimmed().isEmpty() ? model.getModelName() : model.getDisplayName().trimmed();
-					QStringList info;
-					for (const QString& tag : model.getAllTags()) {
-						info.append(tag);
-					}
-					auto* item = new QListWidgetItem(QStringLiteral("%1  (%2)  [%3]")
-						.arg(display, model.getModelName(), info.join(QStringLiteral(", "))), MemberList);
-					item->setData(Qt::UserRole, model.getId());
-					item->setFlags(item->flags() | Qt::ItemIsUserCheckable);
-					item->setCheckState(Composite.getMemberIds().contains(model.getId()) ? Qt::Checked : Qt::Unchecked);
-				}
-				root->addWidget(MemberList);
-				auto* memberHint = new QLabel(VITRL("YSS::editor.codingAgent.compositeDialog.membersHint"), this);
-				memberHint->setObjectName(QStringLiteral("agentFieldHint"));
-				memberHint->setWordWrap(true);
-				root->addWidget(memberHint);
-
-				auto* routerRow = new QHBoxLayout();
-				routerRow->setSpacing(10);
-				routerRow->addWidget(makeFieldLabel(VITRL("YSS::editor.codingAgent.compositeDialog.router"), this));
-				RouterCombo = new AgentComboBox(this);
-				RouterCombo->setObjectName(QStringLiteral("agentCombo"));
-				routerRow->addWidget(RouterCombo, 1);
-				root->addLayout(routerRow);
-				auto* routerHint = new QLabel(VITRL("YSS::editor.codingAgent.compositeDialog.routerHint"), this);
-				routerHint->setObjectName(QStringLiteral("agentFieldHint"));
-				routerHint->setWordWrap(true);
-				root->addWidget(routerHint);
-
-				auto* defaultRow = new QHBoxLayout();
-				defaultRow->setSpacing(10);
-				defaultRow->addWidget(makeFieldLabel(VITRL("YSS::editor.codingAgent.compositeDialog.defaultMember"), this));
-				DefaultCombo = new AgentComboBox(this);
-				DefaultCombo->setObjectName(QStringLiteral("agentCombo"));
-				defaultRow->addWidget(DefaultCombo, 1);
-				root->addLayout(defaultRow);
-
-				auto fillModelCombo = [this](QComboBox* combo, const QString& selected) {
-					combo->clear();
-					combo->addItem(VITRL("YSS::editor.codingAgent.settings.models.selectModel"), QString());
-					for (const ModelBinding& model : Models) {
-						const QString display = model.getDisplayName().trimmed().isEmpty() ? model.getModelName() : model.getDisplayName().trimmed();
-						combo->addItem(QStringLiteral("%1 (%2)").arg(display, model.getModelName()), model.getId());
-					}
-					const int index = combo->findData(selected);
-					combo->setCurrentIndex(index >= 0 ? index : 0);
-				};
-				const QString defaultRouter = Composite.getRouterModelId().isEmpty() && !Models.isEmpty() ? Models.first().getId() : Composite.getRouterModelId();
-				fillModelCombo(RouterCombo, defaultRouter);
-				fillModelCombo(DefaultCombo, Composite.getDefaultMemberId());
-
-				NameEdit->setText(Composite.getDisplayName());
-				DescriptionEdit->setText(Composite.getDescription());
-
-				ErrorLabel = new QLabel(this);
-				ErrorLabel->setObjectName(QStringLiteral("agentDialogError"));
-				ErrorLabel->setWordWrap(true);
-				ErrorLabel->setVisible(false);
-				root->addWidget(ErrorLabel);
-
-				auto* buttons = new QHBoxLayout();
-				buttons->addStretch(1);
-				auto* cancelButton = new QPushButton(VITRL("YSS::editor.codingAgent.common.cancel"), this);
-				cancelButton->setObjectName(QStringLiteral("agentSecondaryButton"));
-				auto* okButton = new QPushButton(VITRL("YSS::editor.codingAgent.common.save"), this);
-				okButton->setObjectName(QStringLiteral("agentPrimaryButton"));
-				okButton->setDefault(true);
-				buttons->addWidget(cancelButton);
-				buttons->addWidget(okButton);
-				root->addLayout(buttons);
-				QObject::connect(cancelButton, &QPushButton::clicked, this, &QDialog::reject);
-				QObject::connect(okButton, &QPushButton::clicked, this, [this]() { validateAndAccept(); });
-				QObject::connect(RouterCombo, &QComboBox::currentIndexChanged, this, [this](int) {
-					const QString routerId = RouterCombo->currentData().toString();
-					if (!routerId.isEmpty() && MemberList != nullptr) {
-						const int existing = DefaultCombo->findData(DefaultCombo->currentData().toString());
-						if (existing < 0 || DefaultCombo->currentData().toString().isEmpty()) {
-							const int index = DefaultCombo->findData(routerId);
-							if (index >= 0) {
-								DefaultCombo->setCurrentIndex(index);
-							}
-						}
-					}
-				});
-			}
-
-			CompositeModel composite() const {
-				return Composite;
-			}
-
-		private:
-			void validateAndAccept() {
-				QStringList members;
-				for (int i = 0; i < MemberList->count(); ++i) {
-					const QListWidgetItem* item = MemberList->item(i);
-					if (item->checkState() == Qt::Checked) {
-						members.append(item->data(Qt::UserRole).toString());
-					}
-				}
-				if (members.isEmpty()) {
-					showError(VITRL("YSS::editor.codingAgent.compositeDialog.errorMembers"));
-					return;
-				}
-				const QString name = NameEdit->text().trimmed();
-				if (name.isEmpty()) {
-					showError(VITRL("YSS::editor.codingAgent.compositeDialog.errorName"));
-					return;
-				}
-				const QString routerId = RouterCombo->currentData().toString();
-				if (routerId.isEmpty()) {
-					showError(VITRL("YSS::editor.codingAgent.compositeDialog.errorRouter"));
-					return;
-				}
-				QString defaultId = DefaultCombo->currentData().toString();
-				if (!members.contains(defaultId)) {
-					defaultId = members.first();
-				}
-				Composite.getId() = Composite.getId().trimmed().isEmpty() ? shortId(QStringLiteral("composite")) : Composite.getId().trimmed();
-				Composite.getDisplayName() = name;
-				Composite.getDescription() = DescriptionEdit->text().trimmed();
-				Composite.getMemberIds() = members;
-				Composite.getRouterModelId() = routerId;
-				Composite.getDefaultMemberId() = defaultId;
-				accept();
-			}
-
-			void showError(const QString& text) {
-				ErrorLabel->setText(text);
-				ErrorLabel->setVisible(true);
-			}
-
-			CompositeModel Composite;
-			bool IsNew = false;
-			QList<ModelBinding> Models;
-			QLineEdit* NameEdit = nullptr;
-			QLineEdit* DescriptionEdit = nullptr;
-			QListWidget* MemberList = nullptr;
-			QComboBox* RouterCombo = nullptr;
-			QComboBox* DefaultCombo = nullptr;
-			QLabel* ErrorLabel = nullptr;
-		};
-
-		QString personaPromptText(const PersonaProfile& persona) {
-			QStringList blocks;
-			for (const PromptSection& section : persona.getSections()) {
-				if (!section.getContent().trimmed().isEmpty()) {
-					blocks.append(section.getContent().trimmed());
-				}
-			}
-			return blocks.join(QStringLiteral("\n\n"));
+			ProtocolCombo->setCurrentIndex(qMax(0, ProtocolCombo->findData(static_cast<int>(Provider.getProtocol()))));
+			form->addWidget(makeFieldLabel(VITRL("YSS::editor.codingAgent.modelDialog.protocol"), this), row, 0);
+			form->addWidget(ProtocolCombo, row++, 1);
+			BaseUrlEdit = new QLineEdit(this);
+			BaseUrlEdit->setText(Provider.getBaseUrl());
+			BaseUrlEdit->setPlaceholderText(QStringLiteral("https://api.openai.com/v1"));
+			form->addWidget(makeFieldLabel(VITRL("YSS::editor.codingAgent.modelDialog.baseUrl"), this), row, 0);
+			form->addWidget(BaseUrlEdit, row++, 1);
+			ApiKeyEdit = new QLineEdit(this);
+			ApiKeyEdit->setEchoMode(QLineEdit::Password);
+			ApiKeyEdit->setText(Provider.getApiKey());
+			form->addWidget(makeFieldLabel(VITRL("YSS::editor.codingAgent.modelDialog.apiKey"), this), row, 0);
+			form->addWidget(ApiKeyEdit, row++, 1);
+			EndpointEdit = new QLineEdit(this);
+			EndpointEdit->setText(Provider.getEndpointOverride());
+			form->addWidget(makeFieldLabel(VITRL("YSS::editor.codingAgent.modelDialog.endpointOverride"), this), row, 0);
+			form->addWidget(EndpointEdit, row++, 1);
+			TimeoutSpin = new AgentSpinBox(this);
+			TimeoutSpin->setRange(0, 3600000);
+			TimeoutSpin->setSingleStep(1000);
+			TimeoutSpin->setSuffix(QStringLiteral(" ms"));
+			TimeoutSpin->setValue(Provider.getTimeoutMs());
+			form->addWidget(makeFieldLabel(VITRL("YSS::editor.codingAgent.modelDialog.requestTimeout"), this), row, 0);
+			form->addWidget(TimeoutSpin, row++, 1);
+			IdleSpin = new AgentSpinBox(this);
+			IdleSpin->setRange(0, 3600);
+			IdleSpin->setSuffix(QStringLiteral(" s"));
+			IdleSpin->setValue(Provider.getIdleTimeoutMs() / 1000);
+			form->addWidget(makeFieldLabel(VITRL("YSS::editor.codingAgent.modelDialog.idleTimeout"), this), row, 0);
+			form->addWidget(IdleSpin, row++, 1);
+			root->addLayout(form);
+			root->addWidget(makeFieldLabel(VITRL("YSS::editor.codingAgent.modelDialog.customHeaders"), this));
+			HeadersEdit = new QPlainTextEdit(this);
+			HeadersEdit->setPlainText(formatJsonObject(stringMapToJson(Provider.getHeaders())));
+			HeadersEdit->setMaximumHeight(80);
+			root->addWidget(HeadersEdit);
+			root->addWidget(makeFieldLabel(VITRL("YSS::editor.codingAgent.modelDialog.customQuery"), this));
+			QueryEdit = new QPlainTextEdit(this);
+			QueryEdit->setPlainText(formatJsonObject(stringMapToJson(Provider.getQuery())));
+			QueryEdit->setMaximumHeight(80);
+			root->addWidget(QueryEdit);
+			ErrorLabel = new QLabel(this);
+			ErrorLabel->setObjectName(QStringLiteral("agentDialogError"));
+			ErrorLabel->setVisible(false);
+			root->addWidget(ErrorLabel);
+			auto* buttons = new QHBoxLayout();
+			buttons->addStretch(1);
+			auto* cancelButton = new QPushButton(VITRL("YSS::editor.codingAgent.common.cancel"), this);
+			cancelButton->setObjectName(QStringLiteral("agentSecondaryButton"));
+			auto* okButton = new QPushButton(VITRL("YSS::editor.codingAgent.common.save"), this);
+			okButton->setObjectName(QStringLiteral("agentPrimaryButton"));
+			buttons->addWidget(cancelButton);
+			buttons->addWidget(okButton);
+			root->addLayout(buttons);
+			QObject::connect(cancelButton, &QPushButton::clicked, this, &QDialog::reject);
+			QObject::connect(okButton, &QPushButton::clicked, this, [this]() { validateAndAccept(); });
 		}
+		ModelProvider provider() const { return Provider; }
+	private:
+		void validateAndAccept() {
+			const QString name = NameEdit->text().trimmed();
+			const QString baseUrl = BaseUrlEdit->text().trimmed();
+			const QUrl url(baseUrl);
+			if (name.isEmpty()) {
+				ErrorLabel->setText(VITRL("YSS::editor.codingAgent.providerDialog.errorName"));
+				ErrorLabel->setVisible(true);
+				return;
+			}
+			if (!url.isValid() || (url.scheme() != QStringLiteral("http") && url.scheme() != QStringLiteral("https"))) {
+				ErrorLabel->setText(VITRL("YSS::editor.codingAgent.providerDialog.errorBaseUrl"));
+				ErrorLabel->setVisible(true);
+				return;
+			}
+			QString error;
+			QMap<QString, QString> headers;
+			QMap<QString, QString> query;
+			if (!parseStringMapJson(HeadersEdit->toPlainText(), &headers, &error)) {
+				ErrorLabel->setText(QStringLiteral("%1: %2").arg(VITRL("YSS::editor.codingAgent.modelDialog.customHeaders"), error));
+				ErrorLabel->setVisible(true);
+				return;
+			}
+			if (!parseStringMapJson(QueryEdit->toPlainText(), &query, &error)) {
+				ErrorLabel->setText(QStringLiteral("%1: %2").arg(VITRL("YSS::editor.codingAgent.modelDialog.customQuery"), error));
+				ErrorLabel->setVisible(true);
+				return;
+			}
+			if (Provider.getId().trimmed().isEmpty()) {
+				Provider.setId(shortId(QStringLiteral("provider")));
+			}
+			Provider.setName(name);
+			Provider.setProtocol(static_cast<ModelBinding::Protocol>(ProtocolCombo->currentData().toInt()));
+			Provider.setBaseUrl(baseUrl);
+			Provider.setApiKey(ApiKeyEdit->text().trimmed());
+			Provider.setEndpointOverride(EndpointEdit->text().trimmed());
+			Provider.setTimeoutMs(TimeoutSpin->value());
+			Provider.setIdleTimeoutMs(IdleSpin->value() * 1000);
+			Provider.setHeaders(headers);
+			Provider.setQuery(query);
+			accept();
+		}
+		ModelProvider Provider;
+		bool IsNew = false;
+		QLineEdit* NameEdit = nullptr;
+		QComboBox* ProtocolCombo = nullptr;
+		QLineEdit* BaseUrlEdit = nullptr;
+		QLineEdit* ApiKeyEdit = nullptr;
+		QLineEdit* EndpointEdit = nullptr;
+		QSpinBox* TimeoutSpin = nullptr;
+		QSpinBox* IdleSpin = nullptr;
+		QPlainTextEdit* HeadersEdit = nullptr;
+		QPlainTextEdit* QueryEdit = nullptr;
+		QLabel* ErrorLabel = nullptr;
+	};
 
-		class PersonaEditorDialog : public QDialog {
-		public:
-			PersonaEditorDialog(QWidget* parent, const PersonaProfile& original, bool isNew) : Persona(original), IsNew(isNew) {
-				setObjectName(QStringLiteral("agentDialog"));
-				setWindowTitle(isNew ? VITRL("YSS::editor.codingAgent.personaDialog.addTitle") : VITRL("YSS::editor.codingAgent.personaDialog.editTitle"));
-				setModal(true);
-				setMinimumSize(520, 440);
-				setStyleSheet(VISTMGT("YSS::Editor.CodingAgent", this));
-				auto* root = new QVBoxLayout(this);
-				root->setContentsMargins(20, 18, 20, 18);
-				root->setSpacing(12);
-				auto* title = new QLabel(windowTitle(), this);
-				title->setObjectName(QStringLiteral("agentDialogTitle"));
-				root->addWidget(title);
-
-				auto* form = new QFormLayout();
-				form->setSpacing(10);
-				NameEdit = new QLineEdit(this);
-				NameEdit->setObjectName(QStringLiteral("agentLineEdit"));
-				form->addRow(makeFieldLabel(VITRL("YSS::editor.codingAgent.personaDialog.name"), this), NameEdit);
-				DescriptionEdit = new QLineEdit(this);
-				DescriptionEdit->setObjectName(QStringLiteral("agentLineEdit"));
-				form->addRow(makeFieldLabel(VITRL("YSS::editor.codingAgent.personaDialog.description"), this), DescriptionEdit);
-				root->addLayout(form);
-				auto* promptLabel = makeFieldLabel(VITRL("YSS::editor.codingAgent.personaDialog.prompt"), this);
-				root->addWidget(promptLabel);
-				PromptEdit = new QPlainTextEdit(this);
-				PromptEdit->setObjectName(QStringLiteral("agentTextEdit"));
-				PromptEdit->setPlaceholderText(VITRL("YSS::editor.codingAgent.personaDialog.promptPlaceholder"));
-				PromptEdit->setMinimumHeight(160);
-				root->addWidget(PromptEdit, 1);
-				ErrorLabel = new QLabel(this);
-				ErrorLabel->setObjectName(QStringLiteral("agentDialogError"));
-				ErrorLabel->setVisible(false);
-				root->addWidget(ErrorLabel);
-				auto* buttons = new QHBoxLayout();
-				buttons->addStretch(1);
-				auto* cancelButton = new QPushButton(VITRL("YSS::editor.codingAgent.common.cancel"), this);
-				cancelButton->setObjectName(QStringLiteral("agentSecondaryButton"));
-				auto* okButton = new QPushButton(VITRL("YSS::editor.codingAgent.common.save"), this);
-				okButton->setObjectName(QStringLiteral("agentPrimaryButton"));
-				okButton->setDefault(true);
-				buttons->addWidget(cancelButton);
-				buttons->addWidget(okButton);
-				root->addLayout(buttons);
-				QObject::connect(cancelButton, &QPushButton::clicked, this, &QDialog::reject);
-				QObject::connect(okButton, &QPushButton::clicked, this, [this]() {
-					validateAndAccept();
-				});
-
-				if (Persona.getId().isEmpty()) {
-					Persona.getId() = shortId(QStringLiteral("persona"));
+	class ModelEditorDialog : public QDialog {
+	public:
+		ModelEditorDialog(QWidget* parent, const ModelBinding& original, bool isNew)
+			: QDialog(parent), Binding(original), IsNew(isNew) {
+			setObjectName(QStringLiteral("agentDialog"));
+			setWindowTitle(isNew ? VITRL("YSS::editor.codingAgent.modelDialog.addTitle") : VITRL("YSS::editor.codingAgent.modelDialog.editTitle"));
+			setModal(true);
+			setMinimumWidth(620);
+			setStyleSheet(VISTMGT("YSS::Editor.CodingAgent", this));
+			auto* root = new QVBoxLayout(this);
+			root->setContentsMargins(20, 18, 20, 18);
+			root->setSpacing(12);
+			auto* form = new QGridLayout();
+			form->setHorizontalSpacing(12);
+			form->setVerticalSpacing(8);
+			int row = 0;
+			DisplayNameEdit = new QLineEdit(this);
+			DisplayNameEdit->setText(Binding.getDisplayName());
+			form->addWidget(makeFieldLabel(VITRL("YSS::editor.codingAgent.modelDialog.displayName"), this), row, 0);
+			form->addWidget(DisplayNameEdit, row++, 1);
+			ModelNameEdit = new QLineEdit(this);
+			ModelNameEdit->setText(Binding.getModelName());
+			ModelNameEdit->setPlaceholderText(QStringLiteral("deepseek-chat"));
+			form->addWidget(makeFieldLabel(VITRL("YSS::editor.codingAgent.modelDialog.modelName"), this), row, 0);
+			form->addWidget(ModelNameEdit, row++, 1);
+			ContextWindowSpin = new AgentSpinBox(this);
+			ContextWindowSpin->setRange(1024, 20000000);
+			ContextWindowSpin->setValue(Binding.getContextWindow() > 0 ? Binding.getContextWindow() : 128000);
+			form->addWidget(makeFieldLabel(VITRL("YSS::editor.codingAgent.modelDialog.contextWindow"), this), row, 0);
+			form->addWidget(ContextWindowSpin, row++, 1);
+			MaxInputSpin = new AgentSpinBox(this);
+			MaxInputSpin->setRange(0, 20000000);
+			MaxInputSpin->setValue(qMax<qint32>(0, Binding.getMaxInputTokens()));
+			form->addWidget(makeFieldLabel(VITRL("YSS::editor.codingAgent.modelDialog.maxInputTokens"), this), row, 0);
+			form->addWidget(MaxInputSpin, row++, 1);
+			RollingContextSpin = new AgentSpinBox(this);
+			RollingContextSpin->setRange(0, 20000000);
+			RollingContextSpin->setValue(qMax<qint32>(0, Binding.getRollingContextTokens()));
+			form->addWidget(makeFieldLabel(VITRL("YSS::editor.codingAgent.modelDialog.rollingContextTokens"), this), row, 0);
+			form->addWidget(RollingContextSpin, row++, 1);
+			MaxOutputSpin = new AgentSpinBox(this);
+			MaxOutputSpin->setRange(256, 20000000);
+			MaxOutputSpin->setValue(Binding.getDefaultMaxOutputTokens() > 0 ? Binding.getDefaultMaxOutputTokens() : 4096);
+			form->addWidget(makeFieldLabel(VITRL("YSS::editor.codingAgent.modelDialog.maxOutputTokens"), this), row, 0);
+			form->addWidget(MaxOutputSpin, row++, 1);
+			MaxOutputOverrideSpin = new AgentSpinBox(this);
+			MaxOutputOverrideSpin->setRange(0, 20000000);
+			MaxOutputOverrideSpin->setValue(qMax<qint32>(0, Binding.getMaxOutputTokens()));
+			form->addWidget(makeFieldLabel(VITRL("YSS::editor.codingAgent.modelDialog.maxOutputOverride"), this), row, 0);
+			form->addWidget(MaxOutputOverrideSpin, row++, 1);
+			TemperatureSpin = new AgentDoubleSpinBox(this);
+			TemperatureSpin->setRange(-1.0, 2.0);
+			TemperatureSpin->setSingleStep(0.1);
+			TemperatureSpin->setDecimals(1);
+			TemperatureSpin->setValue(Binding.getTemperature() >= -1.0 && Binding.getTemperature() <= 2.0 ? Binding.getTemperature() : -1.0);
+			form->addWidget(makeFieldLabel(VITRL("YSS::editor.codingAgent.modelDialog.temperature"), this), row, 0);
+			form->addWidget(TemperatureSpin, row++, 1);
+			ReasoningEffortFormatCombo = new AgentComboBox(this);
+			ReasoningEffortFormatCombo->addItem(VITRL("YSS::editor.codingAgent.modelDialog.reasoningEffortFormatAuto"), static_cast<int>(ModelBinding::ReasoningEffortFormat::Auto));
+			ReasoningEffortFormatCombo->addItem(QStringLiteral("chat-completions"), static_cast<int>(ModelBinding::ReasoningEffortFormat::ChatCompletions));
+			ReasoningEffortFormatCombo->addItem(QStringLiteral("responses"), static_cast<int>(ModelBinding::ReasoningEffortFormat::Responses));
+			ReasoningEffortFormatCombo->addItem(QStringLiteral("gemini"), static_cast<int>(ModelBinding::ReasoningEffortFormat::Gemini));
+			ReasoningEffortFormatCombo->setCurrentIndex(qMax(0, ReasoningEffortFormatCombo->findData(static_cast<int>(Binding.getReasoningEffortFormat()))));
+			form->addWidget(makeFieldLabel(VITRL("YSS::editor.codingAgent.modelDialog.reasoningEffortFormat"), this), row, 0);
+			form->addWidget(ReasoningEffortFormatCombo, row++, 1);
+			ReasoningEffortsEdit = new QLineEdit(this);
+			ReasoningEffortsEdit->setText(ModelBinding::normalizeReasoningEffortList(Binding.getSupportedReasoningEfforts()).join(QStringLiteral(", ")));
+			form->addWidget(makeFieldLabel(VITRL("YSS::editor.codingAgent.modelDialog.supportedReasoningEfforts"), this), row, 0);
+			form->addWidget(ReasoningEffortsEdit, row++, 1);
+			ReasoningEffortCombo = new AgentComboBox(this);
+			populateReasoningEffortCombo(ReasoningEffortCombo, parseReasoningEffortList(ReasoningEffortsEdit->text()),
+				ModelBinding::normalizeReasoningEffortValue(Binding.getReasoningEffort()));
+			form->addWidget(makeFieldLabel(VITRL("YSS::editor.codingAgent.modelDialog.reasoningEffort"), this), row, 0);
+			form->addWidget(ReasoningEffortCombo, row++, 1);
+			ServiceTierCombo = new AgentComboBox(this);
+			populateServiceTierCombo(ServiceTierCombo, ModelBinding::normalizeServiceTierValue(Binding.getServiceTier()));
+			form->addWidget(makeFieldLabel(VITRL("YSS::editor.codingAgent.modelDialog.serviceTier"), this), row, 0);
+			form->addWidget(ServiceTierCombo, row++, 1);
+			TagsEdit = new QLineEdit(this);
+			TagsEdit->setText(Binding.getTags().join(QStringLiteral(", ")));
+			form->addWidget(makeFieldLabel(VITRL("YSS::editor.codingAgent.modelDialog.tags"), this), row, 0);
+			form->addWidget(TagsEdit, row++, 1);
+			root->addLayout(form);
+			auto* caps = new QGridLayout();
+			ToolUseCheck = new QCheckBox(VITRL("YSS::editor.codingAgent.modelDialog.toolUse"), this);
+			ToolUseCheck->setChecked(isNew ? true : Binding.getCapabilities().testFlag(ModelBinding::Capability::ToolUse));
+			ImageCheck = new QCheckBox(VITRL("YSS::editor.codingAgent.modelDialog.capabilityImage"), this);
+			ImageCheck->setChecked(Binding.getCapabilities().testFlag(ModelBinding::Capability::ImageInput));
+			ImageOutputCheck = new QCheckBox(VITRL("YSS::editor.codingAgent.modelDialog.capabilityImageOutput"), this);
+			ImageOutputCheck->setChecked(Binding.getCapabilities().testFlag(ModelBinding::Capability::ImageOutput));
+			AudioOutputCheck = new QCheckBox(VITRL("YSS::editor.codingAgent.modelDialog.capabilityAudioOutput"), this);
+			AudioOutputCheck->setChecked(Binding.getCapabilities().testFlag(ModelBinding::Capability::AudioOutput));
+			DocumentInputCheck = new QCheckBox(VITRL("YSS::editor.codingAgent.modelDialog.capabilityDocumentInput"), this);
+			DocumentInputCheck->setChecked(Binding.getCapabilities().testFlag(ModelBinding::Capability::DocumentInput));
+			ReasoningCheck = new QCheckBox(VITRL("YSS::editor.codingAgent.modelDialog.capabilityReasoning"), this);
+			ReasoningCheck->setChecked(Binding.getCapabilities().testFlag(ModelBinding::Capability::Reasoning));
+			ImageGenToolCheck = new QCheckBox(VITRL("YSS::editor.codingAgent.modelDialog.capabilityImageGenerationTool"), this);
+			ImageGenToolCheck->setChecked(Binding.isImageGenerationTool());
+			caps->addWidget(ToolUseCheck, 0, 0);
+			caps->addWidget(ImageCheck, 0, 1);
+			caps->addWidget(ImageOutputCheck, 0, 2);
+			caps->addWidget(AudioOutputCheck, 1, 0);
+			caps->addWidget(DocumentInputCheck, 1, 1);
+			caps->addWidget(ReasoningCheck, 1, 2);
+			caps->addWidget(ImageGenToolCheck, 2, 0, 1, 3);
+			root->addLayout(caps);
+			AudioVoiceEdit = new QLineEdit(this);
+			AudioVoiceEdit->setPlaceholderText(VITRL("YSS::editor.codingAgent.modelDialog.audioVoice"));
+			AudioVoiceEdit->setText(Binding.getAudioVoice());
+			root->addWidget(AudioVoiceEdit);
+			AudioFormatEdit = new QLineEdit(this);
+			AudioFormatEdit->setPlaceholderText(VITRL("YSS::editor.codingAgent.modelDialog.audioFormat"));
+			AudioFormatEdit->setText(Binding.getAudioFormat());
+			root->addWidget(AudioFormatEdit);
+			root->addWidget(makeFieldLabel(VITRL("YSS::editor.codingAgent.modelDialog.extraBody"), this));
+			ExtraBodyEdit = new QPlainTextEdit(this);
+			ExtraBodyEdit->setPlainText(formatJsonObject(Binding.getExtraBody()));
+			ExtraBodyEdit->setMaximumHeight(80);
+			root->addWidget(ExtraBodyEdit);
+			ErrorLabel = new QLabel(this);
+			ErrorLabel->setObjectName(QStringLiteral("agentDialogError"));
+			ErrorLabel->setVisible(false);
+			root->addWidget(ErrorLabel);
+			auto* buttons = new QHBoxLayout();
+			buttons->addStretch(1);
+			auto* cancelButton = new QPushButton(VITRL("YSS::editor.codingAgent.common.cancel"), this);
+			cancelButton->setObjectName(QStringLiteral("agentSecondaryButton"));
+			auto* okButton = new QPushButton(VITRL("YSS::editor.codingAgent.common.save"), this);
+			okButton->setObjectName(QStringLiteral("agentPrimaryButton"));
+			buttons->addWidget(cancelButton);
+			buttons->addWidget(okButton);
+			root->addLayout(buttons);
+			QObject::connect(cancelButton, &QPushButton::clicked, this, &QDialog::reject);
+			QObject::connect(okButton, &QPushButton::clicked, this, [this]() { validateAndAccept(); });
+			QObject::connect(ReasoningEffortsEdit, &QLineEdit::textChanged, this, [this](const QString& text) {
+				populateReasoningEffortCombo(ReasoningEffortCombo, parseReasoningEffortList(text), ReasoningEffortCombo->currentData().toString());
+			});
+		}
+		ModelBinding binding() const { return Binding; }
+	private:
+		void validateAndAccept() {
+			const QString modelName = ModelNameEdit->text().trimmed();
+			if (modelName.isEmpty()) {
+				ErrorLabel->setText(VITRL("YSS::editor.codingAgent.modelDialog.errorModelName"));
+				ErrorLabel->setVisible(true);
+				return;
+			}
+			QJsonObject extraBody;
+			QString error;
+			if (!parseJsonObjectText(ExtraBodyEdit->toPlainText(), &extraBody, &error)) {
+				ErrorLabel->setText(QStringLiteral("%1: %2").arg(VITRL("YSS::editor.codingAgent.modelDialog.extraBody"), error));
+				ErrorLabel->setVisible(true);
+				return;
+			}
+			if (Binding.getId().trimmed().isEmpty()) {
+				Binding.setId(shortId(QStringLiteral("model")));
+			}
+			Binding.getDisplayName() = DisplayNameEdit->text().trimmed().isEmpty() ? modelName : DisplayNameEdit->text().trimmed();
+			Binding.getModelName() = modelName;
+			Binding.getContextWindow() = ContextWindowSpin->value();
+			Binding.getMaxInputTokens() = MaxInputSpin->value();
+			Binding.getRollingContextTokens() = RollingContextSpin->value();
+			Binding.getDefaultMaxOutputTokens() = MaxOutputSpin->value();
+			Binding.getMaxOutputTokens() = MaxOutputOverrideSpin->value();
+			Binding.getTemperature() = TemperatureSpin->value();
+			Binding.getCapabilities() |= ModelBinding::Capability::Text;
+			Binding.getCapabilities().setFlag(ModelBinding::Capability::ToolUse, ToolUseCheck->isChecked());
+			Binding.getCapabilities().setFlag(ModelBinding::Capability::ImageInput, ImageCheck->isChecked());
+			Binding.getCapabilities().setFlag(ModelBinding::Capability::ImageOutput, ImageOutputCheck->isChecked());
+			Binding.getCapabilities().setFlag(ModelBinding::Capability::AudioOutput, AudioOutputCheck->isChecked());
+			Binding.getCapabilities().setFlag(ModelBinding::Capability::DocumentInput, DocumentInputCheck->isChecked());
+			Binding.getCapabilities().setFlag(ModelBinding::Capability::Reasoning, ReasoningCheck->isChecked());
+			Binding.isImageGenerationTool() = ImageGenToolCheck->isChecked();
+			Binding.getTags().clear();
+			for (const QString& rawTag : TagsEdit->text().split(QRegularExpression(QStringLiteral("[,;]+")), Qt::SkipEmptyParts)) {
+				const QString tag = rawTag.trimmed();
+				if (!tag.isEmpty() && !Binding.getTags().contains(tag)) {
+					Binding.getTags().append(tag);
 				}
-				NameEdit->setText(Persona.getName());
-				DescriptionEdit->setText(Persona.getDescription());
-				PromptEdit->setPlainText(personaPromptText(Persona));
 			}
+			Binding.getAudioVoice() = AudioVoiceEdit->text().trimmed();
+			Binding.getAudioFormat() = AudioFormatEdit->text().trimmed();
+			Binding.getExtraBody() = extraBody;
+			Binding.getReasoningEffortFormat() = static_cast<ModelBinding::ReasoningEffortFormat>(ReasoningEffortFormatCombo->currentData().toInt());
+			Binding.getSupportedReasoningEfforts() = parseReasoningEffortList(ReasoningEffortsEdit->text());
+			Binding.getReasoningEffort() = ModelBinding::normalizeReasoningEffortValue(ReasoningEffortCombo->currentData().toString());
+			Binding.getServiceTier() = ModelBinding::normalizeServiceTierValue(ServiceTierCombo->currentData().toString());
+			accept();
+		}
+		ModelBinding Binding;
+		bool IsNew = false;
+		QLineEdit* DisplayNameEdit = nullptr;
+		QLineEdit* ModelNameEdit = nullptr;
+		QSpinBox* ContextWindowSpin = nullptr;
+		QSpinBox* MaxInputSpin = nullptr;
+		QSpinBox* RollingContextSpin = nullptr;
+		QSpinBox* MaxOutputSpin = nullptr;
+		QSpinBox* MaxOutputOverrideSpin = nullptr;
+		QDoubleSpinBox* TemperatureSpin = nullptr;
+		QComboBox* ReasoningEffortFormatCombo = nullptr;
+		QLineEdit* ReasoningEffortsEdit = nullptr;
+		QComboBox* ReasoningEffortCombo = nullptr;
+		QComboBox* ServiceTierCombo = nullptr;
+		QLineEdit* TagsEdit = nullptr;
+		QCheckBox* ToolUseCheck = nullptr;
+		QCheckBox* ImageCheck = nullptr;
+		QCheckBox* ImageOutputCheck = nullptr;
+		QCheckBox* AudioOutputCheck = nullptr;
+		QCheckBox* DocumentInputCheck = nullptr;
+		QCheckBox* ReasoningCheck = nullptr;
+		QCheckBox* ImageGenToolCheck = nullptr;
+		QLineEdit* AudioVoiceEdit = nullptr;
+		QLineEdit* AudioFormatEdit = nullptr;
+		QPlainTextEdit* ExtraBodyEdit = nullptr;
+		QLabel* ErrorLabel = nullptr;
+	};
 
-			PersonaProfile persona() const {
-				return Persona;
+	class RouteEditorDialog : public QDialog {
+	public:
+		RouteEditorDialog(QWidget* parent, const RoleRoute& original, bool isNew,
+			const QList<PersonaProfile>& personas, const QList<ModelBinding>& models)
+			: QDialog(parent), Route(original), IsNew(isNew) {
+			setObjectName(QStringLiteral("agentDialog"));
+			setWindowTitle(isNew ? VITRL("YSS::editor.codingAgent.routeDialog.addTitle") : VITRL("YSS::editor.codingAgent.routeDialog.editTitle"));
+			setModal(true);
+			setMinimumWidth(560);
+			setStyleSheet(VISTMGT("YSS::Editor.CodingAgent", this));
+			auto* root = new QVBoxLayout(this);
+			root->setContentsMargins(20, 18, 20, 18);
+			root->setSpacing(10);
+			NameEdit = new QLineEdit(this);
+			NameEdit->setText(Route.getDisplayName());
+			NameEdit->setPlaceholderText(VITRL("YSS::editor.codingAgent.routeDialog.namePlaceholder"));
+			root->addWidget(makeFieldLabel(VITRL("YSS::editor.codingAgent.modelDialog.displayName"), this));
+			root->addWidget(NameEdit);
+			DescEdit = new QLineEdit(this);
+			DescEdit->setText(Route.getDescription());
+			DescEdit->setPlaceholderText(VITRL("YSS::editor.codingAgent.routeDialog.description"));
+			root->addWidget(makeFieldLabel(VITRL("YSS::editor.codingAgent.routeDialog.description"), this));
+			root->addWidget(DescEdit);
+			root->addWidget(makeFieldLabel(VITRL("YSS::editor.codingAgent.routeDialog.members"), this));
+			MemberList = new QListWidget(this);
+			MemberList->setMinimumHeight(140);
+			for (const PersonaProfile& persona : personas) {
+				auto* item = new QListWidgetItem(persona.getName().isEmpty() ? persona.getId() : persona.getName(), MemberList);
+				item->setData(Qt::UserRole, persona.getId());
+				item->setFlags(item->flags() | Qt::ItemIsUserCheckable);
+				item->setCheckState(Route.getMemberPersonaIds().contains(persona.getId()) ? Qt::Checked : Qt::Unchecked);
 			}
+			root->addWidget(MemberList);
+			RouterCombo = new AgentComboBox(this);
+			for (const ModelBinding& model : models) {
+				const QString display = model.getDisplayName().trimmed().isEmpty() ? model.getModelName() : model.getDisplayName().trimmed();
+				RouterCombo->addItem(display, model.getId());
+			}
+			RouterCombo->setCurrentIndex(qMax(0, RouterCombo->findData(Route.getRouterModelId())));
+			root->addWidget(makeFieldLabel(VITRL("YSS::editor.codingAgent.routeDialog.router"), this));
+			root->addWidget(RouterCombo);
+			DefaultCombo = new AgentComboBox(this);
+			for (const PersonaProfile& persona : personas) {
+				DefaultCombo->addItem(persona.getName().isEmpty() ? persona.getId() : persona.getName(), persona.getId());
+			}
+			DefaultCombo->setCurrentIndex(qMax(0, DefaultCombo->findData(Route.getDefaultPersonaId())));
+			root->addWidget(makeFieldLabel(VITRL("YSS::editor.codingAgent.routeDialog.defaultMember"), this));
+			root->addWidget(DefaultCombo);
+			ErrorLabel = new QLabel(this);
+			ErrorLabel->setObjectName(QStringLiteral("agentDialogError"));
+			ErrorLabel->setVisible(false);
+			root->addWidget(ErrorLabel);
+			auto* buttons = new QHBoxLayout();
+			buttons->addStretch(1);
+			auto* cancelButton = new QPushButton(VITRL("YSS::editor.codingAgent.common.cancel"), this);
+			cancelButton->setObjectName(QStringLiteral("agentSecondaryButton"));
+			auto* okButton = new QPushButton(VITRL("YSS::editor.codingAgent.common.save"), this);
+			okButton->setObjectName(QStringLiteral("agentPrimaryButton"));
+			buttons->addWidget(cancelButton);
+			buttons->addWidget(okButton);
+			root->addLayout(buttons);
+			QObject::connect(cancelButton, &QPushButton::clicked, this, &QDialog::reject);
+			QObject::connect(okButton, &QPushButton::clicked, this, [this]() { validateAndAccept(); });
+		}
+		RoleRoute route() const { return Route; }
+	private:
+		void validateAndAccept() {
+			QStringList members;
+			for (int i = 0; i < MemberList->count(); ++i) {
+				const QListWidgetItem* item = MemberList->item(i);
+				if (item->checkState() == Qt::Checked) {
+					members.append(item->data(Qt::UserRole).toString());
+				}
+			}
+			if (NameEdit->text().trimmed().isEmpty() || members.isEmpty()) {
+				ErrorLabel->setText(VITRL("YSS::editor.codingAgent.routeDialog.errorMembers"));
+				ErrorLabel->setVisible(true);
+				return;
+			}
+			if (RouterCombo->currentData().toString().isEmpty()) {
+				ErrorLabel->setText(VITRL("YSS::editor.codingAgent.routeDialog.errorRouter"));
+				ErrorLabel->setVisible(true);
+				return;
+			}
+			if (Route.getId().trimmed().isEmpty()) {
+				Route.setId(shortId(QStringLiteral("route")));
+			}
+			Route.setDisplayName(NameEdit->text().trimmed());
+			Route.setDescription(DescEdit->text().trimmed());
+			Route.setMemberPersonaIds(members);
+			Route.setRouterModelId(RouterCombo->currentData().toString());
+			QString defaultPersona = DefaultCombo->currentData().toString();
+			if (!members.contains(defaultPersona)) {
+				defaultPersona = members.first();
+			}
+			Route.setDefaultPersonaId(defaultPersona);
+			accept();
+		}
+		RoleRoute Route;
+		bool IsNew = false;
+		QLineEdit* NameEdit = nullptr;
+		QLineEdit* DescEdit = nullptr;
+		QListWidget* MemberList = nullptr;
+		QComboBox* RouterCombo = nullptr;
+		QComboBox* DefaultCombo = nullptr;
+		QLabel* ErrorLabel = nullptr;
+	};
 
-		private:
-			void validateAndAccept() {
-				const QString name = NameEdit->text().trimmed();
-				if (name.isEmpty()) {
-					ErrorLabel->setText(VITRL("YSS::editor.codingAgent.personaDialog.errorName"));
+	class PersonaEditorDialog : public QDialog {
+	public:
+		PersonaEditorDialog(QWidget* parent, const PersonaProfile& original, bool isNew,
+			const QList<ModelBinding>& models, const QList<PromptGroup>& groups)
+			: QDialog(parent), Persona(original), IsNew(isNew) {
+			setObjectName(QStringLiteral("agentDialog"));
+			setWindowTitle(isNew ? VITRL("YSS::editor.codingAgent.presetPersonaDialog.addTitle") : VITRL("YSS::editor.codingAgent.presetPersonaDialog.editTitle"));
+			setModal(true);
+			setMinimumWidth(620);
+			setMinimumHeight(520);
+			setStyleSheet(VISTMGT("YSS::Editor.CodingAgent", this));
+			auto* root = new QVBoxLayout(this);
+			root->setContentsMargins(20, 18, 20, 18);
+			root->setSpacing(10);
+			NameEdit = new QLineEdit(this);
+			NameEdit->setText(Persona.getName());
+			root->addWidget(makeFieldLabel(VITRL("YSS::editor.codingAgent.presetPersonaDialog.name"), this));
+			root->addWidget(NameEdit);
+			DescEdit = new QLineEdit(this);
+			DescEdit->setText(Persona.getDescription());
+			root->addWidget(makeFieldLabel(VITRL("YSS::editor.codingAgent.routeDialog.description"), this));
+			root->addWidget(DescEdit);
+			ModelCombo = new AgentComboBox(this);
+			ModelCombo->addItem(VITRL("YSS::editor.codingAgent.presetPersonaDialog.noModel"), QString());
+			for (const ModelBinding& model : models) {
+				const QString display = model.getDisplayName().trimmed().isEmpty() ? model.getModelName() : model.getDisplayName().trimmed();
+				ModelCombo->addItem(QStringLiteral("%1 · %2").arg(display, model.getModelName()), model.getId());
+			}
+			ModelCombo->setCurrentIndex(qMax(0, ModelCombo->findData(Persona.getModelId())));
+			root->addWidget(makeFieldLabel(VITRL("YSS::editor.codingAgent.presetPersonaDialog.model"), this));
+			root->addWidget(ModelCombo);
+			root->addWidget(makeFieldLabel(VITRL("YSS::editor.codingAgent.presetPersonaDialog.pipelineHint"), this));
+			PromptTree = new QTreeWidget(this);
+			PromptTree->setHeaderHidden(true);
+			PromptTree->setMinimumHeight(240);
+			for (const PromptGroup& group : groups) {
+				auto* groupItem = new QTreeWidgetItem(PromptTree);
+				groupItem->setText(0, group.getName().isEmpty() ? group.getId() : group.getName());
+				groupItem->setFlags(groupItem->flags() & ~Qt::ItemIsUserCheckable);
+				for (const PromptSection& prompt : group.getPrompts()) {
+					auto* item = new QTreeWidgetItem(groupItem);
+					item->setText(0, prompt.getTitle().isEmpty() ? prompt.getId() : prompt.getTitle());
+					item->setData(0, Qt::UserRole, prompt.getId());
+					item->setToolTip(0, prompt.getContent().left(500));
+					item->setFlags(item->flags() | Qt::ItemIsUserCheckable);
+					item->setCheckState(0, Persona.getPromptIds().contains(prompt.getId()) ? Qt::Checked : Qt::Unchecked);
+				}
+				groupItem->setExpanded(true);
+			}
+			root->addWidget(PromptTree, 1);
+			ErrorLabel = new QLabel(this);
+			ErrorLabel->setObjectName(QStringLiteral("agentDialogError"));
+			ErrorLabel->setVisible(false);
+			root->addWidget(ErrorLabel);
+			auto* buttons = new QHBoxLayout();
+			buttons->addStretch(1);
+			auto* cancelButton = new QPushButton(VITRL("YSS::editor.codingAgent.common.cancel"), this);
+			cancelButton->setObjectName(QStringLiteral("agentSecondaryButton"));
+			auto* okButton = new QPushButton(VITRL("YSS::editor.codingAgent.common.save"), this);
+			okButton->setObjectName(QStringLiteral("agentPrimaryButton"));
+			buttons->addWidget(cancelButton);
+			buttons->addWidget(okButton);
+			root->addLayout(buttons);
+			QObject::connect(cancelButton, &QPushButton::clicked, this, &QDialog::reject);
+			QObject::connect(okButton, &QPushButton::clicked, this, [this]() { validateAndAccept(); });
+		}
+		PersonaProfile persona() const { return Persona; }
+	private:
+		void validateAndAccept() {
+			if (NameEdit->text().trimmed().isEmpty()) {
+				ErrorLabel->setText(VITRL("YSS::editor.codingAgent.presetPersonaDialog.errorName"));
+				ErrorLabel->setVisible(true);
+				return;
+			}
+			if (Persona.getId().trimmed().isEmpty()) {
+				Persona.setId(shortId(QStringLiteral("persona")));
+			}
+			Persona.setName(NameEdit->text().trimmed());
+			Persona.setDescription(DescEdit->text().trimmed());
+			Persona.setModelId(ModelCombo->currentData().toString());
+			QStringList promptIds;
+			QList<QTreeWidgetItem*> stack;
+			for (int i = 0; i < PromptTree->topLevelItemCount(); ++i) {
+				stack.append(PromptTree->topLevelItem(i));
+			}
+			while (!stack.isEmpty()) {
+				QTreeWidgetItem* item = stack.takeFirst();
+				if (item->data(0, Qt::UserRole).isValid() && item->checkState(0) == Qt::Checked) {
+					promptIds.append(item->data(0, Qt::UserRole).toString());
+				}
+				for (int i = 0; i < item->childCount(); ++i) {
+					stack.append(item->child(i));
+				}
+			}
+			Persona.setPromptIds(promptIds);
+			accept();
+		}
+		PersonaProfile Persona;
+		bool IsNew = false;
+		QLineEdit* NameEdit = nullptr;
+		QLineEdit* DescEdit = nullptr;
+		QComboBox* ModelCombo = nullptr;
+		QTreeWidget* PromptTree = nullptr;
+		QLabel* ErrorLabel = nullptr;
+	};
+
+	class PromptGroupEditorDialog : public QDialog {
+	public:
+		PromptGroupEditorDialog(QWidget* parent, const PromptGroup& original, bool isNew) : QDialog(parent), Group(original) {
+			setObjectName(QStringLiteral("agentDialog"));
+			setWindowTitle(isNew ? VITRL("YSS::editor.codingAgent.promptGroupDialog.addTitle") : VITRL("YSS::editor.codingAgent.promptGroupDialog.editTitle"));
+			setModal(true);
+			setMinimumWidth(500);
+			setStyleSheet(VISTMGT("YSS::Editor.CodingAgent", this));
+			auto* root = new QVBoxLayout(this);
+			root->setContentsMargins(20, 18, 20, 18);
+			root->setSpacing(10);
+			NameEdit = new QLineEdit(this);
+			NameEdit->setText(Group.getName());
+			root->addWidget(makeFieldLabel(VITRL("YSS::editor.codingAgent.promptGroupDialog.name"), this));
+			root->addWidget(NameEdit);
+			DescEdit = new QLineEdit(this);
+			DescEdit->setText(Group.getDescription());
+			root->addWidget(makeFieldLabel(VITRL("YSS::editor.codingAgent.routeDialog.description"), this));
+			root->addWidget(DescEdit);
+			OrderSpin = new AgentSpinBox(this);
+			OrderSpin->setRange(0, 9999);
+			OrderSpin->setValue(Group.getOrder());
+			root->addWidget(makeFieldLabel(VITRL("YSS::editor.codingAgent.promptGroupDialog.order"), this));
+			root->addWidget(OrderSpin);
+			ErrorLabel = new QLabel(this);
+			ErrorLabel->setObjectName(QStringLiteral("agentDialogError"));
+			ErrorLabel->setVisible(false);
+			root->addWidget(ErrorLabel);
+			auto* buttons = new QHBoxLayout();
+			buttons->addStretch(1);
+			auto* cancelButton = new QPushButton(VITRL("YSS::editor.codingAgent.common.cancel"), this);
+			cancelButton->setObjectName(QStringLiteral("agentSecondaryButton"));
+			auto* okButton = new QPushButton(VITRL("YSS::editor.codingAgent.common.save"), this);
+			okButton->setObjectName(QStringLiteral("agentPrimaryButton"));
+			buttons->addWidget(cancelButton);
+			buttons->addWidget(okButton);
+			root->addLayout(buttons);
+			QObject::connect(cancelButton, &QPushButton::clicked, this, &QDialog::reject);
+			QObject::connect(okButton, &QPushButton::clicked, this, [this]() {
+				if (NameEdit->text().trimmed().isEmpty()) {
+					ErrorLabel->setText(VITRL("YSS::editor.codingAgent.promptGroupDialog.errorName"));
 					ErrorLabel->setVisible(true);
 					return;
 				}
-				Persona.getId() = Persona.getId().trimmed().isEmpty() ? shortId(QStringLiteral("persona")) : Persona.getId();
-				Persona.getName() = name;
-				Persona.getDescription() = DescriptionEdit->text().trimmed();
-				PromptSection section;
-				if (!Persona.getSections().isEmpty()) {
-					section = Persona.getSections().first();
+				if (Group.getId().trimmed().isEmpty()) {
+					Group.setId(shortId(QStringLiteral("group")));
 				}
-				if (section.getId().isEmpty()) {
-					section.getId() = QStringLiteral("persona-prompt");
-				}
-				if (section.getTitle().isEmpty()) {
-					section.getTitle() = QStringLiteral("Persona Prompt");
-				}
-				section.getContent() = PromptEdit->toPlainText().trimmed();
-				section.isEnabled() = true;
-				section.isTrusted() = true;
-				Persona.getSections().clear();
-				Persona.getSections().append(section);
+				Group.setName(NameEdit->text().trimmed());
+				Group.setDescription(DescEdit->text().trimmed());
+				Group.setOrder(OrderSpin->value());
 				accept();
-			}
+			});
+		}
+		PromptGroup group() const { return Group; }
+	private:
+		PromptGroup Group;
+		QLineEdit* NameEdit = nullptr;
+		QLineEdit* DescEdit = nullptr;
+		QSpinBox* OrderSpin = nullptr;
+		QLabel* ErrorLabel = nullptr;
+	};
 
-			PersonaProfile Persona;
-			bool IsNew = false;
-			QLineEdit* NameEdit = nullptr;
-			QLineEdit* DescriptionEdit = nullptr;
-			QPlainTextEdit* PromptEdit = nullptr;
-			QLabel* ErrorLabel = nullptr;
-		};
+	class PromptItemEditorDialog : public QDialog {
+	public:
+		PromptItemEditorDialog(QWidget* parent, const PromptSection& original, bool isNew)
+			: QDialog(parent), Item(original), IsNew(isNew) {
+			setObjectName(QStringLiteral("agentDialog"));
+			setWindowTitle(isNew ? VITRL("YSS::editor.codingAgent.promptDialog.addTitle") : VITRL("YSS::editor.codingAgent.promptDialog.editTitle"));
+			setModal(true);
+			setMinimumWidth(600);
+			setMinimumHeight(420);
+			setStyleSheet(VISTMGT("YSS::Editor.CodingAgent", this));
+			auto* root = new QVBoxLayout(this);
+			root->setContentsMargins(20, 18, 20, 18);
+			root->setSpacing(10);
+			TitleEdit = new QLineEdit(this);
+			TitleEdit->setText(Item.getTitle());
+			root->addWidget(makeFieldLabel(VITRL("YSS::editor.codingAgent.promptDialog.title"), this));
+			root->addWidget(TitleEdit);
+			root->addWidget(makeFieldLabel(VITRL("YSS::editor.codingAgent.promptDialog.content"), this));
+			ContentEdit = new QPlainTextEdit(this);
+			ContentEdit->setPlainText(Item.getContent());
+			root->addWidget(ContentEdit, 1);
+			ErrorLabel = new QLabel(this);
+			ErrorLabel->setObjectName(QStringLiteral("agentDialogError"));
+			ErrorLabel->setVisible(false);
+			root->addWidget(ErrorLabel);
+			auto* buttons = new QHBoxLayout();
+			buttons->addStretch(1);
+			auto* cancelButton = new QPushButton(VITRL("YSS::editor.codingAgent.common.cancel"), this);
+			cancelButton->setObjectName(QStringLiteral("agentSecondaryButton"));
+			auto* okButton = new QPushButton(VITRL("YSS::editor.codingAgent.common.save"), this);
+			okButton->setObjectName(QStringLiteral("agentPrimaryButton"));
+			buttons->addWidget(cancelButton);
+			buttons->addWidget(okButton);
+			root->addLayout(buttons);
+			QObject::connect(cancelButton, &QPushButton::clicked, this, &QDialog::reject);
+			QObject::connect(okButton, &QPushButton::clicked, this, [this]() {
+				if (TitleEdit->text().trimmed().isEmpty() || ContentEdit->toPlainText().trimmed().isEmpty()) {
+					ErrorLabel->setText(VITRL("YSS::editor.codingAgent.promptDialog.errorRequired"));
+					ErrorLabel->setVisible(true);
+					return;
+				}
+				if (Item.getId().trimmed().isEmpty()) {
+					Item.setId(shortId(QStringLiteral("prompt")));
+				}
+				Item.setTitle(TitleEdit->text().trimmed());
+				Item.setContent(ContentEdit->toPlainText());
+				accept();
+			});
+		}
+		PromptSection item() const { return Item; }
+	private:
+		PromptSection Item;
+		bool IsNew = false;
+		QLineEdit* TitleEdit = nullptr;
+		QPlainTextEdit* ContentEdit = nullptr;
+		QLabel* ErrorLabel = nullptr;
+	};
 
-		class SkillEditorDialog : public QDialog {
+	class SkillEditorDialog : public QDialog {
 		public:
 			SkillEditorDialog(QWidget* parent, const SkillDefinition& original, bool isNew) : Skill(original), IsNew(isNew) {
 				setObjectName(QStringLiteral("agentDialog"));
@@ -1443,14 +1266,16 @@ namespace YSS::Editor {
 			return scroll;
 		};
 
-		SettingsTabs->addTab(makeSettingsPage({ buildModelCard(), buildCompositeCard() }),
-			VITRL("YSS::editor.codingAgent.settings.tabModels"));
+		SettingsTabs->addTab(makeSettingsPage({ buildModelCard() }),
+			VITRL("YSS::editor.codingAgent.settings.tabProviders"));
+		SettingsTabs->addTab(makeSettingsPage({ buildPromptGroupCard(), buildInstructionsCard() }),
+			VITRL("YSS::editor.codingAgent.settings.tabPipeline"));
+		SettingsTabs->addTab(makeSettingsPage({ buildPersonaCard() }),
+			VITRL("YSS::editor.codingAgent.settings.tabRoles"));
 		SettingsTabs->addTab(makeSettingsPage({ buildWorkspaceCard(), buildRuntimeCard() }),
 			VITRL("YSS::editor.codingAgent.settings.tabWorkspace"));
 		SettingsTabs->addTab(makeSettingsPage({ buildToolsCard(), buildMcpCard(), buildSkillCard() }),
 			VITRL("YSS::editor.codingAgent.settings.tabTools"));
-		SettingsTabs->addTab(makeSettingsPage({ buildPersonaCard(), buildInstructionsCard() }),
-			VITRL("YSS::editor.codingAgent.settings.tabPersonas"));
 		root->addWidget(SettingsTabs, 1);
 
 		QObject::connect(BackButton, &QPushButton::clicked, this, [this]() {
@@ -1468,104 +1293,111 @@ namespace YSS::Editor {
 
 	QWidget* CodingAgentSettingsPage::buildModelCard() {
 		QVBoxLayout* layout = nullptr;
-		QFrame* card = makeCard(VITRL("YSS::editor.codingAgent.settings.models.title"),
-			VITRL("YSS::editor.codingAgent.settings.models.description"), &layout);
-		auto* roles = new QGridLayout();
-		roles->setHorizontalSpacing(10);
-		roles->setVerticalSpacing(8);
-		LeadCombo = new AgentComboBox(card);
-		LeadCombo->setObjectName(QStringLiteral("agentCombo"));
-		LeadCombo->setMinimumWidth(260);
-		WorkerCombo = new AgentComboBox(card);
-		WorkerCombo->setObjectName(QStringLiteral("agentCombo"));
-		WorkerCombo->setMinimumWidth(260);
-		ImageModelCombo = new AgentComboBox(card);
-		ImageModelCombo->setObjectName(QStringLiteral("agentCombo"));
-		ImageModelCombo->setMinimumWidth(260);
-		roles->addWidget(makeFieldLabel(VITRL("YSS::editor.codingAgent.settings.models.lead"), card), 0, 0);
-		roles->addWidget(LeadCombo, 0, 1);
-		roles->addWidget(makeFieldLabel(VITRL("YSS::editor.codingAgent.settings.models.worker"), card), 1, 0);
-		roles->addWidget(WorkerCombo, 1, 1);
-		roles->addWidget(makeFieldLabel(VITRL("YSS::editor.codingAgent.settings.models.imageModel"), card), 2, 0);
-		roles->addWidget(ImageModelCombo, 2, 1);
-		roles->setColumnStretch(1, 1);
-		layout->addLayout(roles);
-		auto* workerHint = new QLabel(VITRL("YSS::editor.codingAgent.settings.models.workerHint"), card);
-		workerHint->setObjectName(QStringLiteral("agentFieldHint"));
-		workerHint->setWordWrap(true);
-		layout->addWidget(workerHint);
-		auto* imageHint = new QLabel(VITRL("YSS::editor.codingAgent.settings.models.imageModelHint"), card);
-		imageHint->setObjectName(QStringLiteral("agentFieldHint"));
-		imageHint->setWordWrap(true);
-		layout->addWidget(imageHint);
-
+		QFrame* card = makeCard(VITRL("YSS::editor.codingAgent.settings.providers.title"),
+			VITRL("YSS::editor.codingAgent.settings.providers.description"), &layout);
+		layout->addWidget(makeFieldLabel(VITRL("YSS::editor.codingAgent.settings.providers.list"), card));
+		ProviderList = new QListWidget(card);
+		ProviderList->setObjectName(QStringLiteral("agentModelList"));
+		ProviderList->setMinimumHeight(120);
+		ProviderList->setMaximumHeight(180);
+		ProviderList->setSelectionMode(QAbstractItemView::SingleSelection);
+		layout->addWidget(ProviderList);
+		auto* providerButtons = new QHBoxLayout();
+		AddProviderButton = new QPushButton(VITRL("YSS::editor.codingAgent.settings.providers.add"), card);
+		AddProviderButton->setObjectName(QStringLiteral("agentPrimaryButton"));
+		EditProviderButton = new QPushButton(VITRL("YSS::editor.codingAgent.settings.providers.edit"), card);
+		EditProviderButton->setObjectName(QStringLiteral("agentSecondaryButton"));
+		RemoveProviderButton = new QPushButton(VITRL("YSS::editor.codingAgent.settings.providers.remove"), card);
+		RemoveProviderButton->setObjectName(QStringLiteral("agentDangerButton"));
+		providerButtons->addWidget(AddProviderButton);
+		providerButtons->addWidget(EditProviderButton);
+		providerButtons->addWidget(RemoveProviderButton);
+		providerButtons->addStretch(1);
+		layout->addLayout(providerButtons);
+		layout->addWidget(makeFieldLabel(VITRL("YSS::editor.codingAgent.settings.providers.modelsOverview"), card));
 		ModelList = new QListWidget(card);
 		ModelList->setObjectName(QStringLiteral("agentModelList"));
-		ModelList->setMinimumHeight(110);
-		ModelList->setMaximumHeight(150);
+		ModelList->setMinimumHeight(140);
+		ModelList->setMaximumHeight(220);
 		ModelList->setSelectionMode(QAbstractItemView::SingleSelection);
-		ModelList->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
 		layout->addWidget(ModelList);
-
-		auto* buttons = new QHBoxLayout();
-		buttons->setContentsMargins(0, 0, 0, 0);
-		buttons->setSpacing(8);
-		AddModelButton = new QPushButton(VITRL("YSS::editor.codingAgent.settings.models.add"), card);
+		auto* modelButtons = new QHBoxLayout();
+		AddModelButton = new QPushButton(VITRL("YSS::editor.codingAgent.settings.providers.addModel"), card);
 		AddModelButton->setObjectName(QStringLiteral("agentPrimaryButton"));
-		EditModelButton = new QPushButton(VITRL("YSS::editor.codingAgent.common.edit"), card);
+		EditModelButton = new QPushButton(VITRL("YSS::editor.codingAgent.settings.providers.editModel"), card);
 		EditModelButton->setObjectName(QStringLiteral("agentSecondaryButton"));
-		RemoveModelButton = new QPushButton(VITRL("YSS::editor.codingAgent.common.remove"), card);
+		RemoveModelButton = new QPushButton(VITRL("YSS::editor.codingAgent.settings.providers.removeModel"), card);
 		RemoveModelButton->setObjectName(QStringLiteral("agentDangerButton"));
-		buttons->addWidget(AddModelButton);
-		buttons->addWidget(EditModelButton);
-		buttons->addWidget(RemoveModelButton);
-		buttons->addStretch(1);
-		layout->addLayout(buttons);
-
+		modelButtons->addWidget(AddModelButton);
+		modelButtons->addWidget(EditModelButton);
+		modelButtons->addWidget(RemoveModelButton);
+		modelButtons->addStretch(1);
+		layout->addLayout(modelButtons);
+		QObject::connect(AddProviderButton, &QPushButton::clicked, this, [this]() { addProvider(); });
+		QObject::connect(EditProviderButton, &QPushButton::clicked, this, [this]() { editProvider(); });
+		QObject::connect(RemoveProviderButton, &QPushButton::clicked, this, [this]() { removeProvider(); });
+		QObject::connect(ProviderList, &QListWidget::itemDoubleClicked, this, [this](QListWidgetItem*) { editProvider(); });
+		QObject::connect(ProviderList, &QListWidget::currentRowChanged, this, [this](int) { refreshModelWidgets(selectedModelId()); });
 		QObject::connect(AddModelButton, &QPushButton::clicked, this, [this]() { addModel(); });
 		QObject::connect(EditModelButton, &QPushButton::clicked, this, [this]() { editModel(); });
 		QObject::connect(RemoveModelButton, &QPushButton::clicked, this, [this]() { removeModel(); });
 		QObject::connect(ModelList, &QListWidget::itemDoubleClicked, this, [this](QListWidgetItem*) { editModel(); });
 		QObject::connect(ModelList, &QListWidget::currentRowChanged, this, [this](int) { updateButtons(); });
-		QObject::connect(LeadCombo, &QComboBox::currentIndexChanged, this, [this](int) { markDirty(); });
-		QObject::connect(WorkerCombo, &QComboBox::currentIndexChanged, this, [this](int) { markDirty(); });
-		QObject::connect(ImageModelCombo, &QComboBox::currentIndexChanged, this, [this](int) { markDirty(); });
 		return card;
 	}
 
-	QWidget* CodingAgentSettingsPage::buildCompositeCard() {
+	QWidget* CodingAgentSettingsPage::buildPromptGroupCard() {
 		QVBoxLayout* layout = nullptr;
-		QFrame* card = makeCard(VITRL("YSS::editor.codingAgent.settings.composite.title"),
-			VITRL("YSS::editor.codingAgent.settings.composite.description"), &layout);
-
-		CompositeList = new QListWidget(card);
-		CompositeList->setObjectName(QStringLiteral("agentModelList"));
-		CompositeList->setMinimumHeight(84);
-		CompositeList->setMaximumHeight(140);
-		CompositeList->setSelectionMode(QAbstractItemView::SingleSelection);
-		CompositeList->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-		layout->addWidget(CompositeList);
-
-		auto* buttons = new QHBoxLayout();
-		buttons->setContentsMargins(0, 0, 0, 0);
-		buttons->setSpacing(8);
-		AddCompositeButton = new QPushButton(VITRL("YSS::editor.codingAgent.settings.composite.add"), card);
-		AddCompositeButton->setObjectName(QStringLiteral("agentPrimaryButton"));
-		EditCompositeButton = new QPushButton(VITRL("YSS::editor.codingAgent.common.edit"), card);
-		EditCompositeButton->setObjectName(QStringLiteral("agentSecondaryButton"));
-		RemoveCompositeButton = new QPushButton(VITRL("YSS::editor.codingAgent.common.remove"), card);
-		RemoveCompositeButton->setObjectName(QStringLiteral("agentDangerButton"));
-		buttons->addWidget(AddCompositeButton);
-		buttons->addWidget(EditCompositeButton);
-		buttons->addWidget(RemoveCompositeButton);
-		buttons->addStretch(1);
-		layout->addLayout(buttons);
-
-		QObject::connect(AddCompositeButton, &QPushButton::clicked, this, [this]() { addComposite(); });
-		QObject::connect(EditCompositeButton, &QPushButton::clicked, this, [this]() { editComposite(); });
-		QObject::connect(RemoveCompositeButton, &QPushButton::clicked, this, [this]() { removeComposite(); });
-		QObject::connect(CompositeList, &QListWidget::itemDoubleClicked, this, [this](QListWidgetItem*) { editComposite(); });
-		QObject::connect(CompositeList, &QListWidget::currentRowChanged, this, [this](int) { updateButtons(); });
+		QFrame* card = makeCard(VITRL("YSS::editor.codingAgent.settings.pipeline.title"),
+			VITRL("YSS::editor.codingAgent.settings.pipeline.description"), &layout);
+		layout->addWidget(makeFieldLabel(VITRL("YSS::editor.codingAgent.settings.pipeline.groups"), card));
+		PromptGroupList = new QListWidget(card);
+		PromptGroupList->setObjectName(QStringLiteral("agentModelList"));
+		PromptGroupList->setMinimumHeight(130);
+		PromptGroupList->setMaximumHeight(200);
+		PromptGroupList->setSelectionMode(QAbstractItemView::SingleSelection);
+		layout->addWidget(PromptGroupList);
+		auto* groupButtons = new QHBoxLayout();
+		AddPromptGroupButton = new QPushButton(VITRL("YSS::editor.codingAgent.settings.pipeline.addGroup"), card);
+		AddPromptGroupButton->setObjectName(QStringLiteral("agentPrimaryButton"));
+		EditPromptGroupButton = new QPushButton(VITRL("YSS::editor.codingAgent.settings.pipeline.editGroup"), card);
+		EditPromptGroupButton->setObjectName(QStringLiteral("agentSecondaryButton"));
+		RemovePromptGroupButton = new QPushButton(VITRL("YSS::editor.codingAgent.settings.pipeline.removeGroup"), card);
+		RemovePromptGroupButton->setObjectName(QStringLiteral("agentDangerButton"));
+		groupButtons->addWidget(AddPromptGroupButton);
+		groupButtons->addWidget(EditPromptGroupButton);
+		groupButtons->addWidget(RemovePromptGroupButton);
+		groupButtons->addStretch(1);
+		layout->addLayout(groupButtons);
+		layout->addWidget(makeFieldLabel(VITRL("YSS::editor.codingAgent.settings.pipeline.candidates"), card));
+		PromptItemList = new QListWidget(card);
+		PromptItemList->setObjectName(QStringLiteral("agentModelList"));
+		PromptItemList->setMinimumHeight(150);
+		PromptItemList->setMaximumHeight(240);
+		PromptItemList->setSelectionMode(QAbstractItemView::SingleSelection);
+		layout->addWidget(PromptItemList);
+		auto* itemButtons = new QHBoxLayout();
+		AddPromptItemButton = new QPushButton(VITRL("YSS::editor.codingAgent.settings.pipeline.addPrompt"), card);
+		AddPromptItemButton->setObjectName(QStringLiteral("agentPrimaryButton"));
+		EditPromptItemButton = new QPushButton(VITRL("YSS::editor.codingAgent.settings.pipeline.editPrompt"), card);
+		EditPromptItemButton->setObjectName(QStringLiteral("agentSecondaryButton"));
+		RemovePromptItemButton = new QPushButton(VITRL("YSS::editor.codingAgent.settings.pipeline.removePrompt"), card);
+		RemovePromptItemButton->setObjectName(QStringLiteral("agentDangerButton"));
+		itemButtons->addWidget(AddPromptItemButton);
+		itemButtons->addWidget(EditPromptItemButton);
+		itemButtons->addWidget(RemovePromptItemButton);
+		itemButtons->addStretch(1);
+		layout->addLayout(itemButtons);
+		QObject::connect(AddPromptGroupButton, &QPushButton::clicked, this, [this]() { addPromptGroup(); });
+		QObject::connect(EditPromptGroupButton, &QPushButton::clicked, this, [this]() { editPromptGroup(); });
+		QObject::connect(RemovePromptGroupButton, &QPushButton::clicked, this, [this]() { removePromptGroup(); });
+		QObject::connect(PromptGroupList, &QListWidget::itemDoubleClicked, this, [this](QListWidgetItem*) { editPromptGroup(); });
+		QObject::connect(PromptGroupList, &QListWidget::currentRowChanged, this, [this](int) { refreshPromptItemWidgets(); });
+		QObject::connect(AddPromptItemButton, &QPushButton::clicked, this, [this]() { addPromptItem(); });
+		QObject::connect(EditPromptItemButton, &QPushButton::clicked, this, [this]() { editPromptItem(); });
+		QObject::connect(RemovePromptItemButton, &QPushButton::clicked, this, [this]() { removePromptItem(); });
+		QObject::connect(PromptItemList, &QListWidget::itemDoubleClicked, this, [this](QListWidgetItem*) { editPromptItem(); });
+		QObject::connect(PromptItemList, &QListWidget::currentRowChanged, this, [this](int) { updateButtons(); });
 		return card;
 	}
 
@@ -1765,74 +1597,76 @@ namespace YSS::Editor {
 
 	QWidget* CodingAgentSettingsPage::buildPersonaCard() {
 		QVBoxLayout* layout = nullptr;
-		QFrame* card = makeCard(VITRL("YSS::editor.codingAgent.settings.personas.title"),
-			VITRL("YSS::editor.codingAgent.settings.personas.description"), &layout);
-		auto* defaultRow = new QHBoxLayout();
-		defaultRow->setContentsMargins(0, 0, 0, 0);
-		defaultRow->setSpacing(10);
+		QFrame* card = makeCard(VITRL("YSS::editor.codingAgent.settings.roles.title"),
+			VITRL("YSS::editor.codingAgent.settings.roles.description"), &layout);
+		layout->addWidget(makeFieldLabel(VITRL("YSS::editor.codingAgent.settings.roles.personas"), card));
+		PersonaList = new QListWidget(card);
+		PersonaList->setObjectName(QStringLiteral("agentModelList"));
+		PersonaList->setMinimumHeight(120);
+		PersonaList->setMaximumHeight(190);
+		PersonaList->setSelectionMode(QAbstractItemView::SingleSelection);
+		layout->addWidget(PersonaList);
+		auto* personaButtons = new QHBoxLayout();
+		AddPersonaButton = new QPushButton(VITRL("YSS::editor.codingAgent.settings.roles.addPersona"), card);
+		AddPersonaButton->setObjectName(QStringLiteral("agentPrimaryButton"));
+		EditPersonaButton = new QPushButton(VITRL("YSS::editor.codingAgent.settings.roles.editPersona"), card);
+		EditPersonaButton->setObjectName(QStringLiteral("agentSecondaryButton"));
+		RemovePersonaButton = new QPushButton(VITRL("YSS::editor.codingAgent.settings.roles.removePersona"), card);
+		RemovePersonaButton->setObjectName(QStringLiteral("agentDangerButton"));
+		personaButtons->addWidget(AddPersonaButton);
+		personaButtons->addWidget(EditPersonaButton);
+		personaButtons->addWidget(RemovePersonaButton);
+		personaButtons->addStretch(1);
+		layout->addLayout(personaButtons);
+		layout->addWidget(makeFieldLabel(VITRL("YSS::editor.codingAgent.settings.roles.routing"), card));
+		auto* roleGrid = new QGridLayout();
+		roleGrid->setHorizontalSpacing(10);
+		roleGrid->setVerticalSpacing(8);
 		DefaultPersonaCombo = new AgentComboBox(card);
 		DefaultPersonaCombo->setObjectName(QStringLiteral("agentCombo"));
-		DefaultPersonaCombo->setMinimumWidth(260);
-		defaultRow->addWidget(makeFieldLabel(VITRL("YSS::editor.codingAgent.settings.personas.defaultPersona"), card));
-		defaultRow->addWidget(DefaultPersonaCombo);
-		defaultRow->addStretch(1);
-		layout->addLayout(defaultRow);
-
-		PersonaList = new QListWidget(card);
-		PersonaList->setObjectName(QStringLiteral("agentPersonaList"));
-		PersonaList->setMinimumHeight(100);
-		PersonaList->setMaximumHeight(150);
-		PersonaList->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-		layout->addWidget(PersonaList);
-		auto* buttons = new QHBoxLayout();
-		buttons->setContentsMargins(0, 0, 0, 0);
-		buttons->setSpacing(8);
-		AddPersonaButton = new QPushButton(VITRL("YSS::editor.codingAgent.settings.personas.add"), card);
-		AddPersonaButton->setObjectName(QStringLiteral("agentPrimaryButton"));
-		EditPersonaButton = new QPushButton(VITRL("YSS::editor.codingAgent.common.edit"), card);
-		EditPersonaButton->setObjectName(QStringLiteral("agentSecondaryButton"));
-		RemovePersonaButton = new QPushButton(VITRL("YSS::editor.codingAgent.common.remove"), card);
-		RemovePersonaButton->setObjectName(QStringLiteral("agentDangerButton"));
-		LoadDefaultPersonasButton = new QPushButton(VITRL("YSS::editor.codingAgent.settings.personas.loadDefaults"), card);
-		LoadDefaultPersonasButton->setObjectName(QStringLiteral("agentSecondaryButton"));
-		buttons->addWidget(AddPersonaButton);
-		buttons->addWidget(EditPersonaButton);
-		buttons->addWidget(RemovePersonaButton);
-		buttons->addWidget(LoadDefaultPersonasButton);
-		buttons->addStretch(1);
-		layout->addLayout(buttons);
-
+		WorkerRoleCombo = new AgentComboBox(card);
+		WorkerRoleCombo->setObjectName(QStringLiteral("agentCombo"));
+		ImageRoleCombo = new AgentComboBox(card);
+		ImageRoleCombo->setObjectName(QStringLiteral("agentCombo"));
+		roleGrid->addWidget(makeFieldLabel(VITRL("YSS::editor.codingAgent.settings.roles.defaultRole"), card), 0, 0);
+		roleGrid->addWidget(DefaultPersonaCombo, 0, 1);
+		roleGrid->addWidget(makeFieldLabel(VITRL("YSS::editor.codingAgent.settings.roles.workerRole"), card), 1, 0);
+		roleGrid->addWidget(WorkerRoleCombo, 1, 1);
+		roleGrid->addWidget(makeFieldLabel(VITRL("YSS::editor.codingAgent.settings.roles.imageRole"), card), 2, 0);
+		roleGrid->addWidget(ImageRoleCombo, 2, 1);
+		layout->addLayout(roleGrid);
+		layout->addWidget(makeFieldLabel(VITRL("YSS::editor.codingAgent.settings.roles.routes"), card));
+		RouteList = new QListWidget(card);
+		RouteList->setObjectName(QStringLiteral("agentModelList"));
+		RouteList->setMinimumHeight(110);
+		RouteList->setMaximumHeight(180);
+		RouteList->setSelectionMode(QAbstractItemView::SingleSelection);
+		layout->addWidget(RouteList);
+		auto* routeButtons = new QHBoxLayout();
+		AddRouteButton = new QPushButton(VITRL("YSS::editor.codingAgent.settings.roles.addRoute"), card);
+		AddRouteButton->setObjectName(QStringLiteral("agentPrimaryButton"));
+		EditRouteButton = new QPushButton(VITRL("YSS::editor.codingAgent.settings.roles.editRoute"), card);
+		EditRouteButton->setObjectName(QStringLiteral("agentSecondaryButton"));
+		RemoveRouteButton = new QPushButton(VITRL("YSS::editor.codingAgent.settings.roles.removeRoute"), card);
+		RemoveRouteButton->setObjectName(QStringLiteral("agentDangerButton"));
+		routeButtons->addWidget(AddRouteButton);
+		routeButtons->addWidget(EditRouteButton);
+		routeButtons->addWidget(RemoveRouteButton);
+		routeButtons->addStretch(1);
+		layout->addLayout(routeButtons);
 		QObject::connect(AddPersonaButton, &QPushButton::clicked, this, [this]() { addPersona(); });
-		QObject::connect(LoadDefaultPersonasButton, &QPushButton::clicked, this, [this]() {
-			bool changed = false;
-			QSet<QString> existing;
-			for (const PersonaProfile& persona : Draft.getPersonas()) {
-				existing.insert(persona.getId());
-			}
-			for (const PersonaProfile& preset : CodingAgentHost::getDefaultPersonas()) {
-				if (!existing.contains(preset.getId())) {
-					Draft.getPersonas().append(preset);
-					existing.insert(preset.getId());
-					changed = true;
-				}
-			}
-			if (changed) {
-				refreshPersonaWidgets();
-				markDirty();
-			}
-		});
 		QObject::connect(EditPersonaButton, &QPushButton::clicked, this, [this]() { editPersona(); });
 		QObject::connect(RemovePersonaButton, &QPushButton::clicked, this, [this]() { removePersona(); });
 		QObject::connect(PersonaList, &QListWidget::itemDoubleClicked, this, [this](QListWidgetItem*) { editPersona(); });
 		QObject::connect(PersonaList, &QListWidget::currentRowChanged, this, [this](int) { updateButtons(); });
-		QObject::connect(DefaultPersonaCombo, &QComboBox::currentIndexChanged, this, [this](int) {
-			if (Loading) {
-				return;
-			}
-			Draft.getDefaultPersonaId() = DefaultPersonaCombo->currentData().toString();
-			refreshPersonaWidgets(selectedPersonaId());
-			markDirty();
-		});
+		QObject::connect(AddRouteButton, &QPushButton::clicked, this, [this]() { addRoute(); });
+		QObject::connect(EditRouteButton, &QPushButton::clicked, this, [this]() { editRoute(); });
+		QObject::connect(RemoveRouteButton, &QPushButton::clicked, this, [this]() { removeRoute(); });
+		QObject::connect(RouteList, &QListWidget::itemDoubleClicked, this, [this](QListWidgetItem*) { editRoute(); });
+		QObject::connect(RouteList, &QListWidget::currentRowChanged, this, [this](int) { updateButtons(); });
+		QObject::connect(DefaultPersonaCombo, &QComboBox::currentIndexChanged, this, [this](int) { markDirty(); });
+		QObject::connect(WorkerRoleCombo, &QComboBox::currentIndexChanged, this, [this](int) { markDirty(); });
+		QObject::connect(ImageRoleCombo, &QComboBox::currentIndexChanged, this, [this](int) { markDirty(); });
 		return card;
 	}
 
@@ -1872,6 +1706,7 @@ namespace YSS::Editor {
 		Loading = true;
 		Draft = Host->getSettings();
 		refreshModelWidgets();
+		refreshPromptGroupWidgets();
 		refreshToolWidgets();
 		refreshMcpWidgets();
 		refreshSkillWidgets();
@@ -1908,9 +1743,9 @@ namespace YSS::Editor {
 	}
 
 	void CodingAgentSettingsPage::collectUiIntoDraft() {
-		Draft.getLeadModelId() = LeadCombo->currentData().toString();
-		Draft.getWorkerModelId() = WorkerCombo->currentData().toString();
-		Draft.getImageModelId() = ImageModelCombo->currentData().toString();
+		Draft.getDefaultPersonaId() = DefaultPersonaCombo->currentData().toString();
+		Draft.getWorkerRoleId() = WorkerRoleCombo->currentData().toString();
+		Draft.getImageRoleId() = ImageRoleCombo->currentData().toString();
 		Draft.getWorkspacePath() = WorkspaceEdit->text().trimmed();
 		Draft.isAutoApprove() = AutoApproveCheck->isChecked();
 		Draft.getMaxSteps() = MaxStepsSpin->value();
@@ -1924,143 +1759,182 @@ namespace YSS::Editor {
 				Draft.getDisabledTools().append(it.key());
 			}
 		}
-		Draft.getDefaultPersonaId() = DefaultPersonaCombo->currentData().toString();
 		Draft.getWorkspaceInstructions() = WorkspaceInstructionsEdit->toPlainText();
 		Draft.getAuthorNote() = AuthorNoteEdit->toPlainText();
 	}
 
+	QList<ModelBinding> CodingAgentSettingsPage::resolvedModels() const {
+		return Draft.resolveModelBindings();
+	}
+
 	void CodingAgentSettingsPage::refreshModelWidgets(const QString& selectedIdIn) {
-		const QString selectedId = selectedIdIn.isEmpty() ? ModelList->currentItem() != nullptr
-			? ModelList->currentItem()->data(Qt::UserRole).toString() : QString() : selectedIdIn;
+		if (ProviderList == nullptr || ModelList == nullptr) {
+			return;
+		}
+		const QString selectedProvider = selectedProviderId();
+		const QString selectedId = selectedIdIn.isEmpty() && ModelList->currentItem() != nullptr
+			? ModelList->currentItem()->data(Qt::UserRole).toString() : selectedIdIn;
+		{
+			const QSignalBlocker blockProviders(ProviderList);
+			ProviderList->clear();
+			for (const ModelProvider& provider : Draft.getProviders()) {
+				const QString name = provider.getName().trimmed().isEmpty() ? provider.getId() : provider.getName().trimmed();
+				const QString text = QStringLiteral("%1  ·  %2  ·  %3 (%4)").arg(name, protocolLabel(provider.getProtocol()),
+					provider.getBaseUrl(), QString::number(provider.getModels().size()));
+				auto* item = new QListWidgetItem(text, ProviderList);
+				item->setData(Qt::UserRole, provider.getId());
+				item->setToolTip(provider.getBaseUrl());
+				if (provider.getId() == selectedProvider) {
+					ProviderList->setCurrentItem(item);
+				}
+			}
+			if (ProviderList->currentItem() == nullptr && ProviderList->count() > 0) {
+				ProviderList->setCurrentRow(0);
+			}
+		}
+		const QString activeProvider = selectedProviderId();
 		const QSignalBlocker blockList(ModelList);
 		ModelList->clear();
-		for (const ModelBinding& binding : Draft.getModels()) {
-			const QString display = binding.getDisplayName().trimmed().isEmpty() ? binding.getModelName() : binding.getDisplayName().trimmed();
-			QStringList roles;
-			if (binding.getId() == Draft.getLeadModelId()) {
-				roles.append(VITRL("YSS::editor.codingAgent.settings.models.leadTag"));
+		for (const ModelProvider& provider : Draft.getProviders()) {
+			if (!activeProvider.isEmpty() && provider.getId() != activeProvider) {
+				continue;
 			}
-			if (binding.getId() == Draft.getWorkerModelId()) {
-				roles.append(VITRL("YSS::editor.codingAgent.settings.models.workerTag"));
-			}
-			QString text = QStringLiteral("%1  ·  %2  ·  %3").arg(display, protocolLabel(binding.getProtocol()), binding.getModelName());
-			if (!roles.isEmpty()) {
-				text += QStringLiteral("  [%1]").arg(roles.join(QStringLiteral(", ")));
-			}
-			if (!binding.getTags().isEmpty()) {
-				text += QStringLiteral("  #") + binding.getTags().join(QStringLiteral(" #"));
-			}
-			auto* item = new QListWidgetItem(text, ModelList);
-			item->setData(Qt::UserRole, binding.getId());
-			QStringList tipParts{ binding.getBaseUrl() };
-			if (!binding.getAllTags().isEmpty()) {
-				tipParts.append(binding.getAllTags().join(QStringLiteral(", ")));
-			}
-			item->setToolTip(tipParts.join(QStringLiteral("\n")));
-			if (binding.getId() == selectedId) {
-				ModelList->setCurrentItem(item);
+			for (const ModelBinding& binding : provider.getModels()) {
+				const QString display = binding.getDisplayName().trimmed().isEmpty() ? binding.getModelName() : binding.getDisplayName().trimmed();
+				const QString text = QStringLiteral("%1  ·  %2  ·  %3").arg(provider.getName(), display, binding.getModelName());
+				auto* item = new QListWidgetItem(text, ModelList);
+				item->setData(Qt::UserRole, binding.getId());
+				item->setData(Qt::UserRole + 1, provider.getId());
+				QStringList tipParts{ display, binding.getModelName(), provider.getBaseUrl() };
+				if (!binding.getAllTags().isEmpty()) {
+					tipParts.append(binding.getAllTags().join(QStringLiteral(", ")));
+				}
+				item->setToolTip(tipParts.join(QStringLiteral("\n")));
+				if (binding.getId() == selectedId) {
+					ModelList->setCurrentItem(item);
+				}
 			}
 		}
 		if (ModelList->currentItem() == nullptr && ModelList->count() > 0) {
 			ModelList->setCurrentRow(0);
 		}
-
-		{
-			const QSignalBlocker blockLead(LeadCombo);
-			const QSignalBlocker blockWorker(WorkerCombo);
-			const QSignalBlocker blockImage(ImageModelCombo);
-			LeadCombo->clear();
-			WorkerCombo->clear();
-			ImageModelCombo->clear();
-			ImageModelCombo->addItem(VITRL("YSS::editor.codingAgent.settings.models.imageModelDefault"), QString());
-			LeadCombo->addItem(VITRL("YSS::editor.codingAgent.settings.models.selectModel"), QString());
-			for (const ModelBinding& binding : Draft.getModels()) {
-				const QString display = binding.getDisplayName().trimmed().isEmpty() ? binding.getModelName() : binding.getDisplayName().trimmed();
-				const QString text = QStringLiteral("%1 (%2)").arg(display, binding.getModelName());
-				ImageModelCombo->addItem(text, binding.getId());
-				if (binding.getId() == Draft.getImageModelId()) {
-					continue;
-				}
-				LeadCombo->addItem(text, binding.getId());
-				WorkerCombo->addItem(text, binding.getId());
-			}
-			for (const CompositeModel& composite : Draft.getCompositeModels()) {
-				const QString display = composite.getDisplayName().trimmed().isEmpty() ? composite.getId() : composite.getDisplayName().trimmed();
-				const QString text = QStringLiteral("◆ %1 · %2").arg(display, VITRL("YSS::editor.codingAgent.settings.composite.suffix"));
-				LeadCombo->addItem(text, composite.getId());
-				WorkerCombo->addItem(text, composite.getId());
-			}
-			WorkerCombo->insertItem(0, VITRL("YSS::editor.codingAgent.settings.models.sameAsLead"), QString());
-			LeadCombo->setCurrentIndex(qMax(0, LeadCombo->findData(Draft.getLeadModelId())));
-			WorkerCombo->setCurrentIndex(qMax(0, WorkerCombo->findData(Draft.getWorkerModelId())));
-			ImageModelCombo->setCurrentIndex(qMax(0, ImageModelCombo->findData(Draft.getImageModelId())));
-		}
-		refreshCompositeWidgets();
 		updateButtons();
 	}
 
-	void CodingAgentSettingsPage::refreshCompositeWidgets(const QString& selectedIdIn) {
-		if (CompositeList == nullptr) {
+	void CodingAgentSettingsPage::refreshPromptGroupWidgets(const QString& selectedIdIn) {
+		if (PromptGroupList == nullptr) {
 			return;
 		}
-		const QString selectedId = selectedIdIn.isEmpty() ? (CompositeList->currentItem() != nullptr
-			? CompositeList->currentItem()->data(Qt::UserRole).toString() : QString()) : selectedIdIn;
-		auto modelDisplay = [this](const QString& id) {
-			for (const ModelBinding& binding : Draft.getModels()) {
-				if (binding.getId() == id) {
-					return binding.getDisplayName().trimmed().isEmpty() ? binding.getModelName() : binding.getDisplayName().trimmed();
+		const QString selectedId = selectedIdIn.isEmpty() ? selectedPromptGroupId() : selectedIdIn;
+		{
+			const QSignalBlocker blockList(PromptGroupList);
+			PromptGroupList->clear();
+			for (const PromptGroup& group : Draft.getPromptGroups()) {
+				const QString name = group.getName().trimmed().isEmpty() ? group.getId() : group.getName().trimmed();
+				const QString text = VITRL("YSS::editor.codingAgent.settings.pipeline.groupItem").arg(name, QString::number(group.getOrder()), QString::number(group.getPrompts().size()));
+				auto* item = new QListWidgetItem(text, PromptGroupList);
+				item->setData(Qt::UserRole, group.getId());
+				item->setToolTip(group.getDescription());
+				if (group.getId() == selectedId) {
+					PromptGroupList->setCurrentItem(item);
 				}
 			}
-			return id;
-		};
-		const QSignalBlocker blockList(CompositeList);
-		CompositeList->clear();
-		for (const CompositeModel& composite : Draft.getCompositeModels()) {
-			const QString display = composite.getDisplayName().trimmed().isEmpty() ? composite.getId() : composite.getDisplayName().trimmed();
-			QStringList memberNames;
-			for (const QString& memberId : composite.getMemberIds()) {
-				memberNames.append(modelDisplay(memberId));
-			}
-			QStringList roles;
-			if (composite.getId() == Draft.getLeadModelId()) {
-				roles.append(VITRL("YSS::editor.codingAgent.settings.models.leadTag"));
-			}
-			if (composite.getId() == Draft.getWorkerModelId()) {
-				roles.append(VITRL("YSS::editor.codingAgent.settings.models.workerTag"));
-			}
-			QString text = QStringLiteral("◆ %1  ·  %2: %3  ·  %4: %5")
-				.arg(display, VITRL("YSS::editor.codingAgent.compositeDialog.members"), memberNames.join(QStringLiteral(", ")),
-					VITRL("YSS::editor.codingAgent.compositeDialog.router"), modelDisplay(composite.getRouterModelId()));
-			if (!roles.isEmpty()) {
-				text += QStringLiteral("  [%1]").arg(roles.join(QStringLiteral(", ")));
-			}
-			auto* item = new QListWidgetItem(text, CompositeList);
-			item->setData(Qt::UserRole, composite.getId());
-			item->setToolTip(composite.getDescription());
-			if (composite.getId() == selectedId) {
-				CompositeList->setCurrentItem(item);
+			if (PromptGroupList->currentItem() == nullptr && PromptGroupList->count() > 0) {
+				PromptGroupList->setCurrentRow(0);
 			}
 		}
-		if (CompositeList->currentItem() == nullptr && CompositeList->count() > 0) {
-			CompositeList->setCurrentRow(0);
+		refreshPromptItemWidgets();
+		updateButtons();
+	}
+
+	void CodingAgentSettingsPage::refreshPromptItemWidgets(const QString& selectedIdIn) {
+		if (PromptItemList == nullptr) {
+			return;
+		}
+		const QString groupId = selectedPromptGroupId();
+		const QString selectedId = selectedIdIn.isEmpty() ? selectedPromptItemId() : selectedIdIn;
+		const PromptGroup group = [&]() {
+			for (const PromptGroup& item : Draft.getPromptGroups()) {
+				if (item.getId() == groupId) {
+					return item;
+				}
+			}
+			return PromptGroup();
+		}();
+		const QSignalBlocker blockList(PromptItemList);
+		PromptItemList->clear();
+		for (const PromptSection& prompt : group.getPrompts()) {
+			const QString text = QStringLiteral("%1  ·  %2").arg(prompt.getTitle().isEmpty() ? prompt.getId() : prompt.getTitle(), prompt.getId());
+			auto* item = new QListWidgetItem(text, PromptItemList);
+			item->setData(Qt::UserRole, prompt.getId());
+			item->setToolTip(prompt.getContent().left(600));
+			if (prompt.getId() == selectedId) {
+				PromptItemList->setCurrentItem(item);
+			}
+		}
+		if (PromptItemList->currentItem() == nullptr && PromptItemList->count() > 0) {
+			PromptItemList->setCurrentRow(0);
+		}
+		updateButtons();
+	}
+
+	void CodingAgentSettingsPage::refreshRouteWidgets(const QString& selectedIdIn) {
+		if (RouteList == nullptr) {
+			return;
+		}
+		const QString selectedId = selectedIdIn.isEmpty() ? selectedRouteId() : selectedIdIn;
+		auto personaName = [this](const QString& id) {
+			const PersonaProfile persona = Draft.findPersona(id);
+			return persona.isValid() ? (persona.getName().isEmpty() ? persona.getId() : persona.getName()) : id;
+		};
+		const QSignalBlocker blockList(RouteList);
+		RouteList->clear();
+		for (const RoleRoute& route : Draft.getRoutes()) {
+			const QString display = route.getDisplayName().trimmed().isEmpty() ? route.getId() : route.getDisplayName().trimmed();
+			QStringList members;
+			for (const QString& id : route.getMemberPersonaIds()) {
+				members.append(personaName(id));
+			}
+			const QString text = VITRL("YSS::editor.codingAgent.settings.roles.routeItem").arg(display, members.join(QStringLiteral(", ")), personaName(route.getDefaultPersonaId()));
+			auto* item = new QListWidgetItem(text, RouteList);
+			item->setData(Qt::UserRole, route.getId());
+			item->setToolTip(route.getDescription());
+			if (route.getId() == selectedId) {
+				RouteList->setCurrentItem(item);
+			}
+		}
+		if (RouteList->currentItem() == nullptr && RouteList->count() > 0) {
+			RouteList->setCurrentRow(0);
 		}
 		updateButtons();
 	}
 
 	void CodingAgentSettingsPage::refreshPersonaWidgets(const QString& selectedIdIn) {
-		const QString selectedId = selectedIdIn.isEmpty() ? PersonaList->currentItem() != nullptr
-			? PersonaList->currentItem()->data(Qt::UserRole).toString() : QString() : selectedIdIn;
+		if (PersonaList == nullptr) {
+			return;
+		}
+		const QString selectedId = selectedIdIn.isEmpty() ? selectedPersonaId() : selectedIdIn;
 		{
 			const QSignalBlocker blockDefault(DefaultPersonaCombo);
+			const QSignalBlocker blockWorker(WorkerRoleCombo);
+			const QSignalBlocker blockImage(ImageRoleCombo);
 			const QSignalBlocker blockList(PersonaList);
 			DefaultPersonaCombo->clear();
+			WorkerRoleCombo->clear();
+			ImageRoleCombo->clear();
 			PersonaList->clear();
+			WorkerRoleCombo->addItem(VITRL("YSS::editor.codingAgent.settings.roles.followDefault"), QString());
+			ImageRoleCombo->addItem(VITRL("YSS::editor.codingAgent.settings.roles.followActiveModel"), QString());
 			for (const PersonaProfile& persona : Draft.getPersonas()) {
 				const QString display = persona.getName().trimmed().isEmpty() ? persona.getId() : persona.getName().trimmed();
-				DefaultPersonaCombo->addItem(display, persona.getId());
-				QString text = QStringLiteral("%1  ·  %2").arg(display, persona.getId());
+				const QString modelName = Draft.findModelBinding(persona.getModelId()).getModelName();
+				DefaultPersonaCombo->addItem(display + (modelName.isEmpty() ? QString() : QStringLiteral(" · ") + modelName), persona.getId());
+				WorkerRoleCombo->addItem(display, persona.getId());
+				ImageRoleCombo->addItem(display, persona.getId());
+				QString text = VITRL("YSS::editor.codingAgent.settings.roles.personaItem").arg(display, modelName.isEmpty() ? VITRL("YSS::editor.codingAgent.settings.roles.noModel") : modelName,
+					QString::number(persona.getPromptIds().size()));
 				if (persona.getId() == Draft.getDefaultPersonaId()) {
-					text += QStringLiteral("  [%1]").arg(VITRL("YSS::editor.codingAgent.settings.personas.defaultTag"));
+					text += "  [" + VITRL("YSS::editor.codingAgent.settings.roles.defaultTag") + "]";
 				}
 				auto* item = new QListWidgetItem(text, PersonaList);
 				item->setData(Qt::UserRole, persona.getId());
@@ -2069,11 +1943,19 @@ namespace YSS::Editor {
 					PersonaList->setCurrentItem(item);
 				}
 			}
+			for (const RoleRoute& route : Draft.getRoutes()) {
+				const QString display = route.getDisplayName().trimmed().isEmpty() ? route.getId() : route.getDisplayName().trimmed();
+				DefaultPersonaCombo->addItem(QStringLiteral("◆ %1").arg(display), route.getId());
+				WorkerRoleCombo->addItem(QStringLiteral("◆ %1").arg(display), route.getId());
+			}
 			DefaultPersonaCombo->setCurrentIndex(qMax(0, DefaultPersonaCombo->findData(Draft.getDefaultPersonaId())));
+			WorkerRoleCombo->setCurrentIndex(qMax(0, WorkerRoleCombo->findData(Draft.getWorkerRoleId())));
+			ImageRoleCombo->setCurrentIndex(qMax(0, ImageRoleCombo->findData(Draft.getImageRoleId())));
 			if (PersonaList->currentItem() == nullptr && PersonaList->count() > 0) {
 				PersonaList->setCurrentRow(0);
 			}
 		}
+		refreshRouteWidgets();
 		updateButtons();
 	}
 
@@ -2194,22 +2076,45 @@ namespace YSS::Editor {
 	void CodingAgentSettingsPage::updateButtons() {
 		SaveButton->setEnabled(Dirty);
 		DiscardButton->setEnabled(Dirty);
-		const bool hasModel = !selectedModelId().isEmpty();
-		EditModelButton->setEnabled(hasModel);
-		RemoveModelButton->setEnabled(hasModel);
-		const bool hasComposite = !selectedCompositeId().isEmpty();
-		EditCompositeButton->setEnabled(hasComposite);
-		RemoveCompositeButton->setEnabled(hasComposite);
-		const QString personaId = selectedPersonaId();
-		const bool hasPersona = !personaId.isEmpty();
-		EditPersonaButton->setEnabled(hasPersona);
-		RemovePersonaButton->setEnabled(hasPersona && personaId != CodingAgentHost::getDefaultPersonaId());
-		const bool hasSkill = !selectedSkillId().isEmpty();
-		EditSkillButton->setEnabled(hasSkill);
-		RemoveSkillButton->setEnabled(hasSkill);
-		const bool hasMcp = !selectedMcpName().isEmpty();
-		EditMcpButton->setEnabled(hasMcp);
-		RemoveMcpButton->setEnabled(hasMcp);
+		if (ProviderList != nullptr) {
+			const bool hasProvider = !selectedProviderId().isEmpty();
+			EditProviderButton->setEnabled(hasProvider);
+			RemoveProviderButton->setEnabled(hasProvider);
+		}
+		if (ModelList != nullptr) {
+			const bool hasModel = !selectedModelId().isEmpty();
+			EditModelButton->setEnabled(hasModel);
+			RemoveModelButton->setEnabled(hasModel);
+			AddModelButton->setEnabled(ProviderList != nullptr && !Draft.getProviders().isEmpty());
+		}
+		if (PromptGroupList != nullptr) {
+			const bool hasGroup = !selectedPromptGroupId().isEmpty();
+			EditPromptGroupButton->setEnabled(hasGroup);
+			RemovePromptGroupButton->setEnabled(hasGroup);
+			AddPromptItemButton->setEnabled(hasGroup);
+			const bool hasItem = !selectedPromptItemId().isEmpty();
+			EditPromptItemButton->setEnabled(hasItem);
+			RemovePromptItemButton->setEnabled(hasItem);
+		}
+		if (PersonaList != nullptr) {
+			const QString personaId = selectedPersonaId();
+			const bool hasPersona = !personaId.isEmpty();
+			EditPersonaButton->setEnabled(hasPersona);
+			RemovePersonaButton->setEnabled(hasPersona && personaId != CodingAgentHost::getDefaultPersonaId());
+			const bool hasRoute = !selectedRouteId().isEmpty();
+			EditRouteButton->setEnabled(hasRoute);
+			RemoveRouteButton->setEnabled(hasRoute);
+		}
+		if (SkillList != nullptr) {
+			const bool hasSkill = !selectedSkillId().isEmpty();
+			EditSkillButton->setEnabled(hasSkill);
+			RemoveSkillButton->setEnabled(hasSkill);
+		}
+		if (McpList != nullptr) {
+			const bool hasMcp = !selectedMcpName().isEmpty();
+			EditMcpButton->setEnabled(hasMcp);
+			RemoveMcpButton->setEnabled(hasMcp);
+		}
 	}
 
 	void CodingAgentSettingsPage::markDirty() {
@@ -2243,17 +2148,34 @@ namespace YSS::Editor {
 		loadDraftIntoUi();
 	}
 
-	QString CodingAgentSettingsPage::selectedModelId() const {
-		return ModelList->currentItem() != nullptr ? ModelList->currentItem()->data(Qt::UserRole).toString() : QString();
+	QString CodingAgentSettingsPage::selectedProviderId() const {
+		return ProviderList != nullptr && ProviderList->currentItem() != nullptr
+			? ProviderList->currentItem()->data(Qt::UserRole).toString() : QString();
 	}
 
-	QString CodingAgentSettingsPage::selectedCompositeId() const {
-		return CompositeList != nullptr && CompositeList->currentItem() != nullptr
-			? CompositeList->currentItem()->data(Qt::UserRole).toString() : QString();
+	QString CodingAgentSettingsPage::selectedModelId() const {
+		return ModelList != nullptr && ModelList->currentItem() != nullptr
+			? ModelList->currentItem()->data(Qt::UserRole).toString() : QString();
+	}
+
+	QString CodingAgentSettingsPage::selectedPromptGroupId() const {
+		return PromptGroupList != nullptr && PromptGroupList->currentItem() != nullptr
+			? PromptGroupList->currentItem()->data(Qt::UserRole).toString() : QString();
+	}
+
+	QString CodingAgentSettingsPage::selectedPromptItemId() const {
+		return PromptItemList != nullptr && PromptItemList->currentItem() != nullptr
+			? PromptItemList->currentItem()->data(Qt::UserRole).toString() : QString();
 	}
 
 	QString CodingAgentSettingsPage::selectedPersonaId() const {
-		return PersonaList->currentItem() != nullptr ? PersonaList->currentItem()->data(Qt::UserRole).toString() : QString();
+		return PersonaList != nullptr && PersonaList->currentItem() != nullptr
+			? PersonaList->currentItem()->data(Qt::UserRole).toString() : QString();
+	}
+
+	QString CodingAgentSettingsPage::selectedRouteId() const {
+		return RouteList != nullptr && RouteList->currentItem() != nullptr
+			? RouteList->currentItem()->data(Qt::UserRole).toString() : QString();
 	}
 
 	QString CodingAgentSettingsPage::selectedSkillId() const {
@@ -2266,24 +2188,99 @@ namespace YSS::Editor {
 			? McpList->currentItem()->data(Qt::UserRole).toString() : QString();
 	}
 
+	void CodingAgentSettingsPage::addProvider() {
+		ModelProvider original;
+		ProviderEditorDialog dialog(this, original, true);
+		if (dialog.exec() != QDialog::Accepted) {
+			return;
+		}
+		const ModelProvider provider = dialog.provider();
+		Draft.getProviders().append(provider);
+		refreshModelWidgets();
+		for (int i = 0; i < ProviderList->count(); ++i) {
+			if (ProviderList->item(i)->data(Qt::UserRole).toString() == provider.getId()) {
+				ProviderList->setCurrentRow(i);
+				break;
+			}
+		}
+		refreshModelWidgets();
+		markDirty();
+	}
+
+	void CodingAgentSettingsPage::editProvider() {
+		const QString id = selectedProviderId();
+		if (id.isEmpty()) {
+			return;
+		}
+		for (qsizetype i = 0; i < Draft.getProviders().size(); ++i) {
+			if (Draft.getProviders().at(i).getId() != id) {
+				continue;
+			}
+			ProviderEditorDialog dialog(this, Draft.getProviders().at(i), false);
+			if (dialog.exec() == QDialog::Accepted) {
+				Draft.getProviders()[i] = dialog.provider();
+				refreshModelWidgets(selectedModelId());
+				markDirty();
+			}
+			return;
+		}
+	}
+
+	void CodingAgentSettingsPage::removeProvider() {
+		const QString id = selectedProviderId();
+		if (id.isEmpty()) {
+			return;
+		}
+		for (qsizetype i = 0; i < Draft.getProviders().size(); ++i) {
+			if (Draft.getProviders().at(i).getId() != id) {
+				continue;
+			}
+			QStringList removedModels;
+			for (const ModelBinding& model : Draft.getProviders().at(i).getModels()) {
+				removedModels.append(model.getId());
+			}
+			Draft.getProviders().removeAt(i);
+			for (PersonaProfile& persona : Draft.getPersonas()) {
+				if (removedModels.contains(persona.getModelId())) {
+					persona.getModelId().clear();
+				}
+			}
+			for (RoleRoute& route : Draft.getRoutes()) {
+				if (removedModels.contains(route.getRouterModelId())) {
+					route.getRouterModelId().clear();
+				}
+			}
+			break;
+		}
+		refreshModelWidgets();
+		refreshPersonaWidgets(selectedPersonaId());
+		markDirty();
+	}
+
 	void CodingAgentSettingsPage::addModel() {
+		const QString providerId = selectedProviderId();
+		if (providerId.isEmpty()) {
+			return;
+		}
 		ModelBinding original;
 		ModelEditorDialog dialog(this, original, true);
 		if (dialog.exec() != QDialog::Accepted) {
 			return;
 		}
 		const ModelBinding binding = dialog.binding();
-		Draft.getModels().append(binding);
-		const QString identity = binding.getModelName() + QLatin1Char(' ') + binding.getDisplayName();
-		const bool looksLikeImageModel = binding.supportsImageOutput()
-			&& identity.contains(QStringLiteral("image"), Qt::CaseInsensitive);
-		if (looksLikeImageModel && Draft.getImageModelId().isEmpty()) {
-			Draft.getImageModelId() = binding.getId();
+		for (qsizetype i = 0; i < Draft.getProviders().size(); ++i) {
+			if (Draft.getProviders().at(i).getId() == providerId) {
+				Draft.getProviders()[i].getModels().append(binding);
+				break;
+			}
 		}
-		else if (!looksLikeImageModel && Draft.getLeadModelId().isEmpty()) {
-			Draft.getLeadModelId() = binding.getId();
+		for (PersonaProfile& persona : Draft.getPersonas()) {
+			if (persona.getModelId().isEmpty()) {
+				persona.getModelId() = binding.getId();
+			}
 		}
 		refreshModelWidgets(binding.getId());
+		refreshPersonaWidgets(selectedPersonaId());
 		markDirty();
 	}
 
@@ -2292,17 +2289,21 @@ namespace YSS::Editor {
 		if (id.isEmpty()) {
 			return;
 		}
-		for (qsizetype i = 0; i < Draft.getModels().size(); ++i) {
-			if (Draft.getModels().at(i).getId() != id) {
-				continue;
+		for (qsizetype p = 0; p < Draft.getProviders().size(); ++p) {
+			QList<ModelBinding>& models = Draft.getProviders()[p].getModels();
+			for (qsizetype i = 0; i < models.size(); ++i) {
+				if (models.at(i).getId() != id) {
+					continue;
+				}
+				ModelEditorDialog dialog(this, models.at(i), false);
+				if (dialog.exec() == QDialog::Accepted) {
+					models[i] = dialog.binding();
+					refreshModelWidgets(id);
+					refreshPersonaWidgets(selectedPersonaId());
+					markDirty();
+				}
+				return;
 			}
-			ModelEditorDialog dialog(this, Draft.getModels().at(i), false);
-			if (dialog.exec() == QDialog::Accepted) {
-				Draft.getModels()[i] = dialog.binding();
-				refreshModelWidgets(id);
-				markDirty();
-			}
-			return;
 		}
 	}
 
@@ -2311,113 +2312,176 @@ namespace YSS::Editor {
 		if (id.isEmpty()) {
 			return;
 		}
-		for (qsizetype i = 0; i < Draft.getModels().size(); ++i) {
-			if (Draft.getModels().at(i).getId() == id) {
-				Draft.getModels().removeAt(i);
-				break;
-			}
-		}
-		if (Draft.getLeadModelId() == id) {
-			Draft.getLeadModelId().clear();
-		}
-		if (Draft.getWorkerModelId() == id) {
-			Draft.getWorkerModelId().clear();
-		}
-		if (Draft.getImageModelId() == id) {
-			Draft.getImageModelId().clear();
-		}
-		for (qsizetype i = 0; i < Draft.getCompositeModels().size();) {
-			CompositeModel& composite = Draft.getCompositeModels()[i];
-			composite.getMemberIds().removeAll(id);
-			if (composite.getMemberIds().isEmpty()) {
-				const QString removedCompositeId = composite.getId();
-				Draft.getCompositeModels().removeAt(i);
-				if (Draft.getLeadModelId() == removedCompositeId) {
-					Draft.getLeadModelId().clear();
+		for (qsizetype p = 0; p < Draft.getProviders().size(); ++p) {
+			QList<ModelBinding>& models = Draft.getProviders()[p].getModels();
+			for (qsizetype i = 0; i < models.size(); ++i) {
+				if (models.at(i).getId() == id) {
+					models.removeAt(i);
+					break;
 				}
-				if (Draft.getWorkerModelId() == removedCompositeId) {
-					Draft.getWorkerModelId().clear();
-				}
-				continue;
 			}
-			if (composite.getRouterModelId() == id) {
-				composite.getRouterModelId() = composite.getMemberIds().first();
+		}
+		QList<ModelBinding> remaining = resolvedModels();
+		const QString fallbackModel = remaining.isEmpty() ? QString() : remaining.first().getId();
+		for (PersonaProfile& persona : Draft.getPersonas()) {
+			if (persona.getModelId() == id) {
+				persona.getModelId() = fallbackModel;
 			}
-			if (!composite.getMemberIds().contains(composite.getDefaultMemberId())) {
-				composite.getDefaultMemberId() = composite.getMemberIds().first();
+		}
+		for (RoleRoute& route : Draft.getRoutes()) {
+			if (route.getRouterModelId() == id) {
+				route.getRouterModelId() = fallbackModel;
 			}
-			++i;
 		}
 		refreshModelWidgets();
+		refreshPersonaWidgets(selectedPersonaId());
 		markDirty();
 	}
 
-	void CodingAgentSettingsPage::addComposite() {
-		CompositeModel original;
-		CompositeEditorDialog dialog(this, original, true, Draft.getModels());
+	void CodingAgentSettingsPage::addPromptGroup() {
+		PromptGroup original;
+		original.setOrder(Draft.getPromptGroups().isEmpty() ? 0 : Draft.getPromptGroups().last().getOrder() + 10);
+		PromptGroupEditorDialog dialog(this, original, true);
 		if (dialog.exec() != QDialog::Accepted) {
 			return;
 		}
-		const CompositeModel composite = dialog.composite();
-		Draft.getCompositeModels().append(composite);
-		refreshModelWidgets(ModelList->currentItem() != nullptr
-			? ModelList->currentItem()->data(Qt::UserRole).toString() : QString());
-		refreshCompositeWidgets(composite.getId());
+		const PromptGroup group = dialog.group();
+		Draft.getPromptGroups().append(group);
+		refreshPromptGroupWidgets(group.getId());
 		markDirty();
 	}
 
-	void CodingAgentSettingsPage::editComposite() {
-		const QString id = selectedCompositeId();
+	void CodingAgentSettingsPage::editPromptGroup() {
+		const QString id = selectedPromptGroupId();
 		if (id.isEmpty()) {
 			return;
 		}
-		for (qsizetype i = 0; i < Draft.getCompositeModels().size(); ++i) {
-			if (Draft.getCompositeModels().at(i).getId() != id) {
+		for (qsizetype i = 0; i < Draft.getPromptGroups().size(); ++i) {
+			if (Draft.getPromptGroups().at(i).getId() != id) {
 				continue;
 			}
-			CompositeEditorDialog dialog(this, Draft.getCompositeModels().at(i), false, Draft.getModels());
+			PromptGroupEditorDialog dialog(this, Draft.getPromptGroups().at(i), false);
 			if (dialog.exec() == QDialog::Accepted) {
-				Draft.getCompositeModels()[i] = dialog.composite();
-				refreshModelWidgets(ModelList->currentItem() != nullptr
-					? ModelList->currentItem()->data(Qt::UserRole).toString() : QString());
-				refreshCompositeWidgets(id);
+				Draft.getPromptGroups()[i] = dialog.group();
+				refreshPromptGroupWidgets(id);
+				refreshPersonaWidgets(selectedPersonaId());
 				markDirty();
 			}
 			return;
 		}
 	}
 
-	void CodingAgentSettingsPage::removeComposite() {
-		const QString id = selectedCompositeId();
+	void CodingAgentSettingsPage::removePromptGroup() {
+		const QString id = selectedPromptGroupId();
 		if (id.isEmpty()) {
 			return;
 		}
-		for (qsizetype i = 0; i < Draft.getCompositeModels().size(); ++i) {
-			if (Draft.getCompositeModels().at(i).getId() == id) {
-				Draft.getCompositeModels().removeAt(i);
+		QStringList removedPromptIds;
+		for (qsizetype i = 0; i < Draft.getPromptGroups().size(); ++i) {
+			if (Draft.getPromptGroups().at(i).getId() != id) {
+				continue;
+			}
+			for (const PromptSection& prompt : Draft.getPromptGroups().at(i).getPrompts()) {
+				removedPromptIds.append(prompt.getId());
+			}
+			Draft.getPromptGroups().removeAt(i);
+			break;
+		}
+		for (PersonaProfile& persona : Draft.getPersonas()) {
+			for (const QString& promptId : removedPromptIds) {
+				persona.getPromptIds().removeAll(promptId);
+			}
+		}
+		refreshPromptGroupWidgets();
+		refreshPersonaWidgets(selectedPersonaId());
+		markDirty();
+	}
+
+	void CodingAgentSettingsPage::addPromptItem() {
+		const QString groupId = selectedPromptGroupId();
+		if (groupId.isEmpty()) {
+			return;
+		}
+		PromptSection original;
+		PromptItemEditorDialog dialog(this, original, true);
+		if (dialog.exec() != QDialog::Accepted) {
+			return;
+		}
+		const PromptSection item = dialog.item();
+		for (qsizetype i = 0; i < Draft.getPromptGroups().size(); ++i) {
+			if (Draft.getPromptGroups().at(i).getId() == groupId) {
+				Draft.getPromptGroups()[i].getPrompts().append(item);
 				break;
 			}
 		}
-		if (Draft.getLeadModelId() == id) {
-			Draft.getLeadModelId().clear();
+		refreshPromptGroupWidgets(groupId);
+		refreshPromptItemWidgets(item.getId());
+		markDirty();
+	}
+
+	void CodingAgentSettingsPage::editPromptItem() {
+		const QString groupId = selectedPromptGroupId();
+		const QString itemId = selectedPromptItemId();
+		if (groupId.isEmpty() || itemId.isEmpty()) {
+			return;
 		}
-		if (Draft.getWorkerModelId() == id) {
-			Draft.getWorkerModelId().clear();
+		for (qsizetype g = 0; g < Draft.getPromptGroups().size(); ++g) {
+			if (Draft.getPromptGroups().at(g).getId() != groupId) {
+				continue;
+			}
+			QList<PromptSection>& prompts = Draft.getPromptGroups()[g].getPrompts();
+			for (qsizetype i = 0; i < prompts.size(); ++i) {
+				if (prompts.at(i).getId() != itemId) {
+					continue;
+				}
+				PromptItemEditorDialog dialog(this, prompts.at(i), false);
+				if (dialog.exec() == QDialog::Accepted) {
+					prompts[i] = dialog.item();
+					refreshPromptItemWidgets(itemId);
+					refreshPersonaWidgets(selectedPersonaId());
+					markDirty();
+				}
+				return;
+			}
 		}
-		refreshModelWidgets(ModelList->currentItem() != nullptr
-			? ModelList->currentItem()->data(Qt::UserRole).toString() : QString());
+	}
+
+	void CodingAgentSettingsPage::removePromptItem() {
+		const QString groupId = selectedPromptGroupId();
+		const QString itemId = selectedPromptItemId();
+		if (groupId.isEmpty() || itemId.isEmpty()) {
+			return;
+		}
+		for (qsizetype g = 0; g < Draft.getPromptGroups().size(); ++g) {
+			if (Draft.getPromptGroups().at(g).getId() != groupId) {
+				continue;
+			}
+			QList<PromptSection>& prompts = Draft.getPromptGroups()[g].getPrompts();
+			for (qsizetype i = 0; i < prompts.size(); ++i) {
+				if (prompts.at(i).getId() == itemId) {
+					prompts.removeAt(i);
+					break;
+				}
+			}
+		}
+		for (PersonaProfile& persona : Draft.getPersonas()) {
+			persona.getPromptIds().removeAll(itemId);
+		}
+		refreshPromptItemWidgets();
+		refreshPersonaWidgets(selectedPersonaId());
 		markDirty();
 	}
 
 	void CodingAgentSettingsPage::addPersona() {
 		PersonaProfile original;
-		PersonaEditorDialog dialog(this, original, true);
+		PersonaEditorDialog dialog(this, original, true, resolvedModels(), Draft.getPromptGroups());
 		if (dialog.exec() != QDialog::Accepted) {
 			return;
 		}
 		const PersonaProfile persona = dialog.persona();
 		Draft.getPersonas().append(persona);
 		refreshPersonaWidgets(persona.getId());
+		refreshRouteWidgets(selectedRouteId());
 		markDirty();
 	}
 
@@ -2430,10 +2494,11 @@ namespace YSS::Editor {
 			if (Draft.getPersonas().at(i).getId() != id) {
 				continue;
 			}
-			PersonaEditorDialog dialog(this, Draft.getPersonas().at(i), false);
+			PersonaEditorDialog dialog(this, Draft.getPersonas().at(i), false, resolvedModels(), Draft.getPromptGroups());
 			if (dialog.exec() == QDialog::Accepted) {
 				Draft.getPersonas()[i] = dialog.persona();
 				refreshPersonaWidgets(id);
+				refreshRouteWidgets(selectedRouteId());
 				markDirty();
 			}
 			return;
@@ -2451,10 +2516,88 @@ namespace YSS::Editor {
 				break;
 			}
 		}
+		for (qsizetype i = 0; i < Draft.getRoutes().size();) {
+			RoleRoute& route = Draft.getRoutes()[i];
+			route.getMemberPersonaIds().removeAll(id);
+			if (route.getDefaultPersonaId() == id) {
+				route.getDefaultPersonaId() = route.getMemberPersonaIds().isEmpty() ? QString() : route.getMemberPersonaIds().first();
+			}
+			if (route.getMemberPersonaIds().isEmpty()) {
+				Draft.getRoutes().removeAt(i);
+				continue;
+			}
+			++i;
+		}
 		if (Draft.getDefaultPersonaId() == id) {
 			Draft.getDefaultPersonaId() = CodingAgentHost::getDefaultPersonaId();
 		}
+		if (Draft.getWorkerRoleId() == id) {
+			Draft.getWorkerRoleId().clear();
+		}
+		if (Draft.getImageRoleId() == id) {
+			Draft.getImageRoleId().clear();
+		}
 		refreshPersonaWidgets();
+		refreshRouteWidgets();
+		markDirty();
+	}
+
+	void CodingAgentSettingsPage::addRoute() {
+		if (Draft.getPersonas().isEmpty() || resolvedModels().isEmpty()) {
+			setStatus(VITRL("YSS::editor.codingAgent.settings.roles.needModelAndPersona"), true);
+			return;
+		}
+		RoleRoute original;
+		RouteEditorDialog dialog(this, original, true, Draft.getPersonas(), resolvedModels());
+		if (dialog.exec() != QDialog::Accepted) {
+			return;
+		}
+		const RoleRoute route = dialog.route();
+		Draft.getRoutes().append(route);
+		refreshPersonaWidgets(selectedPersonaId());
+		refreshRouteWidgets(route.getId());
+		markDirty();
+	}
+
+	void CodingAgentSettingsPage::editRoute() {
+		const QString id = selectedRouteId();
+		if (id.isEmpty()) {
+			return;
+		}
+		for (qsizetype i = 0; i < Draft.getRoutes().size(); ++i) {
+			if (Draft.getRoutes().at(i).getId() != id) {
+				continue;
+			}
+			RouteEditorDialog dialog(this, Draft.getRoutes().at(i), false, Draft.getPersonas(), resolvedModels());
+			if (dialog.exec() == QDialog::Accepted) {
+				Draft.getRoutes()[i] = dialog.route();
+				refreshPersonaWidgets(selectedPersonaId());
+				refreshRouteWidgets(id);
+				markDirty();
+			}
+			return;
+		}
+	}
+
+	void CodingAgentSettingsPage::removeRoute() {
+		const QString id = selectedRouteId();
+		if (id.isEmpty()) {
+			return;
+		}
+		for (qsizetype i = 0; i < Draft.getRoutes().size(); ++i) {
+			if (Draft.getRoutes().at(i).getId() == id) {
+				Draft.getRoutes().removeAt(i);
+				break;
+			}
+		}
+		if (Draft.getDefaultPersonaId() == id) {
+			Draft.getDefaultPersonaId() = CodingAgentHost::getDefaultPersonaId();
+		}
+		if (Draft.getWorkerRoleId() == id) {
+			Draft.getWorkerRoleId().clear();
+		}
+		refreshPersonaWidgets(selectedPersonaId());
+		refreshRouteWidgets();
 		markDirty();
 	}
 

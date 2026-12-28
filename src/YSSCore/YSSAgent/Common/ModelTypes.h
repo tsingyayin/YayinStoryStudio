@@ -29,7 +29,7 @@
 namespace YSSCore::YSSAgent {
 	class ContentAttachmentPrivate;
 	class ModelBindingPrivate;
-	class CompositeModelPrivate;
+	class ModelProviderPrivate;
 	class ToolCallPrivate;
 	class ChatMessagePrivate;
 	class ToolSchemaPrivate;
@@ -226,37 +226,53 @@ namespace YSSCore::YSSAgent {
 
 	Q_DECLARE_OPERATORS_FOR_FLAGS(ModelBinding::Capabilities)
 
-	class YSSCoreAPI CompositeModel {
+	class YSSCoreAPI ModelProvider {
 	public:
-		CompositeModel();
-		VICopyable(CompositeModel);
-		VIMoveable(CompositeModel);
-		~CompositeModel();
+		ModelProvider();
+		VICopyable(ModelProvider);
+		VIMoveable(ModelProvider);
+		~ModelProvider();
 	public:
 		QString& getId();
 		const QString& getId() const;
 		void setId(const QString& id);
-		QString& getDisplayName();
-		const QString& getDisplayName() const;
-		void setDisplayName(const QString& displayName);
-		QString& getDescription();
-		const QString& getDescription() const;
-		void setDescription(const QString& description);
-		QStringList& getMemberIds();
-		const QStringList& getMemberIds() const;
-		void setMemberIds(const QStringList& memberIds);
-		QString& getRouterModelId();
-		const QString& getRouterModelId() const;
-		void setRouterModelId(const QString& routerModelId);
-		QString& getDefaultMemberId();
-		const QString& getDefaultMemberId() const;
-		void setDefaultMemberId(const QString& defaultMemberId);
+		QString& getName();
+		const QString& getName() const;
+		void setName(const QString& name);
+		ModelBinding::Protocol& getProtocol();
+		ModelBinding::Protocol getProtocol() const;
+		void setProtocol(ModelBinding::Protocol protocol);
+		QString& getBaseUrl();
+		const QString& getBaseUrl() const;
+		void setBaseUrl(const QString& baseUrl);
+		QString& getApiKey();
+		const QString& getApiKey() const;
+		void setApiKey(const QString& apiKey);
+		QMap<QString, QString>& getHeaders();
+		const QMap<QString, QString>& getHeaders() const;
+		void setHeaders(const QMap<QString, QString>& headers);
+		QMap<QString, QString>& getQuery();
+		const QMap<QString, QString>& getQuery() const;
+		void setQuery(const QMap<QString, QString>& query);
+		QString& getEndpointOverride();
+		const QString& getEndpointOverride() const;
+		void setEndpointOverride(const QString& endpointOverride);
+		qint32& getTimeoutMs();
+		qint32 getTimeoutMs() const;
+		void setTimeoutMs(qint32 timeoutMs);
+		qint32& getIdleTimeoutMs();
+		qint32 getIdleTimeoutMs() const;
+		void setIdleTimeoutMs(qint32 idleTimeoutMs);
+		QList<ModelBinding>& getModels();
+		const QList<ModelBinding>& getModels() const;
+		void setModels(const QList<ModelBinding>& models);
 	public:
 		bool isValid() const;
-		QJsonObject toJson() const;
-		static CompositeModel fromJson(const QJsonObject& object);
+		QList<ModelBinding> resolveBindings() const;
+		QJsonObject toJson(bool includeSecrets = false) const;
+		static ModelProvider fromJson(const QJsonObject& object);
 	private:
-		CompositeModelPrivate* d;
+		ModelProviderPrivate* d;
 	};
 
 	class YSSCoreAPI ToolCall {

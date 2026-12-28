@@ -36,6 +36,9 @@ namespace YSSCore::YSSAgent {
 	class AgentProfilePrivate;
 	class TaskStatePrivate;
 	class ContextBudgetPrivate;
+	class PromptGroupPrivate;
+	class PersonaProfilePrivate;
+	class RoleRoutePrivate;
 	class ContextSnapshotPrivate;
 	class ContextPlanPrivate;
 	class CompactionInputPrivate;
@@ -85,6 +88,36 @@ namespace YSSCore::YSSAgent {
 		PromptSectionPrivate* d;
 	};
 
+	class YSSCoreAPI PromptGroup {
+	public:
+		PromptGroup();
+		VICopyable(PromptGroup);
+		VIMoveable(PromptGroup);
+		~PromptGroup();
+	public:
+		QString& getId();
+		const QString& getId() const;
+		void setId(const QString& id);
+		QString& getName();
+		const QString& getName() const;
+		void setName(const QString& name);
+		QString& getDescription();
+		const QString& getDescription() const;
+		void setDescription(const QString& description);
+		qint32& getOrder();
+		qint32 getOrder() const;
+		void setOrder(qint32 order);
+		QList<PromptSection>& getPrompts();
+		const QList<PromptSection>& getPrompts() const;
+		void setPrompts(const QList<PromptSection>& prompts);
+	public:
+		bool isValid() const;
+		QJsonObject toJson() const;
+		static PromptGroup fromJson(const QJsonObject& object);
+	private:
+		PromptGroupPrivate* d;
+	};
+
 	class YSSCoreAPI PersonaProfile {
 	public:
 		PersonaProfile();
@@ -101,24 +134,54 @@ namespace YSSCore::YSSAgent {
 		QString& getDescription();
 		const QString& getDescription() const;
 		void setDescription(const QString& description);
-		QString& getLanguage();
-		const QString& getLanguage() const;
-		void setLanguage(const QString& language);
-		qint32& getVerbosity();
-		qint32 getVerbosity() const;
-		void setVerbosity(qint32 verbosity);
+		QString& getModelId();
+		const QString& getModelId() const;
+		void setModelId(const QString& modelId);
+		QStringList& getPromptIds();
+		const QStringList& getPromptIds() const;
+		void setPromptIds(const QStringList& promptIds);
 		QStringList& getTags();
 		const QStringList& getTags() const;
 		void setTags(const QStringList& tags);
-		QList<PromptSection>& getSections();
-		const QList<PromptSection>& getSections() const;
-		void setSections(const QList<PromptSection>& sections);
 	public:
 		bool isValid() const;
 		QJsonObject toJson() const;
 		static PersonaProfile fromJson(const QJsonObject& object);
 	private:
 		PersonaProfilePrivate* d;
+	};
+
+	class YSSCoreAPI RoleRoute {
+	public:
+		RoleRoute();
+		VICopyable(RoleRoute);
+		VIMoveable(RoleRoute);
+		~RoleRoute();
+	public:
+		QString& getId();
+		const QString& getId() const;
+		void setId(const QString& id);
+		QString& getDisplayName();
+		const QString& getDisplayName() const;
+		void setDisplayName(const QString& displayName);
+		QString& getDescription();
+		const QString& getDescription() const;
+		void setDescription(const QString& description);
+		QStringList& getMemberPersonaIds();
+		const QStringList& getMemberPersonaIds() const;
+		void setMemberPersonaIds(const QStringList& memberPersonaIds);
+		QString& getRouterModelId();
+		const QString& getRouterModelId() const;
+		void setRouterModelId(const QString& routerModelId);
+		QString& getDefaultPersonaId();
+		const QString& getDefaultPersonaId() const;
+		void setDefaultPersonaId(const QString& defaultPersonaId);
+	public:
+		bool isValid() const;
+		QJsonObject toJson() const;
+		static RoleRoute fromJson(const QJsonObject& object);
+	private:
+		RoleRoutePrivate* d;
 	};
 
 	class YSSCoreAPI SkillDefinition {
@@ -424,6 +487,12 @@ namespace YSSCore::YSSAgent {
 		QString& getHarnessContract();
 		const QString& getHarnessContract() const;
 		void setHarnessContract(const QString& harnessContract);
+		QList<PromptGroup>& getPromptGroups();
+		const QList<PromptGroup>& getPromptGroups() const;
+		void setPromptGroups(const QList<PromptGroup>& promptGroups);
+		QMap<QString, QString>& getPromptVariables();
+		const QMap<QString, QString>& getPromptVariables() const;
+		void setPromptVariables(const QMap<QString, QString>& promptVariables);
 		ContextBudget& getBudget();
 		const ContextBudget& getBudget() const;
 		void setBudget(const ContextBudget& budget);

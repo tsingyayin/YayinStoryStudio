@@ -663,6 +663,49 @@
 					"openaiResponses": "OpenAI Responses",
 					"gemini": "Google Gemini"
 				},
+				"providerDialog": {
+					"addTitle": "Add Model Provider",
+					"editTitle": "Edit Model Provider",
+					"name": "Provider Name",
+					"errorName": "Provider name is required.",
+					"errorBaseUrl": "A valid HTTP(S) base URL is required."
+				},
+				"routeDialog": {
+					"addTitle": "Add Role Route",
+					"editTitle": "Edit Role Route",
+					"name": "Name",
+					"namePlaceholder": "e.g. Coding role route",
+					"description": "Description",
+					"descriptionPlaceholder": "Describe what this role route is for (optional)",
+					"members": "Candidate Personas (members)",
+					"router": "Router Model",
+					"defaultMember": "Default Persona (fallback on routing failure)",
+					"errorMembers": "A route needs a name and at least one candidate persona.",
+					"errorRouter": "A route needs a router model."
+				},
+				"presetPersonaDialog": {
+					"addTitle": "Add Preset Persona",
+					"editTitle": "Edit Preset Persona",
+					"name": "Persona Name",
+					"model": "Model",
+					"noModel": "(No model)",
+					"pipelineHint": "Prompt Pipeline (checked prompts are active for this persona)",
+					"errorName": "Persona name is required."
+				},
+				"promptGroupDialog": {
+					"addTitle": "Add Prompt Group",
+					"editTitle": "Edit Prompt Group",
+					"name": "Group Name",
+					"order": "Order",
+					"errorName": "Group name is required."
+				},
+				"promptDialog": {
+					"addTitle": "Add Prompt",
+					"editTitle": "Edit Prompt",
+					"title": "Title",
+					"content": "Content (supports {{variable}} substitution)",
+					"errorRequired": "Title and content are required."
+				},
 				"modelDialog": {
 					"addTitle": "Add Model",
 					"editTitle": "Edit Model",
@@ -829,9 +872,60 @@
 						"add": "複合モデルを追加",
 						"suffix": "複合"
 					},
+					"providers": {
+						"title": "Model Providers",
+						"description": "A provider owns one base URL and API key, with multiple models underneath. An overview of all configured models is shown below.",
+						"list": "Providers",
+						"add": "Add Provider",
+						"edit": "Edit Provider",
+						"remove": "Remove Provider",
+						"modelsOverview": "Models Overview",
+						"addModel": "Add Model",
+						"editModel": "Edit Model",
+						"removeModel": "Remove Model"
+					},
+					"pipeline": {
+						"title": "Prompt Pipeline - Prompt Groups",
+						"description": "Candidate prompts grouped by purpose. This area only defines candidates; which prompts are active is decided by the checked items of each preset persona.",
+						"groups": "Prompt Groups",
+						"addGroup": "Add Group",
+						"editGroup": "Edit Group",
+						"removeGroup": "Remove Group",
+						"candidates": "Candidate Prompts in Selected Group",
+						"addPrompt": "Add Prompt",
+						"editPrompt": "Edit Prompt",
+						"removePrompt": "Remove Prompt",
+						"groupItem": "%1  ·  order %2  ·  %3 prompts"
+					},
+					"roles": {
+						"title": "Preset Personas & Routing",
+						"description": "Preset personas bind a model with selected prompts from the pipeline. Routing picks which preset persona (or role route) handles a given role.",
+						"personas": "Preset Personas",
+						"addPersona": "Add Persona",
+						"editPersona": "Edit Persona",
+						"removePersona": "Remove Persona",
+						"routing": "Routing",
+						"defaultRole": "Default Conversation Role",
+						"workerRole": "Subagent Role",
+						"imageRole": "Image Generation Role",
+						"routes": "Role Routes (router picks a candidate persona per task)",
+						"addRoute": "Add Route",
+						"editRoute": "Edit Route",
+						"removeRoute": "Remove Route",
+						"followDefault": "(Follow default role)",
+						"followActiveModel": "(Follow active model)",
+						"noModel": "no model",
+						"personaItem": "%1  ·  %2  ·  %3 prompts",
+						"defaultTag": "default",
+						"routeItem": "%1  ·  members: %2  ·  default: %3",
+						"needModelAndPersona": "Add at least one model and one persona before creating a route."
+					},
 					"tabModels": "モデルと経路",
 					"tabWorkspace": "作業場所と実行",
 					"tabTools": "ツールと拡張",
+					"tabProviders": "Model Providers",
+					"tabPipeline": "Prompt Pipeline",
+					"tabRoles": "Preset Personas & Routing",
 					"tabPersonas": "人格と指示"
 				},
 				"skillDialog": {

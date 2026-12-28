@@ -667,15 +667,7 @@ namespace YSS::Editor {
 				else {
 					QString modelName = item.getModelDisplayName().trimmed();
 					if (modelName.isEmpty() && Host != nullptr) {
-						const CodingAgentSettings& settings = Host->getSettings();
-						if (Host->isCompositeModelId(settings.getLeadModelId())) {
-							const CompositeModel composite = Host->getCompositeModel(settings.getLeadModelId());
-							const QString display = composite.getDisplayName().trimmed().isEmpty() ? composite.getId() : composite.getDisplayName().trimmed();
-							modelName = display + QStringLiteral(" · ") + VITRL("YSS::editor.codingAgent.settings.composite.suffix");
-						}
-						else {
-							modelName = modelDisplayNameOf(Host->getLeadBinding());
-						}
+						modelName = modelDisplayNameOf(Host->getLeadBinding());
 					}
 					if (!modelName.isEmpty()) {
 						role += QLatin1Char(' ') + modelName;
