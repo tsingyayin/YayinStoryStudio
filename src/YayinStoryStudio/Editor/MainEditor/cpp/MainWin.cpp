@@ -2,6 +2,7 @@
 #include <QtCore/qcoreapplication.h>
 #include <QtCore/qjsonvalue.h>
 #include <QtCore/qpointer.h>
+#include <QtCore/qset.h>
 #include <QtCore/qsharedpointer.h>
 #include <QtCore/qtimer.h>
 #include <QtWidgets/qapplication.h>
@@ -27,6 +28,11 @@
 #include <General/YSSLogger.h>
 #include <General/YSSProject.h>
 #include <General/YSSUnifiedFileSystem.h>
+#include <SourceControl/SourceControl.h>
+#include <SourceControl/SourceControlManager.h>
+#include <SourceControl/SourceControlResourceGroup.h>
+#include <SourceControl/SourceControlResourceState.h>
+#include <SourceControl/SourceControlStatusItem.h>
 #include <Utility/ColorTool.h>
 #include <Utility/FileUtility.h>
 #include <Utility/JsonConfig.h>
@@ -220,6 +226,13 @@ namespace YSS::Editor {
 		BottomFrame->setFixedHeight(30);
 		BottomFrame->setGitInfoEnable(false);
 		MainLayout->addWidget(BottomFrame);
+		auto updateSourceControlInfo = [this]() { updateSourceControlStatus(); };
+		connect(YSSSCM, &YSSCore::SourceControl::SourceControlManager::providerRegistered, this, updateSourceControlInfo);
+		connect(YSSSCM, &YSSCore::SourceControl::SourceControlManager::providerUnregistered, this, updateSourceControlInfo);
+		connect(YSSSCM, &YSSCore::SourceControl::SourceControlManager::workspaceRootChanged, this, updateSourceControlInfo);
+		connect(YSSSCM, &YSSCore::SourceControl::SourceControlManager::sourceControlAdded, this, updateSourceControlInfo);
+		connect(YSSSCM, &YSSCore::SourceControl::SourceControlManager::sourceControlRemoved, this, updateSourceControlInfo);
+		connect(YSSSCM, &YSSCore::SourceControl::SourceControlManager::sourceControlChanged, this, updateSourceControlInfo);
 		connect(MessageCenter::getInstance(), &MessageCenter::messageCountChanged, this, [this]() {
 			BottomFrame->displayFileMessageCount(MessageCenter::getInstance()->getMessageCount());
 			});
@@ -433,6 +446,8 @@ namespace YSS::Editor {
 			});
 
 
+		YSSCore::SourceControl::SourceControlManager::getInstance()->setWorkspaceRoot(
+			YSSCore::General::YSSProject::getCurrentProject()->getProjectFolder());
 		for (Visindigo::General::Plugin* plugin : VIPLM->getEnabledPlugins()) {
 			if (plugin->getPluginExtensionID() == YSSPluginTypeID) {
 				YSSCore::Editor::EditorPlugin* editorPlugin = dynamic_cast<YSSCore::Editor::EditorPlugin*>(plugin);
@@ -1116,6 +1131,7 @@ namespace YSS::Editor {
 			FileEditWidgetArea* resourceArea = TreeLayout->createFileEditAreaFirst();
 			FileEditWidgetArea::setCurrentFocusedWidget(resourceArea, resourceArea ? resourceArea->getCurrentWidget() : nullptr);
 			Menu->view_pluginTools(YSSFSM->getFileServerById("cn.yxgeneral.yss_builtin.resourceBrowserVFS"), true);
+			Menu->view_pluginTools(YSSFSM->getFileServerById("cn.yxgeneral.yss_builtin.sourceControlVFS"), true);
 			FileEditWidgetArea* messageArea = new FileEditWidgetArea();
 			TreeLayoutWidget* rightLayout = TreeLayout->replaceFileEditAt(1, messageArea, false);
 			FileEditWidgetArea::setCurrentFocusedWidget(messageArea, messageArea->getCurrentWidget());
@@ -1190,6 +1206,55 @@ namespace YSS::Editor {
 
 	void MainWin::onThemeChanged() {
 		//this->applyVIStyleTemplate("YSS::MainWin");
+	}
+
+	void MainWin::updateSourceControlStatus() {
+		const QList<YSSCore::SourceControl::SourceControl*> controls = YSSSCM->getSourceControls();
+		if (controls.isEmpty()) {
+			BottomFrame->setGitInfoEnable(false);
+			return;
+		}
+		YSSCore::SourceControl::SourceControl* control = YSSSCM->getSourceControlForUri(YSSSCM->getWorkspaceRoot());
+		if (control == nullptr) {
+			control = controls.first();
+		}
+		QString branchText;
+		int ahead = 0;
+		int behind = 0;
+		for (const YSSCore::SourceControl::SourceControlStatusItem& item : control->getStatusItems()) {
+			if (item.getStatusItemID() == QStringLiteral("git.branch") || branchText.isEmpty()) {
+				branchText = item.getText();
+			}
+			if (item.getStatusItemID() == QStringLiteral("git.upstream")) {
+				const QString text = item.getText();
+				for (int i = 0; i < text.size(); ++i) {
+					if (text.at(i) != QChar(0x2191) && text.at(i) != QChar(0x2193)) {
+						continue;
+					}
+					const bool isUp = text.at(i) == QChar(0x2191);
+					int end = i + 1;
+					while (end < text.size() && text.at(end).isDigit()) {
+						++end;
+					}
+					const int value = text.mid(i + 1, end - i - 1).toInt();
+					if (isUp) {
+						ahead = value;
+					}
+					else {
+						behind = value;
+					}
+					i = end - 1;
+				}
+			}
+		}
+		QSet<YSSCore::General::YSSURI> changedUris;
+		for (const YSSCore::SourceControl::SourceControlResourceGroup& group : control->getResourceGroups()) {
+			for (const YSSCore::SourceControl::SourceControlResourceState& state : group.getResourceStates()) {
+				changedUris.insert(state.getUri());
+			}
+		}
+		BottomFrame->displayGitInfo(behind, ahead, static_cast<qint32>(changedUris.size()), QStringList(), branchText);
+		BottomFrame->setGitInfoEnable(true);
 	}
 
 	void MainWin::showEvent(QShowEvent* event) {
@@ -1372,6 +1437,7 @@ namespace YSS::Editor {
 		Instance = nullptr;
 		const bool reopenProject = ReloadProjectAfterClose;
 		const YSSCore::General::YSSURI reopenProjectUri = ReloadProjectUri;
+		YSSCore::SourceControl::SourceControlManager::getInstance()->setWorkspaceRoot(YSSCore::General::YSSURI());
 		delete YSSCore::General::YSSProject::getCurrentProject();
 		if (reopenProject) {
 			// 等窗口连同它持有的 FileEditWidgetArea 真正销毁后再重建，否则新旧两套区域

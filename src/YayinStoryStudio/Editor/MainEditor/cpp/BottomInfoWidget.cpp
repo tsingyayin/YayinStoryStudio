@@ -341,9 +341,12 @@ namespace YSS::Editor {
 		d->FM_InfoText->setText(QString::number(std::get<2>(values)));
 	}
 	void BottomInfoWidget::displayGitInfo(qint32 pull, qint32 push, qint32 modified, QStringList branchs, QString currentBranch) {
-		d->GI_PushPullText->setText(QString("%1 / %2").arg(pull).arg(push));
+		d->GI_PushPullText->setText(VITRL("YSS::editor.bottomInfoWidget.sourceControl.syncText").arg(push).arg(pull));
+		d->GI_PushPullText->setToolTip(VITRL("YSS::editor.bottomInfoWidget.sourceControl.syncTooltip").arg(push).arg(pull));
 		d->GI_ModifiedText->setText(QString::number(modified));
+		d->GI_ModifiedText->setToolTip(VITRL("YSS::editor.bottomInfoWidget.sourceControl.changedTooltip").arg(modified));
 		d->GI_BranchText->setText(currentBranch);
+		d->GI_BranchText->setToolTip(VITRL("YSS::editor.bottomInfoWidget.sourceControl.branchTooltip").arg(currentBranch));
 	}
 
 	void BottomInfoWidget::setGitInfoEnable(bool enable) {

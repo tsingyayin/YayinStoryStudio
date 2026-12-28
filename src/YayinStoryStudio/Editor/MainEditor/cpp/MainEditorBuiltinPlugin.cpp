@@ -4,6 +4,8 @@
 #include "Editor/MainEditor/MultiTerminal.h"
 #include "Editor/MainEditor/PreferenceEditWidget.h"
 #include "Editor/MainEditor/ResourceBrowser.h"
+#include "Editor/MainEditor/SourceControlDiff.h"
+#include "Editor/MainEditor/SourceControlPanel.h"
 #include <Editor/CodeDiff.h>
 namespace YSS::Editor {
 	// 比较器的虚拟文件服务：只负责创建 CodeDiff，参数由虚拟文件路径携带。
@@ -34,6 +36,8 @@ namespace YSS::Editor {
 		registerFileServer(new MessageViewerVFS(this));
 		registerFileServer(new MultiTerminalVFS(this));
 		registerFileServer(new ResourceBrowserVFS(this));
+		registerFileServer(new SourceControlVFS(this));
+		registerFileServer(new SourceControlDiffVFS(this));
 		registerFileServer(new PreferenceVFServer(this));
 		registerFileServer(new CodeDiffVirtualFileServer(this));
 		registerPluginModule(new DebugCommand(this));

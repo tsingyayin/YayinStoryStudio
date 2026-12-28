@@ -11,7 +11,6 @@
 #define YSSPluginModule_ProjectTemplateProvider "cn.yxgeneral.yss.project_template_provider"
 #define YSSPluginModule_FileTemplateProvider "cn.yxgeneral.yss.file_template_provider"
 #define YSSPluginModule_InlayHintProvider "cn.yxgeneral.yss.inlayhint_provider"
-#define YSSPluginModule_SourceControlProvider "cn.yxgeneral.yss.sourcecontrol_provider"
 #define YSSPluginTypeID "YayinStoryStudio"
 
 // Forward declarations
@@ -28,6 +27,9 @@ namespace Visindigo::General {
 namespace YSSCore::General {
 	class YSSProject;
 }
+namespace YSSCore::SourceControl {
+	class SourceControlProvider;
+}
 namespace YSSCore::Editor {
 	class LangServer;
 	class DebugServer;
@@ -35,7 +37,6 @@ namespace YSSCore::Editor {
 	class ProjectTemplateProvider;
 	class FileTemplateProvider;
 	class InlayHintProvider;
-	class SourceControlProvider;
 	class EditorPluginManager;
 	class EditorPluginModule;
 }
@@ -59,7 +60,7 @@ namespace YSSCore::Editor {
 		void registerProjectTemplateProvider(ProjectTemplateProvider* provider);
 		void registerFileTemplateProvider(FileTemplateProvider* provider);
 		void registerInlayHintProvider(InlayHintProvider* provider);
-		void registerSourceControlProvider(SourceControlProvider* provider);
+		void registerSourceControlProvider(YSSCore::SourceControl::SourceControlProvider* provider);
 		YSSCore::General::YSSProject* getCurrentProject();
 	protected:
 		YSSCore::__Private__::EditorPluginPrivate* d;

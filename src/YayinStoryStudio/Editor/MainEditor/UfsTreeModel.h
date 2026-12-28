@@ -32,6 +32,8 @@ namespace YSS::Editor {
 	public:
 		void refreshAll();
 		void refreshDirectory(const YSSCore::General::YSSURI& dir);
+		// 源代码管理状态变化后，让已加载的节点重新查询装饰、颜色与提示。
+		void notifySourceControlChanged();
 		// 保证 uri 所在路径被逐层展开；失败时回调收到无效 index。
 		void reveal(const YSSCore::General::YSSURI& uri, std::function<void(const QModelIndex&)> done);
 	public:

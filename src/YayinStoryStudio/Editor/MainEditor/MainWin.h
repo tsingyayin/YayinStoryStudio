@@ -83,6 +83,7 @@ namespace YSS::Editor {
 		void startProjectReload(const YSSCore::General::YSSURI& uri);
 		void reopenFileWithServer(const YSSCore::General::YSSURI& uri, const QString& serverId);
 		void dropPendingReopenWith();
+		void updateSourceControlStatus();
 	signals:
 		void currentFileEditWidgetAreaChanged(FileEditWidgetArea* area);
 	public:

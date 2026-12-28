@@ -1,13 +1,13 @@
-#ifndef YSSCore_Editor_SourceControlInputBox_h
-#define YSSCore_Editor_SourceControlInputBox_h
+#ifndef YSSCore_SourceControl_SourceControlInputBox_h
+#define YSSCore_SourceControl_SourceControlInputBox_h
 #include "YSSCoreCompileMacro.h"
 #include <QtCore/qstring.h>
 // Forward declarations
-namespace YSSCore::Editor {
+namespace YSSCore::SourceControl {
 	class SourceControlInputBoxPrivate;
 }
 // Main
-namespace YSSCore::Editor {
+namespace YSSCore::SourceControl {
 	class YSSCoreAPI SourceControlInputBox final {
 	public:
 		SourceControlInputBox();
@@ -31,4 +31,4 @@ namespace YSSCore::Editor {
 		SourceControlInputBoxPrivate* d;
 	};
 }
-#endif // YSSCore_Editor_SourceControlInputBox_h
+#endif // YSSCore_SourceControl_SourceControlInputBox_h

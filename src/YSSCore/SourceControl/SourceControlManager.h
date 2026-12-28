@@ -1,21 +1,22 @@
-#ifndef YSSCore_Editor_SourceControlManager_h
-#define YSSCore_Editor_SourceControlManager_h
+#ifndef YSSCore_SourceControl_SourceControlManager_h
+#define YSSCore_SourceControl_SourceControlManager_h
 #include "YSSCoreCompileMacro.h"
-#include "Editor/SourceControlDecoration.h"
-#include "Editor/SourceControlResourceState.h"
+#include "SourceControl/SourceControlDecoration.h"
+#include "SourceControl/SourceControlResourceState.h"
 #include <General/YSSURI.h>
 #include <QtCore/qlist.h>
 #include <QtCore/qobject.h>
 #include <QtCore/qstring.h>
 // Forward declarations
-namespace YSSCore::Editor {
+namespace YSSCore::SourceControl {
 	class SourceControl;
 	class SourceControlContentReply;
+	class SourceControlHistoryReply;
 	class SourceControlProvider;
 	class SourceControlManagerPrivate;
 }
 // Main
-namespace YSSCore::Editor {
+namespace YSSCore::SourceControl {
 	class YSSCoreAPI SourceControlManager : public QObject {
 		Q_OBJECT;
 		friend class SourceControlManagerPrivate;
@@ -43,6 +44,7 @@ namespace YSSCore::Editor {
 	public:
 		bool executeAction(SourceControl* sourceControl, const QString& actionID, const QList<SourceControlResourceState>& resources = QList<SourceControlResourceState>());
 		SourceControlContentReply* requestOriginalContent(const YSSCore::General::YSSURI& uri, const QString& revisionID = QString());
+		SourceControlHistoryReply* requestHistory(const YSSCore::General::YSSURI& uri, const QString& fromRevisionID = QString(), quint32 maxCount = 100);
 	signals:
 		void providerRegistered(SourceControlProvider* provider);
 		void providerUnregistered(SourceControlProvider* provider);
@@ -55,5 +57,5 @@ namespace YSSCore::Editor {
 	};
 }
 // Helper macro
-#define YSSSCM YSSCore::Editor::SourceControlManager::getInstance()
-#endif // YSSCore_Editor_SourceControlManager_h
+#define YSSSCM YSSCore::SourceControl::SourceControlManager::getInstance()
+#endif // YSSCore_SourceControl_SourceControlManager_h

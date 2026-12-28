@@ -71,6 +71,14 @@
 */
 
 /*!
+	\inmodule YSSCore
+	\namespace YSSCore::SourceControl
+	\brief Yayin Story Studio 核心模块中源代码管理子模块的命名空间.
+
+	所有源代码管理框架中用于描述提供者、资源分组、文件状态与装饰、动作、状态摘要、原始版本内容和历史的组件都在此命名空间下。
+*/
+
+/*!
 	\inmodule YSSFileExt
 	\namespace YSSFileExt
 	\brief Yayin Story Studio 文件扩展插件（YSS File Extensions）的根命名空间.

@@ -1,14 +1,14 @@
-#ifndef YSSCore_Editor_SourceControlReply_h
-#define YSSCore_Editor_SourceControlReply_h
+#ifndef YSSCore_SourceControl_SourceControlReply_h
+#define YSSCore_SourceControl_SourceControlReply_h
 #include "YSSCoreCompileMacro.h"
 #include <QtCore/qobject.h>
 #include <QtCore/qstring.h>
 // Forward declarations
-namespace YSSCore::Editor {
+namespace YSSCore::SourceControl {
 	class SourceControlReplyPrivate;
 }
 // Main
-namespace YSSCore::Editor {
+namespace YSSCore::SourceControl {
 	class YSSCoreAPI SourceControlReply : public QObject {
 		Q_OBJECT;
 	public:
@@ -36,4 +36,4 @@ namespace YSSCore::Editor {
 		SourceControlReplyPrivate* d;
 	};
 }
-#endif // YSSCore_Editor_SourceControlReply_h
+#endif // YSSCore_SourceControl_SourceControlReply_h

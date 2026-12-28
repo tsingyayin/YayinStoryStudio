@@ -9,6 +9,7 @@
 #include <QtWidgets/qtoolbar.h>
 #include <QtWidgets/qtreeview.h>
 #include <Editor/FileServerManager.h>
+#include <SourceControl/SourceControlManager.h>
 #include <General/Log.h>
 #include <General/TranslationHost.h>
 #include <General/VIApplication.h>
@@ -131,6 +132,17 @@ namespace YSS::Editor {
 
 		FileModel = new UfsTreeModel(this);
 		FileTree->setModel(FileModel);
+		auto notifySourceControlDecorations = [this]() {
+			if (FileModel != nullptr) {
+				FileModel->notifySourceControlChanged();
+			}
+		};
+		connect(YSSSCM, &YSSCore::SourceControl::SourceControlManager::providerRegistered, this, notifySourceControlDecorations);
+		connect(YSSSCM, &YSSCore::SourceControl::SourceControlManager::providerUnregistered, this, notifySourceControlDecorations);
+		connect(YSSSCM, &YSSCore::SourceControl::SourceControlManager::workspaceRootChanged, this, notifySourceControlDecorations);
+		connect(YSSSCM, &YSSCore::SourceControl::SourceControlManager::sourceControlAdded, this, notifySourceControlDecorations);
+		connect(YSSSCM, &YSSCore::SourceControl::SourceControlManager::sourceControlRemoved, this, notifySourceControlDecorations);
+		connect(YSSSCM, &YSSCore::SourceControl::SourceControlManager::sourceControlChanged, this, notifySourceControlDecorations);
 
 		connect(FileTree, &QTreeView::doubleClicked, this, &ResourceBrowser::onItemDoubleClicked);
 		connect(FileTree, &QTreeView::customContextMenuRequested, this, &ResourceBrowser::onFileTreeContextMenuRequested);

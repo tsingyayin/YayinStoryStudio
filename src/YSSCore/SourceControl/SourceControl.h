@@ -1,23 +1,23 @@
-#ifndef YSSCore_Editor_SourceControl_h
-#define YSSCore_Editor_SourceControl_h
+#ifndef YSSCore_SourceControl_SourceControl_h
+#define YSSCore_SourceControl_SourceControl_h
 #include "YSSCoreCompileMacro.h"
-#include "Editor/SourceControlAction.h"
-#include "Editor/SourceControlInputBox.h"
-#include "Editor/SourceControlResourceGroup.h"
-#include "Editor/SourceControlStatusItem.h"
+#include "SourceControl/SourceControlAction.h"
+#include "SourceControl/SourceControlInputBox.h"
+#include "SourceControl/SourceControlResourceGroup.h"
+#include "SourceControl/SourceControlStatusItem.h"
 #include <General/YSSURI.h>
 #include <QtCore/qlist.h>
 #include <QtCore/qobject.h>
 #include <QtCore/qstring.h>
 // Forward declarations
-namespace YSSCore::Editor {
+namespace YSSCore::SourceControl {
 	class SourceControlProvider;
 	class SourceControlContentReply;
 	class SourceControlHistoryReply;
 	class SourceControlPrivate;
 }
 // Main
-namespace YSSCore::Editor {
+namespace YSSCore::SourceControl {
 	class YSSCoreAPI SourceControl : public QObject {
 		Q_OBJECT;
 		friend class SourceControlPrivate;
@@ -66,7 +66,7 @@ namespace YSSCore::Editor {
 		SourceControlHistoryReply* requestHistory(const YSSCore::General::YSSURI& uri, const QString& fromRevisionID = QString(), quint32 maxCount = 100);
 	signals:
 		void displayNameChanged(const QString& displayName);
-		void capabilitiesChanged(YSSCore::Editor::SourceControl::Capabilities capabilities);
+		void capabilitiesChanged(YSSCore::SourceControl::SourceControl::Capabilities capabilities);
 		void resourceGroupsChanged();
 		void actionsChanged();
 		void statusItemsChanged();
@@ -78,4 +78,4 @@ namespace YSSCore::Editor {
 	};
 	Q_DECLARE_OPERATORS_FOR_FLAGS(SourceControl::Capabilities)
 }
-#endif // YSSCore_Editor_SourceControl_h
+#endif // YSSCore_SourceControl_SourceControl_h

@@ -1,14 +1,14 @@
-#ifndef YSSCore_Editor_SourceControlStatusItem_h
-#define YSSCore_Editor_SourceControlStatusItem_h
+#ifndef YSSCore_SourceControl_SourceControlStatusItem_h
+#define YSSCore_SourceControl_SourceControlStatusItem_h
 #include "YSSCoreCompileMacro.h"
 #include <QtCore/qstring.h>
 #include <QtGui/qicon.h>
 // Forward declarations
-namespace YSSCore::Editor {
+namespace YSSCore::SourceControl {
 	class SourceControlStatusItemPrivate;
 }
 // Main
-namespace YSSCore::Editor {
+namespace YSSCore::SourceControl {
 	class YSSCoreAPI SourceControlStatusItem final {
 	public:
 		SourceControlStatusItem();
@@ -31,4 +31,4 @@ namespace YSSCore::Editor {
 		SourceControlStatusItemPrivate* d;
 	};
 }
-#endif // YSSCore_Editor_SourceControlStatusItem_h
+#endif // YSSCore_SourceControl_SourceControlStatusItem_h

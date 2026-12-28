@@ -1,14 +1,55 @@
 #include <QtCore/qfileinfo.h>
 #include <QtCore/qhash.h>
+#include <QtGui/qcolor.h>
+#include <QtGui/qfont.h>
 #include <QtGui/qicon.h>
+#include <QtGui/qpainter.h>
+#include <QtGui/qpixmap.h>
 #include <QtWidgets/qfileiconprovider.h>
+#include <SourceControl/SourceControlDecoration.h>
+#include <SourceControl/SourceControlManager.h>
+#include <Widgets/ThemeManager.h>
 #include <algorithm>
+#include <functional>
 #include <memory>
 #include <vector>
 #include "Editor/MainEditor/UfsTreeModel.h"
 
 namespace YSS::Editor {
 	namespace {
+		QIcon decoratedIcon(const QIcon& base, const YSSCore::SourceControl::SourceControlDecoration& decoration) {
+			if (decoration.isEmpty()) {
+				return base;
+			}
+			QPixmap pixmap(16, 16);
+			pixmap.fill(Qt::transparent);
+			QPainter painter(&pixmap);
+			painter.setRenderHint(QPainter::Antialiasing, true);
+			const QIcon source = decoration.getIcon().isNull() ? base : decoration.getIcon();
+			if (!source.isNull()) {
+				source.paint(&painter, QRect(0, 0, 16, 16));
+			}
+			const QString badge = decoration.getBadge();
+			if (!badge.isEmpty()) {
+				QColor color = decoration.getColor();
+				if (!color.isValid()) {
+					color = Visindigo::Widgets::ThemeManager::getPaletteAccentColor();
+				}
+				const QRect badgeRect(7, 7, 9, 9);
+				painter.setPen(Qt::NoPen);
+				painter.setBrush(color);
+				painter.drawRoundedRect(badgeRect, 2, 2);
+				QFont font = painter.font();
+				font.setPixelSize(6);
+				font.setBold(true);
+				painter.setFont(font);
+				painter.setPen(color.lightnessF() > 0.62 ? QColor(Qt::black) : QColor(Qt::white));
+				painter.drawText(badgeRect, Qt::AlignCenter, badge.left(1));
+			}
+			painter.end();
+			return QIcon(pixmap);
+		}
+
 		struct UfsTreeNode {
 			YSSCore::General::YSSURI Uri;
 			QString Name;
@@ -443,10 +484,44 @@ namespace YSS::Editor {
 		switch (role) {
 		case Qt::DisplayRole:
 			return node->Name;
-		case Qt::DecorationRole:
-			return d->iconOf(node);
-		case Qt::ToolTipRole:
-			return node->Uri.toString();
+		case Qt::DecorationRole: {
+			const QIcon base = d->iconOf(node);
+			if (node->IsDir) {
+				return base;
+			}
+			const auto decoration = YSSSCM->getDecorationForUri(node->Uri);
+			return decoration.isEmpty() ? base : decoratedIcon(base, decoration);
+		}
+		case Qt::ForegroundRole: {
+			if (node->IsDir) {
+				return QVariant();
+			}
+			const auto decoration = YSSSCM->getDecorationForUri(node->Uri);
+			return decoration.getColor().isValid() ? QVariant(decoration.getColor()) : QVariant();
+		}
+		case Qt::FontRole: {
+			if (node->IsDir) {
+				return QVariant();
+			}
+			const auto decoration = YSSSCM->getDecorationForUri(node->Uri);
+			if (!decoration.isStruckThrough() && !decoration.isFaded()) {
+				return QVariant();
+			}
+			QFont font;
+			font.setStrikeOut(decoration.isStruckThrough());
+			font.setItalic(decoration.isFaded());
+			return font;
+		}
+		case Qt::ToolTipRole: {
+			QString toolTip = node->Uri.toString();
+			if (!node->IsDir) {
+				const auto decoration = YSSSCM->getDecorationForUri(node->Uri);
+				if (!decoration.getToolTip().isEmpty()) {
+					toolTip += QStringLiteral("\n") + decoration.getToolTip();
+				}
+			}
+			return toolTip;
+		}
 		case Qt::UserRole:
 			return QVariant::fromValue(node->Uri);
 		default:
@@ -480,5 +555,24 @@ namespace YSS::Editor {
 	void UfsTreeModel::fetchMore(const QModelIndex& parent) {
 		UfsTreeNode* node = d->nodeOf(parent);
 		d->requestListing(node, false);
+	}
+
+	void UfsTreeModel::notifySourceControlChanged() {
+		if (!d || !d->Root) {
+			return;
+		}
+		const QList<int> roles = { Qt::DecorationRole, Qt::ForegroundRole, Qt::FontRole, Qt::ToolTipRole };
+		std::function<void(const QModelIndex&)> walk = [&](const QModelIndex& parent) {
+			const int rows = rowCount(parent);
+			for (int row = 0; row < rows; ++row) {
+				const QModelIndex idx = index(row, 0, parent);
+				if (!idx.isValid()) {
+					continue;
+				}
+				emit dataChanged(idx, idx, roles);
+				walk(idx);
+			}
+		};
+		walk(QModelIndex());
 	}
 }

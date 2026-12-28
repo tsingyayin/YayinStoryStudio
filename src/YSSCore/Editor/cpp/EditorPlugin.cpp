@@ -15,6 +15,8 @@
 #include "Editor/private/EditorPlugin_p.h"
 #include "Editor/ProjectTemplateManager.h"
 #include "Editor/ProjectTemplateProvider.h"
+#include "SourceControl/SourceControlManager.h"
+#include "SourceControl/SourceControlProvider.h"
 #include "General/YSSProject.h"
 namespace YSSCore::Editor {
 	/*!
@@ -155,6 +157,17 @@ namespace YSSCore::Editor {
 	void EditorPlugin::registerInlayHintProvider(InlayHintProvider* provider) {
 		registerPluginModule(provider);
 		YSSCore::Editor::InlayHintManager::getInstance()->addProvider(provider);
+	}
+
+	/*!
+		\since YSS 0.19.0
+		\a provider 源代码管理提供者
+
+		注册源代码管理提供者。提供者会被登记到 YSSCore::SourceControl::SourceControlManager。
+	*/
+	void EditorPlugin::registerSourceControlProvider(YSSCore::SourceControl::SourceControlProvider* provider) {
+		registerPluginModule(provider);
+		YSSCore::SourceControl::SourceControlManager::getInstance()->registerProvider(provider);
 	}
 
 	/*!

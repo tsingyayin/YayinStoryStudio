@@ -286,6 +286,16 @@
 		}
 	},
 	"editor":{
+		"sourceControl": {
+			"title": "原始碼管理",
+			"commitPlaceholder": "輸入提交訊息（Ctrl+Enter 提交）",
+			"noChanges": "沒有未提交的變更",
+			"noProvider": "目前工作區沒有可用的原始碼管理提供者",
+			"commit": "提交",
+			"viewDiff": "查看變更",
+			"openFile": "開啟檔案",
+			"diffShort": "差異"
+		},
 		"messageViewer": {
 			"title": "訊息檢視器",
 			"error": "錯誤",
@@ -339,6 +349,12 @@
 			"noToolWidget": "沒有工具可顯示"
 		},
 		"bottomInfoWidget":{
+			"sourceControl": {
+				"syncText": "↑%1 ↓%2",
+				"syncTooltip": "相對上游：領先 %1 個提交，落後 %2 個提交",
+				"changedTooltip": "變更數量：%1",
+				"branchTooltip": "目前分支：%1"
+			},
 			"debugMessage": {
 				"prepared": "就緒"
 			},

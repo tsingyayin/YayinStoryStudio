@@ -162,6 +162,8 @@
     <ClCompile Include="Editor\MainEditor\cpp\ProgramSettingsWidget.cpp" />
     <ClCompile Include="Editor\MainEditor\cpp\SimpleFileDialog.cpp" />
     <ClCompile Include="Editor\MainEditor\cpp\ResourceBrowser.cpp" />
+    <ClCompile Include="Editor\MainEditor\cpp\SourceControlPanel.cpp" />
+    <ClCompile Include="Editor\MainEditor\cpp\SourceControlDiff.cpp" />
     <ClCompile Include="Editor\MainEditor\cpp\FileEditWidgetArea.cpp" />
     <ClCompile Include="Editor\MainEditor\cpp\StackComponents_p.cpp" />
     <ClCompile Include="Editor\MainEditor\cpp\TextEditConfigOperator.cpp" />
@@ -188,6 +190,8 @@
     <QtMoc Include="Editor\MainEditor\DocumentMessageTracer.h" />
     <QtMoc Include="Editor\MainEditor\MainWin.h" />
     <QtMoc Include="Editor\MainEditor\ResourceBrowser.h" />
+    <QtMoc Include="Editor\MainEditor\SourceControlPanel.h" />
+    <QtMoc Include="Editor\MainEditor\SourceControlDiff.h" />
     <QtMoc Include="Editor\MainEditor\UfsTreeModel.h" />
     <QtMoc Include="Editor\TitlePage\TitlePage.h" />
   </ItemGroup>

@@ -1,16 +1,16 @@
-#ifndef YSSCore_Editor_SourceControlResourceGroup_h
-#define YSSCore_Editor_SourceControlResourceGroup_h
+#ifndef YSSCore_SourceControl_SourceControlResourceGroup_h
+#define YSSCore_SourceControl_SourceControlResourceGroup_h
 #include "YSSCoreCompileMacro.h"
-#include "Editor/SourceControlAction.h"
-#include "Editor/SourceControlResourceState.h"
+#include "SourceControl/SourceControlAction.h"
+#include "SourceControl/SourceControlResourceState.h"
 #include <QtCore/qlist.h>
 #include <QtCore/qstring.h>
 // Forward declarations
-namespace YSSCore::Editor {
+namespace YSSCore::SourceControl {
 	class SourceControlResourceGroupPrivate;
 }
 // Main
-namespace YSSCore::Editor {
+namespace YSSCore::SourceControl {
 	class YSSCoreAPI SourceControlResourceGroup final {
 	public:
 		SourceControlResourceGroup();
@@ -34,4 +34,4 @@ namespace YSSCore::Editor {
 		SourceControlResourceGroupPrivate* d;
 	};
 }
-#endif // YSSCore_Editor_SourceControlResourceGroup_h
+#endif // YSSCore_SourceControl_SourceControlResourceGroup_h

@@ -1,0 +1,851 @@
+#include <QtCore/qfile.h>
+#include <QtCore/qfileinfo.h>
+#include <QtCore/qpointer.h>
+#include <QtCore/qjsondocument.h>
+#include <QtGui/qfont.h>
+#include <QtGui/qpainter.h>
+#include <QtGui/qpixmap.h>
+#include <QtGui/qshortcut.h>
+#include <QtWidgets/qboxlayout.h>
+#include <QtWidgets/qcombobox.h>
+#include <QtWidgets/qheaderview.h>
+#include <QtWidgets/qlabel.h>
+#include <QtWidgets/qlayout.h>
+#include <QtWidgets/qmenu.h>
+#include <QtWidgets/qplaintextedit.h>
+#include <QtWidgets/qpushbutton.h>
+#include <QtWidgets/qstackedwidget.h>
+#include <QtWidgets/qtoolbar.h>
+#include <QtWidgets/qtoolbutton.h>
+#include <QtWidgets/qtreewidget.h>
+#include <Editor/FileServerManager.h>
+#include <Editor/TextEdit.h>
+#include <Editor/VirtualFilePath.h>
+#include <General/Log.h>
+#include <General/TranslationHost.h>
+#include <General/VIApplication.h>
+#include <SourceControl/SourceControl.h>
+#include <SourceControl/SourceControlAction.h>
+#include <SourceControl/SourceControlContentReply.h>
+#include <SourceControl/SourceControlDecoration.h>
+#include <SourceControl/SourceControlInputBox.h>
+#include <SourceControl/SourceControlManager.h>
+#include <SourceControl/SourceControlReply.h>
+#include <SourceControl/SourceControlResourceGroup.h>
+#include <SourceControl/SourceControlResourceState.h>
+#include <SourceControl/SourceControlStatusItem.h>
+#include <Utility/JsonConfig.h>
+#include <Widgets/ThemeManager.h>
+#include "Editor/MainEditor/SourceControlDiff.h"
+#include "Editor/MainEditor/SourceControlPanel.h"
+#include <functional>
+
+namespace YSS::Editor {
+	using namespace YSSCore::SourceControl;
+	using YSSCore::General::YSSURI;
+
+	namespace {
+		SourceControlPanel* Instance = nullptr;
+
+		QIcon badgeIcon(const SourceControlDecoration& decoration, SourceControlResourceState::ChangeType changeType) {
+			QColor color = decoration.getColor();
+			if (!color.isValid()) {
+				switch (changeType) {
+				case SourceControlResourceState::ChangeType::Untracked:
+				case SourceControlResourceState::ChangeType::Added:
+					color = QColor(QStringLiteral("#73c991"));
+					break;
+				case SourceControlResourceState::ChangeType::Deleted:
+					color = QColor(QStringLiteral("#f14c4c"));
+					break;
+				case SourceControlResourceState::ChangeType::Renamed:
+				case SourceControlResourceState::ChangeType::Copied:
+					color = QColor(QStringLiteral("#4fc1ff"));
+					break;
+				default:
+					color = QColor(QStringLiteral("#e2c08d"));
+					break;
+				}
+			}
+			QString badge = decoration.getBadge();
+			if (badge.isEmpty()) {
+				switch (changeType) {
+				case SourceControlResourceState::ChangeType::Untracked:
+					badge = QStringLiteral("U");
+					break;
+				case SourceControlResourceState::ChangeType::Added:
+					badge = QStringLiteral("A");
+					break;
+				case SourceControlResourceState::ChangeType::Modified:
+					badge = QStringLiteral("M");
+					break;
+				case SourceControlResourceState::ChangeType::Deleted:
+					badge = QStringLiteral("D");
+					break;
+				case SourceControlResourceState::ChangeType::Renamed:
+					badge = QStringLiteral("R");
+					break;
+				case SourceControlResourceState::ChangeType::Copied:
+					badge = QStringLiteral("C");
+					break;
+				case SourceControlResourceState::ChangeType::TypeChanged:
+					badge = QStringLiteral("T");
+					break;
+				default:
+					break;
+				}
+			}
+			QPixmap pixmap(16, 16);
+			pixmap.fill(Qt::transparent);
+			QPainter painter(&pixmap);
+			painter.setRenderHint(QPainter::Antialiasing, true);
+			if (!decoration.getIcon().isNull()) {
+				decoration.getIcon().paint(&painter, QRect(0, 0, 16, 16));
+			}
+			if (!badge.isEmpty()) {
+				const QRect badgeRect(2, 2, 12, 12);
+				painter.setPen(Qt::NoPen);
+				painter.setBrush(color);
+				painter.drawRoundedRect(badgeRect, 3, 3);
+				QFont font = painter.font();
+				font.setPixelSize(8);
+				font.setBold(true);
+				painter.setFont(font);
+				painter.setPen(color.lightnessF() > 0.62 ? QColor(Qt::black) : QColor(Qt::white));
+				painter.drawText(badgeRect, Qt::AlignCenter, badge.left(1));
+			}
+			else if (decoration.getIcon().isNull()) {
+				painter.setPen(Qt::NoPen);
+				painter.setBrush(color);
+				painter.drawEllipse(QRect(4, 4, 8, 8));
+			}
+			painter.end();
+			return QIcon(pixmap);
+		}
+
+		void clearLayout(QLayout* layout) {
+			if (layout == nullptr) {
+				return;
+			}
+			while (QLayoutItem* item = layout->takeAt(0)) {
+				if (QWidget* widget = item->widget()) {
+					widget->deleteLater();
+				}
+				if (QLayout* child = item->layout()) {
+					clearLayout(child);
+				}
+				delete item;
+			}
+		}
+
+		QString stateActionIconName(const SourceControlAction& action, bool conflicted) {
+			const QString actionID = action.getActionID();
+			if (actionID == QStringLiteral("git.stage")) {
+				return conflicted ? QStringLiteral("Accept") : QStringLiteral("Add");
+			}
+			if (actionID == QStringLiteral("git.unstage")) {
+				return QStringLiteral("Remove");
+			}
+			return QString();
+		}
+
+		QByteArray readWorkingContent(const YSSURI& uri) {
+			if (!uri.isValid() || !uri.isLocal()) {
+				return QByteArray();
+			}
+			if (YSSCore::Editor::FileEditWidget* widget = YSSFSM->getFileEditWidget(uri)) {
+				if (auto* textEdit = qobject_cast<YSSCore::Editor::TextEdit*>(widget)) {
+					return textEdit->getPlainText().toUtf8();
+				}
+			}
+			QFile file(uri.getLocalPath());
+			if (!file.exists() || !file.open(QIODevice::ReadOnly)) {
+				return QByteArray();
+			}
+			return file.readAll();
+		}
+	}
+
+	class SourceControlPanelPrivate {
+		friend class SourceControlPanel;
+	public:
+		SourceControlPanel* q = nullptr;
+		QComboBox* RepoCombo = nullptr;
+		QWidget* StatusItemsWidget = nullptr;
+		QHBoxLayout* StatusItemsLayout = nullptr;
+		QToolBar* ControlToolBar = nullptr;
+		QWidget* CommitWidget = nullptr;
+		QPlainTextEdit* CommitEdit = nullptr;
+		QPushButton* CommitButton = nullptr;
+		QStackedWidget* ChangesStack = nullptr;
+		QTreeWidget* ChangeTree = nullptr;
+		QLabel* EmptyLabel = nullptr;
+		QLabel* NoControlLabel = nullptr;
+		QPointer<SourceControl> CurrentControl;
+		QString SelectedControlID;
+		QString CachedTreeSignature;
+		QHash<QTreeWidgetItem*, SourceControlResourceState> StateItems;
+		QHash<QTreeWidgetItem*, QString> GroupItems;
+		bool SyncingText = false;
+		bool UpdatingUi = false;
+
+		void initUi();
+		void refreshUi();
+		void populateRepoCombo(const QList<SourceControl*>& controls);
+		void updateStatusItems();
+		void updateControlActions();
+		void updateCommitBox();
+		void rebuildChangesTree();
+		QString treeSignature() const;
+		void executeStateAction(const SourceControlResourceState& state, const QString& actionID);
+		void executeGroupAction(const QString& groupID, const QString& actionID);
+		void openDiffForState(const SourceControlResourceState& state);
+		void openDiffWindow(const QString& title, const QByteArray& oldData, const QByteArray& newData);
+		struct ButtonSpec {
+			QString ActionID;
+			QString Label;
+			QString ToolTip;
+			QString IconName;
+			bool IconOnly = false;
+		};
+		QWidget* makeButtonsWidget(const QList<ButtonSpec>& buttons,
+			const std::function<void(const QString&, const QString&)>& onClick);
+	};
+
+	void SourceControlPanelPrivate::initUi() {
+		q->setContentsMargins(0, 0, 0, 0);
+		auto* rootLayout = new QVBoxLayout(q);
+		rootLayout->setContentsMargins(0, 0, 0, 0);
+		rootLayout->setSpacing(0);
+
+		auto* header = new QWidget(q);
+		auto* headerLayout = new QHBoxLayout(header);
+		headerLayout->setContentsMargins(8, 5, 6, 5);
+		headerLayout->setSpacing(6);
+		RepoCombo = new QComboBox(header);
+		RepoCombo->setMinimumContentsLength(10);
+		RepoCombo->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+		headerLayout->addWidget(RepoCombo);
+		StatusItemsWidget = new QWidget(header);
+		StatusItemsLayout = new QHBoxLayout(StatusItemsWidget);
+		StatusItemsLayout->setContentsMargins(0, 0, 0, 0);
+		StatusItemsLayout->setSpacing(8);
+		headerLayout->addWidget(StatusItemsWidget);
+		headerLayout->addStretch(1);
+		rootLayout->addWidget(header);
+
+		ControlToolBar = new QToolBar(q);
+		ControlToolBar->setToolButtonStyle(Qt::ToolButtonTextOnly);
+		ControlToolBar->setIconSize(QSize(16, 16));
+		ControlToolBar->setContentsMargins(4, 0, 4, 0);
+		rootLayout->addWidget(ControlToolBar);
+
+		CommitWidget = new QWidget(q);
+		auto* commitLayout = new QHBoxLayout(CommitWidget);
+		commitLayout->setContentsMargins(8, 4, 8, 6);
+		commitLayout->setSpacing(6);
+		CommitEdit = new QPlainTextEdit(CommitWidget);
+		CommitEdit->setMaximumHeight(76);
+		CommitEdit->setTabChangesFocus(true);
+		CommitEdit->setPlaceholderText(VITRL("YSS::editor.sourceControl.commitPlaceholder"));
+		commitLayout->addWidget(CommitEdit, 1);
+		CommitButton = new QPushButton(CommitWidget);
+		CommitButton->setMinimumWidth(72);
+		commitLayout->addWidget(CommitButton);
+		rootLayout->addWidget(CommitWidget);
+
+		ChangesStack = new QStackedWidget(q);
+		EmptyLabel = new QLabel(ChangesStack);
+		EmptyLabel->setAlignment(Qt::AlignCenter);
+		EmptyLabel->setWordWrap(true);
+		EmptyLabel->setText(VITRL("YSS::editor.sourceControl.noChanges"));
+		ChangesStack->addWidget(EmptyLabel);
+		ChangeTree = new QTreeWidget(ChangesStack);
+		ChangeTree->setColumnCount(2);
+		ChangeTree->setHeaderHidden(true);
+		ChangeTree->setRootIsDecorated(true);
+		ChangeTree->setIndentation(14);
+		ChangeTree->setUniformRowHeights(true);
+		ChangeTree->setSelectionMode(QAbstractItemView::SingleSelection);
+		ChangeTree->setEditTriggers(QAbstractItemView::NoEditTriggers);
+		ChangeTree->setContextMenuPolicy(Qt::CustomContextMenu);
+		ChangeTree->setHorizontalScrollBarPolicy(Qt::ScrollBarAsNeeded);
+		ChangeTree->header()->setSectionResizeMode(0, QHeaderView::Stretch);
+		ChangeTree->header()->setSectionResizeMode(1, QHeaderView::ResizeToContents);
+		ChangeTree->header()->setStretchLastSection(false);
+		ChangesStack->addWidget(ChangeTree);
+		rootLayout->addWidget(ChangesStack, 1);
+
+		NoControlLabel = new QLabel(q);
+		NoControlLabel->setAlignment(Qt::AlignCenter);
+		NoControlLabel->setWordWrap(true);
+		NoControlLabel->setText(VITRL("YSS::editor.sourceControl.noProvider"));
+		rootLayout->addWidget(NoControlLabel, 1);
+
+		QObject::connect(RepoCombo, QOverload<int>::of(&QComboBox::currentIndexChanged), q, [this](int index) {
+			if (UpdatingUi || index < 0) {
+				return;
+			}
+			const QString id = RepoCombo->itemData(index).toString();
+			for (SourceControl* control : YSSSCM->getSourceControls()) {
+				if (control->getSourceControlID() == id) {
+					CurrentControl = control;
+					SelectedControlID = id;
+					break;
+				}
+			}
+			refreshUi();
+		});
+		QObject::connect(CommitEdit, &QPlainTextEdit::textChanged, q, [this]() {
+			if (SyncingText || !CurrentControl) {
+				return;
+			}
+			if (CurrentControl->getInputBox().getText() != CommitEdit->toPlainText()) {
+				CurrentControl->setInputBoxText(CommitEdit->toPlainText());
+			}
+		});
+		QObject::connect(CommitButton, &QPushButton::clicked, q, [this]() {
+			if (!CurrentControl) {
+				return;
+			}
+			const QString acceptAction = CurrentControl->getInputBox().getAcceptActionID();
+			if (!acceptAction.isEmpty()) {
+				CurrentControl->executeAction(acceptAction);
+			}
+		});
+		auto* commitShortcut = new QShortcut(QKeySequence(Qt::CTRL | Qt::Key_Return), CommitEdit);
+		QObject::connect(commitShortcut, &QShortcut::activated, q, [this]() {
+			if (CommitButton->isEnabled() && !SyncingText) {
+				CommitButton->click();
+			}
+		});
+		QObject::connect(ChangeTree, &QTreeWidget::itemDoubleClicked, q, [this](QTreeWidgetItem* item, int) {
+			if (StateItems.contains(item)) {
+				openDiffForState(StateItems.value(item));
+			}
+			else if (item != nullptr) {
+				item->setExpanded(!item->isExpanded());
+			}
+		});
+		QObject::connect(ChangeTree, &QTreeWidget::customContextMenuRequested, q, [this](const QPoint& pos) {
+			QTreeWidgetItem* item = ChangeTree->itemAt(pos);
+			if (item == nullptr) {
+				return;
+			}
+			QMenu menu(ChangeTree);
+			if (StateItems.contains(item)) {
+				const SourceControlResourceState state = StateItems.value(item);
+				QAction* diffAction = menu.addAction(VITRL("YSS::editor.sourceControl.viewDiff"));
+				QObject::connect(diffAction, &QAction::triggered, q, [this, state]() { openDiffForState(state); });
+				QAction* openAction = menu.addAction(VITRL("YSS::editor.sourceControl.openFile"));
+				QObject::connect(openAction, &QAction::triggered, q, [state]() {
+					if (state.getUri().isValid()) {
+						YSSFSM->openFile(state.getUri());
+					}
+				});
+				menu.addSeparator();
+				for (const SourceControlAction& action : state.getActions()) {
+					QAction* stateAction = menu.addAction(action.getLabel());
+					stateAction->setToolTip(action.getToolTip());
+					stateAction->setEnabled(action.isEnabled());
+					QObject::connect(stateAction, &QAction::triggered, q, [this, state, action]() {
+						executeStateAction(state, action.getActionID());
+					});
+				}
+			}
+			else if (GroupItems.contains(item)) {
+				const QString groupID = GroupItems.value(item);
+				if (CurrentControl) {
+					const SourceControlResourceGroup group = CurrentControl->getResourceGroup(groupID);
+					for (const SourceControlAction& action : group.getActions()) {
+						QAction* groupAction = menu.addAction(action.getLabel());
+						groupAction->setToolTip(action.getToolTip());
+						groupAction->setEnabled(action.isEnabled());
+						QObject::connect(groupAction, &QAction::triggered, q, [this, groupID, action]() {
+							executeGroupAction(groupID, action.getActionID());
+						});
+					}
+				}
+			}
+			if (!menu.isEmpty()) {
+				menu.exec(ChangeTree->viewport()->mapToGlobal(pos));
+			}
+		});
+
+		QObject::connect(YSSSCM, &SourceControlManager::providerRegistered, q, [this](SourceControlProvider*) { refreshUi(); });
+		QObject::connect(YSSSCM, &SourceControlManager::providerUnregistered, q, [this](SourceControlProvider*) { refreshUi(); });
+		QObject::connect(YSSSCM, &SourceControlManager::workspaceRootChanged, q, [this](const YSSURI&) { refreshUi(); });
+		QObject::connect(YSSSCM, &SourceControlManager::sourceControlAdded, q, [this](SourceControl*) { refreshUi(); });
+		QObject::connect(YSSSCM, &SourceControlManager::sourceControlRemoved, q, [this](SourceControl*) { refreshUi(); });
+		QObject::connect(YSSSCM, &SourceControlManager::sourceControlChanged, q, [this](SourceControl*) { refreshUi(); });
+		QObject::connect(VISTM, &Visindigo::Widgets::ThemeManager::programThemeChanged, q, [this](const QString&) { refreshUi(); });
+	}
+
+	void SourceControlPanelPrivate::populateRepoCombo(const QList<SourceControl*>& controls) {
+		UpdatingUi = true;
+		const QString previous = RepoCombo->currentData().toString();
+		RepoCombo->clear();
+		for (SourceControl* control : controls) {
+			RepoCombo->addItem(control->getDisplayName(), control->getSourceControlID());
+			RepoCombo->setItemData(RepoCombo->count() - 1, control->getRootUri().toString(), Qt::ToolTipRole);
+		}
+		QString desired = SelectedControlID;
+		if (CurrentControl && controls.contains(CurrentControl.data())) {
+			desired = CurrentControl->getSourceControlID();
+		}
+		if (desired.isEmpty() && !previous.isEmpty()) {
+			desired = previous;
+		}
+		int index = RepoCombo->findData(desired);
+		if (index < 0 && RepoCombo->count() > 0) {
+			index = 0;
+			// 上一轮选中的控件被移除后，回到第一个可用的控件。
+			if (CurrentControl && !controls.contains(CurrentControl.data())) {
+				CurrentControl = nullptr;
+			}
+		}
+		RepoCombo->setCurrentIndex(index);
+		if (index >= 0) {
+			SelectedControlID = RepoCombo->itemData(index).toString();
+		}
+		UpdatingUi = false;
+	}
+
+	void SourceControlPanelPrivate::updateStatusItems() {
+		clearLayout(StatusItemsLayout);
+		if (!CurrentControl) {
+			return;
+		}
+		const QList<SourceControlStatusItem> items = CurrentControl->getStatusItems();
+		for (int i = 0; i < items.size(); ++i) {
+			const SourceControlStatusItem& item = items.at(i);
+			auto* label = new QLabel(item.getText(), StatusItemsWidget);
+			label->setToolTip(item.getToolTip());
+			if (i == 0) {
+				QFont font = label->font();
+				font.setBold(true);
+				label->setFont(font);
+				label->setStyleSheet(QStringLiteral("QLabel { color: %1; }").arg(VISTM->getPaletteAccentColor().name()));
+			}
+			StatusItemsLayout->addWidget(label);
+		}
+	}
+
+	void SourceControlPanelPrivate::updateControlActions() {
+		ControlToolBar->clear();
+		if (!CurrentControl) {
+			return;
+		}
+		for (const SourceControlAction& action : CurrentControl->getActions()) {
+			const QString acceptAction = CurrentControl->getInputBox().getAcceptActionID();
+			if (action.getActionID() == acceptAction) {
+				continue; // 提交动作固定在提交说明输入框旁显示。
+			}
+			QAction* toolAction = ControlToolBar->addAction(action.getLabel());
+			toolAction->setToolTip(action.getToolTip());
+			toolAction->setEnabled(action.isEnabled());
+			toolAction->setIcon(action.getIcon());
+			const QString actionID = action.getActionID();
+			QObject::connect(toolAction, &QAction::triggered, q, [this, actionID]() {
+				if (CurrentControl) {
+					CurrentControl->executeAction(actionID);
+				}
+			});
+		}
+	}
+
+	void SourceControlPanelPrivate::updateCommitBox() {
+		if (!CurrentControl) {
+			return;
+		}
+		const SourceControlInputBox inputBox = CurrentControl->getInputBox();
+		const bool visible = inputBox.isVisible();
+		CommitWidget->setVisible(visible);
+		if (!visible) {
+			return;
+		}
+		const QString text = inputBox.getText();
+		if (CommitEdit->toPlainText() != text) {
+			SyncingText = true;
+			CommitEdit->setPlainText(text);
+			SyncingText = false;
+		}
+		CommitEdit->setEnabled(inputBox.isEnabled());
+		const QString placeholder = inputBox.getPlaceholder().isEmpty()
+			? VITRL("YSS::editor.sourceControl.commitPlaceholder") : inputBox.getPlaceholder();
+		CommitEdit->setPlaceholderText(placeholder);
+		QString label = VITRL("YSS::editor.sourceControl.commit");
+		QString toolTip = VITRL("YSS::editor.sourceControl.commit");
+		bool enabled = inputBox.isEnabled() && !text.trimmed().isEmpty();
+		const QString acceptAction = inputBox.getAcceptActionID();
+		if (!acceptAction.isEmpty()) {
+			bool found = false;
+			for (const SourceControlAction& action : CurrentControl->getActions()) {
+				if (action.getActionID() == acceptAction) {
+					label = action.getLabel();
+					toolTip = action.getToolTip();
+					enabled = action.isEnabled();
+					found = true;
+					break;
+				}
+			}
+			if (!found) {
+				enabled = inputBox.isEnabled() && !text.trimmed().isEmpty();
+			}
+		}
+		else {
+			enabled = false;
+		}
+		CommitButton->setText(label);
+		CommitButton->setToolTip(toolTip);
+		CommitButton->setEnabled(enabled);
+	}
+
+	QString SourceControlPanelPrivate::treeSignature() const {
+		QStringList parts;
+		if (!CurrentControl) {
+			return QString();
+		}
+		parts << VISTM->getPaletteTextColor().name();
+		for (const SourceControlResourceGroup& group : CurrentControl->getResourceGroups()) {
+			parts << group.getGroupID() << group.getLabel() << group.getToolTip();
+			for (const SourceControlAction& action : group.getActions()) {
+				parts << action.getActionID() << action.getLabel() << QString::number(action.isEnabled());
+			}
+			for (const SourceControlResourceState& state : group.getResourceStates()) {
+				const SourceControlDecoration decoration = state.getDecoration();
+				parts << state.getUri().toString() << state.getOriginalUri().toString()
+					<< QString::number(static_cast<int>(state.getChangeType()))
+					<< QString::number(state.isConflicted())
+					<< decoration.getBadge() << decoration.getToolTip()
+					<< decoration.getColor().name() << QString::number(decoration.isStruckThrough())
+					<< QString::number(decoration.isFaded()) << QString::number(decoration.getIcon().isNull());
+				for (const SourceControlAction& action : state.getActions()) {
+					parts << action.getActionID() << action.getLabel() << QString::number(action.isEnabled());
+				}
+			}
+		}
+		return parts.join(QChar(0x1F));
+	}
+
+	QWidget* SourceControlPanelPrivate::makeButtonsWidget(const QList<ButtonSpec>& buttons,
+		const std::function<void(const QString&, const QString&)>& onClick) {
+		auto* container = new QWidget(ChangeTree);
+		auto* layout = new QHBoxLayout(container);
+		layout->setContentsMargins(0, 0, 0, 0);
+		layout->setSpacing(0);
+		layout->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+		const QColor iconColor = VISTM->getPaletteTextColor();
+		for (const ButtonSpec& entry : buttons) {
+			const QString actionID = entry.ActionID;
+			const QString label = entry.Label;
+			const QString toolTip = entry.ToolTip.isEmpty() ? label : entry.ToolTip;
+			auto* button = new QToolButton(container);
+			button->setAutoRaise(true);
+			button->setCursor(Qt::PointingHandCursor);
+			button->setFocusPolicy(Qt::NoFocus);
+			button->setToolTip(toolTip);
+			button->setAccessibleName(label);
+			button->setAccessibleDescription(toolTip);
+			if (entry.IconOnly) {
+				button->setIcon(VIApp->getNamedFontIcon(entry.IconName, 64, { iconColor }));
+				button->setIconSize(QSize(14, 14));
+				button->setFixedSize(QSize(20, 20));
+				button->setToolButtonStyle(Qt::ToolButtonIconOnly);
+			}
+			else {
+				button->setText(label);
+				button->setToolButtonStyle(Qt::ToolButtonTextOnly);
+				QFont font = button->font();
+				if (font.pointSizeF() > 0) {
+					font.setPointSizeF(qMax(7.0, font.pointSizeF() - 1.0));
+				}
+				button->setFont(font);
+			}
+			QObject::connect(button, &QToolButton::clicked, container, [onClick, actionID, label]() {
+				onClick(actionID, label);
+			});
+			layout->addWidget(button);
+		}
+		return container;
+	}
+
+	void SourceControlPanelPrivate::executeStateAction(const SourceControlResourceState& state, const QString& actionID) {
+		if (CurrentControl) {
+			CurrentControl->executeAction(actionID, { state });
+		}
+	}
+
+	void SourceControlPanelPrivate::executeGroupAction(const QString& groupID, const QString& actionID) {
+		if (!CurrentControl) {
+			return;
+		}
+		const SourceControlResourceGroup group = CurrentControl->getResourceGroup(groupID);
+		CurrentControl->executeAction(actionID, group.getResourceStates());
+	}
+
+	void SourceControlPanelPrivate::rebuildChangesTree() {
+		ChangeTree->clear();
+		StateItems.clear();
+		GroupItems.clear();
+		if (!CurrentControl) {
+			ChangesStack->setCurrentIndex(0);
+			return;
+		}
+		const auto groups = CurrentControl->getResourceGroups();
+		if (groups.isEmpty()) {
+			ChangesStack->setCurrentIndex(0);
+			return;
+		}
+		ChangesStack->setCurrentIndex(1);
+		const YSSURI root = CurrentControl->getRootUri();
+		for (const SourceControlResourceGroup& group : groups) {
+			auto* groupItem = new QTreeWidgetItem(ChangeTree);
+			groupItem->setText(0, QStringLiteral("%1 (%2)").arg(group.getLabel()).arg(group.getResourceStates().size()));
+			groupItem->setToolTip(0, group.getToolTip());
+			groupItem->setFlags(Qt::ItemIsEnabled);
+			QFont groupFont = groupItem->font(0);
+			groupFont.setBold(true);
+			groupItem->setFont(0, groupFont);
+			GroupItems.insert(groupItem, group.getGroupID());
+
+			const QList<SourceControlAction> groupActions = group.getActions();
+			if (!groupActions.isEmpty()) {
+				QList<ButtonSpec> buttons;
+				for (const SourceControlAction& action : groupActions) {
+					if (action.isEnabled()) {
+						buttons.append({ action.getActionID(), action.getLabel(), action.getToolTip(), QString(), false });
+					}
+				}
+				if (!buttons.isEmpty()) {
+					const QString groupID = group.getGroupID();
+					ChangeTree->setItemWidget(groupItem, 1, makeButtonsWidget(buttons,
+						[this, groupID](const QString& actionID, const QString&) {
+							executeGroupAction(groupID, actionID);
+						}));
+				}
+			}
+
+			for (const SourceControlResourceState& state : group.getResourceStates()) {
+				auto* stateItem = new QTreeWidgetItem(groupItem);
+				QString relative = state.getUri().relativePathTo(root);
+				if (relative.isEmpty()) {
+					relative = state.getUri().getFileName();
+				}
+				relative.replace(QChar('\\'), QChar('/'));
+				QString display = relative;
+				if (state.hasOriginalUri()) {
+					QString originalRelative = state.getOriginalUri().relativePathTo(root);
+					if (!originalRelative.isEmpty()) {
+						originalRelative.replace(QChar('\\'), QChar('/'));
+						display = QStringLiteral("%1 → %2").arg(originalRelative, relative);
+					}
+				}
+				stateItem->setText(0, display);
+				const SourceControlDecoration decoration = state.getDecoration();
+				if (!decoration.isEmpty() || state.getChangeType() != SourceControlResourceState::ChangeType::Unknown) {
+					stateItem->setIcon(0, badgeIcon(decoration, state.getChangeType()));
+				}
+				if (decoration.getColor().isValid()) {
+					stateItem->setForeground(0, decoration.getColor());
+				}
+				QString toolTip = state.getUri().toString();
+				if (state.hasOriginalUri()) {
+					toolTip = QStringLiteral("%1\n%2").arg(state.getOriginalUri().toString(), toolTip);
+				}
+				if (!decoration.getToolTip().isEmpty()) {
+					toolTip = QStringLiteral("%1\n%2").arg(decoration.getToolTip(), toolTip);
+				}
+				stateItem->setToolTip(0, toolTip);
+				QFont stateFont = stateItem->font(0);
+				if (decoration.isStruckThrough()) {
+					stateFont.setStrikeOut(true);
+				}
+				if (decoration.isFaded()) {
+					stateFont.setItalic(true);
+				}
+				stateItem->setFont(0, stateFont);
+				StateItems.insert(stateItem, state);
+
+				QList<ButtonSpec> buttons;
+				for (const SourceControlAction& action : state.getActions()) {
+					if (action.isEnabled()) {
+						const QString iconName = stateActionIconName(action, state.isConflicted());
+						buttons.append({ action.getActionID(), action.getLabel(), action.getToolTip(), iconName, !iconName.isEmpty() });
+					}
+				}
+				const QString diffLabel = VITRL("YSS::editor.sourceControl.diffShort");
+				buttons.append({ QStringLiteral("__diff__"), diffLabel, diffLabel, QStringLiteral("Switch"), true });
+				ChangeTree->setItemWidget(stateItem, 1, makeButtonsWidget(buttons,
+					[this, state](const QString& actionID, const QString&) {
+						if (actionID == QStringLiteral("__diff__")) {
+							openDiffForState(state);
+						}
+						else {
+							executeStateAction(state, actionID);
+						}
+					}));
+			}
+			groupItem->setExpanded(true);
+		}
+	}
+
+	void SourceControlPanelPrivate::refreshUi() {
+		if (UpdatingUi) {
+			return;
+		}
+		const QList<SourceControl*> controls = YSSSCM->getSourceControls();
+		if (controls.isEmpty()) {
+			CurrentControl = nullptr;
+			SelectedControlID.clear();
+			CachedTreeSignature.clear();
+			StateItems.clear();
+			GroupItems.clear();
+			ChangeTree->clear();
+			ControlToolBar->clear();
+			clearLayout(StatusItemsLayout);
+			UpdatingUi = true;
+			RepoCombo->clear();
+			UpdatingUi = false;
+			RepoCombo->setVisible(false);
+			StatusItemsWidget->setVisible(false);
+			ControlToolBar->setVisible(false);
+			CommitWidget->setVisible(false);
+			ChangesStack->setVisible(false);
+			NoControlLabel->setVisible(true);
+			return;
+		}
+		NoControlLabel->setVisible(false);
+		RepoCombo->setVisible(true);
+		StatusItemsWidget->setVisible(true);
+		ControlToolBar->setVisible(true);
+		ChangesStack->setVisible(true);
+
+		SelectedControlID = RepoCombo->currentData().toString();
+		if (!CurrentControl || !controls.contains(CurrentControl.data())) {
+			CurrentControl = nullptr;
+			if (!SelectedControlID.isEmpty()) {
+				for (SourceControl* control : controls) {
+					if (control->getSourceControlID() == SelectedControlID) {
+						CurrentControl = control;
+						break;
+					}
+				}
+			}
+			if (!CurrentControl) {
+				CurrentControl = controls.first();
+			}
+		}
+		populateRepoCombo(controls);
+		if (RepoCombo->currentIndex() >= 0) {
+			const QString id = RepoCombo->currentData().toString();
+			for (SourceControl* control : controls) {
+				if (control->getSourceControlID() == id) {
+					CurrentControl = control;
+					break;
+				}
+			}
+		}
+		SelectedControlID = CurrentControl ? CurrentControl->getSourceControlID() : QString();
+		updateStatusItems();
+		updateControlActions();
+		updateCommitBox();
+		const QString signature = treeSignature();
+		if (signature != CachedTreeSignature) {
+			CachedTreeSignature = signature;
+			rebuildChangesTree();
+		}
+	}
+
+	void SourceControlPanelPrivate::openDiffForState(const SourceControlResourceState& state) {
+		if (!CurrentControl || !state.getUri().isValid()) {
+			return;
+		}
+		const YSSURI uri = state.getUri();
+		const YSSURI root = CurrentControl->getRootUri();
+		QString relative = uri.relativePathTo(root);
+		if (relative.isEmpty()) {
+			relative = uri.getFileName();
+		}
+		relative.replace(QChar('\\'), QChar('/'));
+		QString title = relative;
+		const QString decorationTip = state.getDecoration().getToolTip();
+		if (!decorationTip.isEmpty()) {
+			title = QStringLiteral("%1 (%2)").arg(relative, decorationTip);
+		}
+		const QByteArray newData = readWorkingContent(uri);
+		SourceControlContentReply* reply = CurrentControl->requestOriginalContent(uri);
+		if (reply == nullptr) {
+			openDiffWindow(title, QByteArray(), newData);
+			return;
+		}
+		QPointer<SourceControlContentReply> guard(reply);
+		auto finish = [this, guard, title, newData]() {
+			if (!guard) {
+				return;
+			}
+			if (guard->isSucceeded()) {
+				openDiffWindow(title, guard->getContent(), newData);
+			}
+			else {
+				vgWarningF << "Source control: failed to read original content for diff:" << guard->getErrorMessage();
+			}
+			guard->deleteLater();
+		};
+		QObject::connect(reply, &SourceControlReply::finished, q, finish);
+		if (reply->isFinished()) {
+			finish();
+		}
+	}
+
+	void SourceControlPanelPrivate::openDiffWindow(const QString& title, const QByteArray& oldData, const QByteArray& newData) {
+		const QString id = SourceControlDiffStore::put(oldData, newData);
+		Visindigo::Utility::JsonConfig params;
+		params.setValue(QStringLiteral("id"), QJsonValue(id));
+		YSSCore::Editor::VirtualFilePath path(QStringLiteral(YSSVirtualFile_SourceControlDiff), title, params);
+		if (!YSSFSM->openFile(path.toString())) {
+			vgWarningF << "Source control: failed to open diff window for" << title;
+		}
+	}
+
+	SourceControlVFS::SourceControlVFS(YSSCore::Editor::EditorPlugin* plugin) :
+		YSSCore::Editor::FileServer("YSS Built-in Source Control", "cn.yxgeneral.yss_builtin.sourceControlVFS", plugin) {
+		setEditorType(YSSCore::Editor::FileServer::BuiltInEditor);
+		setSupportedFileExts({ YSSVirtualFile_SourceControl });
+		setAsVitrualFileServer(true);
+		setPreferredOrientation(YSSCore::Editor::FileServer::Vertical_Narrow);
+		setListAsTool(true);
+		setToolNickname("i18n:YSS::editor.sourceControl.title");
+	}
+
+	YSSCore::Editor::FileEditWidget* SourceControlVFS::onCreateFileEditWidget() {
+		return new SourceControlPanel();
+	}
+
+	SourceControlPanel::SourceControlPanel(QWidget* parent) : YSSCore::Editor::FileEditWidget(parent), d(new SourceControlPanelPrivate()) {
+		Instance = this;
+		d->q = this;
+		d->initUi();
+		d->refreshUi();
+	}
+
+	SourceControlPanel::~SourceControlPanel() {
+		Instance = nullptr;
+		delete d;
+		d = nullptr;
+	}
+
+	SourceControlPanel* SourceControlPanel::getInstance() {
+		return Instance;
+	}
+
+	bool SourceControlPanel::onVirtualOpen(const QString& ext, const QString& fileName, const QString& param) {
+		Q_UNUSED(fileName);
+		Q_UNUSED(param);
+		if (ext == QStringLiteral(YSSVirtualFile_SourceControl)) {
+			d->refreshUi();
+			return true;
+		}
+		return false;
+	}
+}

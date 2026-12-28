@@ -342,45 +342,6 @@
     <QtMoc Include="Editor\YSSCoreBuiltinPlugin.h">
       <Filter>Header Files</Filter>
     </QtMoc>
-    <ClInclude Include="Editor\SourceControl.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
-    <ClInclude Include="Editor\SourceControlAction.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
-    <ClInclude Include="Editor\SourceControlContentReply.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
-    <ClInclude Include="Editor\SourceControlDecoration.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
-    <ClInclude Include="Editor\SourceControlHistoryReply.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
-    <ClInclude Include="Editor\SourceControlInputBox.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
-    <ClInclude Include="Editor\SourceControlManager.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
-    <ClInclude Include="Editor\SourceControlProvider.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
-    <ClInclude Include="Editor\SourceControlReply.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
-    <ClInclude Include="Editor\SourceControlResourceGroup.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
-    <ClInclude Include="Editor\SourceControlResourceState.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
-    <ClInclude Include="Editor\SourceControlRevision.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
-    <ClInclude Include="Editor\SourceControlStatusItem.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
     <ClCompile Include="YSSAgent\Execution\Models\cpp\ProtocolAdapter.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -427,6 +388,45 @@
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="YSSAgent\Host\cpp\CodingAgentHost.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="SourceControl\cpp\SourceControl.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="SourceControl\cpp\SourceControlAction.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="SourceControl\cpp\SourceControlContentReply.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="SourceControl\cpp\SourceControlDecoration.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="SourceControl\cpp\SourceControlHistoryReply.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="SourceControl\cpp\SourceControlInputBox.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="SourceControl\cpp\SourceControlManager.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="SourceControl\cpp\SourceControlProvider.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="SourceControl\cpp\SourceControlReply.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="SourceControl\cpp\SourceControlResourceGroup.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="SourceControl\cpp\SourceControlResourceState.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="SourceControl\cpp\SourceControlRevision.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="SourceControl\cpp\SourceControlStatusItem.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClInclude Include="YSSAgent\YSSAgent.h">
@@ -484,6 +484,45 @@
       <Filter>Header Files</Filter>
     </QtMoc>
     <QtMoc Include="YSSAgent\Host\CodingAgentHost.h">
+      <Filter>Header Files</Filter>
+    </QtMoc>
+    <ClInclude Include="SourceControl\SourceControlAction.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="SourceControl\SourceControlDecoration.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="SourceControl\SourceControlInputBox.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="SourceControl\SourceControlResourceGroup.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="SourceControl\SourceControlRevision.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="SourceControl\SourceControlStatusItem.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <QtMoc Include="SourceControl\SourceControl.h">
+      <Filter>Header Files</Filter>
+    </QtMoc>
+    <QtMoc Include="SourceControl\SourceControlContentReply.h">
+      <Filter>Header Files</Filter>
+    </QtMoc>
+    <QtMoc Include="SourceControl\SourceControlHistoryReply.h">
+      <Filter>Header Files</Filter>
+    </QtMoc>
+    <QtMoc Include="SourceControl\SourceControlManager.h">
+      <Filter>Header Files</Filter>
+    </QtMoc>
+    <QtMoc Include="SourceControl\SourceControlProvider.h">
+      <Filter>Header Files</Filter>
+    </QtMoc>
+    <QtMoc Include="SourceControl\SourceControlReply.h">
+      <Filter>Header Files</Filter>
+    </QtMoc>
+    <QtMoc Include="SourceControl\SourceControlResourceState.h">
       <Filter>Header Files</Filter>
     </QtMoc>
   </ItemGroup>

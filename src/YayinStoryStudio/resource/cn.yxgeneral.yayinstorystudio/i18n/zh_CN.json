@@ -287,6 +287,16 @@
 		}
 	},
 	"editor":{
+		"sourceControl": {
+			"title": "源代码管理",
+			"commitPlaceholder": "输入提交说明（Ctrl+Enter 提交）",
+			"noChanges": "没有未提交的更改",
+			"noProvider": "当前工作区没有可用的源代码管理提供者",
+			"commit": "提交",
+			"viewDiff": "查看更改",
+			"openFile": "打开文件",
+			"diffShort": "差异"
+		},
 		"messageViewer": {
 			"title": "消息查看器",
 			"error": "错误",
@@ -340,6 +350,12 @@
 			"noToolWidget": "没有工具可显示"
 		},
 		"bottomInfoWidget":{
+			"sourceControl": {
+				"syncText": "↑%1 ↓%2",
+				"syncTooltip": "相对上游：领先 %1 个提交，落后 %2 个提交",
+				"changedTooltip": "更改数量：%1",
+				"branchTooltip": "当前分支：%1"
+			},
 			"debugMessage": {
 				"prepared": "就绪"
 			},

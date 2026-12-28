@@ -286,6 +286,16 @@
 		}
 	},
 	"editor": {
+		"sourceControl": {
+			"title": "Source Control",
+			"commitPlaceholder": "Enter commit message (Ctrl+Enter to commit)",
+			"noChanges": "No uncommitted changes",
+			"noProvider": "No source control provider is available for the current workspace",
+			"commit": "Commit",
+			"viewDiff": "View Changes",
+			"openFile": "Open File",
+			"diffShort": "Diff"
+		},
 		"messageViewer": {
 			"title": "Visionneuse de messages",
 			"error": "Erreur",
@@ -339,6 +349,12 @@
 			"noToolWidget": "Aucun outil à afficher"
 		},
 		"bottomInfoWidget": {
+			"sourceControl": {
+				"syncText": "↑%1 ↓%2",
+				"syncTooltip": "Relative to upstream: %1 ahead, %2 behind",
+				"changedTooltip": "Changed files: %1",
+				"branchTooltip": "Current branch: %1"
+			},
 			"debugMessage": {
 				"prepared": "Prêt"
 			},

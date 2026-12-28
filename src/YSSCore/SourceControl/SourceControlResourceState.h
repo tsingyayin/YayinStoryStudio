@@ -1,18 +1,18 @@
-#ifndef YSSCore_Editor_SourceControlResourceState_h
-#define YSSCore_Editor_SourceControlResourceState_h
+#ifndef YSSCore_SourceControl_SourceControlResourceState_h
+#define YSSCore_SourceControl_SourceControlResourceState_h
 #include "YSSCoreCompileMacro.h"
-#include "Editor/SourceControlAction.h"
-#include "Editor/SourceControlDecoration.h"
+#include "SourceControl/SourceControlAction.h"
+#include "SourceControl/SourceControlDecoration.h"
 #include <General/YSSURI.h>
 #include <QtCore/qlist.h>
 #include <QtCore/qobjectdefs.h>
 #include <QtCore/qstring.h>
 // Forward declarations
-namespace YSSCore::Editor {
+namespace YSSCore::SourceControl {
 	class SourceControlResourceStatePrivate;
 }
 // Main
-namespace YSSCore::Editor {
+namespace YSSCore::SourceControl {
 	class YSSCoreAPI SourceControlResourceState final {
 		Q_GADGET;
 	public:
@@ -53,4 +53,4 @@ namespace YSSCore::Editor {
 		SourceControlResourceStatePrivate* d;
 	};
 }
-#endif // YSSCore_Editor_SourceControlResourceState_h
+#endif // YSSCore_SourceControl_SourceControlResourceState_h

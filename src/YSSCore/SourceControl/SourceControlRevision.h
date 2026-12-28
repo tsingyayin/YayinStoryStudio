@@ -1,5 +1,5 @@
-#ifndef YSSCore_Editor_SourceControlRevision_h
-#define YSSCore_Editor_SourceControlRevision_h
+#ifndef YSSCore_SourceControl_SourceControlRevision_h
+#define YSSCore_SourceControl_SourceControlRevision_h
 #include "YSSCoreCompileMacro.h"
 #include <General/YSSURI.h>
 #include <QtCore/qdatetime.h>
@@ -7,11 +7,11 @@
 #include <QtCore/qstring.h>
 #include <QtCore/qstringlist.h>
 // Forward declarations
-namespace YSSCore::Editor {
+namespace YSSCore::SourceControl {
 	class SourceControlRevisionPrivate;
 }
 // Main
-namespace YSSCore::Editor {
+namespace YSSCore::SourceControl {
 	class YSSCoreAPI SourceControlRevision final {
 	public:
 		SourceControlRevision();
@@ -37,4 +37,4 @@ namespace YSSCore::Editor {
 		SourceControlRevisionPrivate* d;
 	};
 }
-#endif // YSSCore_Editor_SourceControlRevision_h
+#endif // YSSCore_SourceControl_SourceControlRevision_h

@@ -1,16 +1,16 @@
-#ifndef YSSCore_Editor_SourceControlHistoryReply_h
-#define YSSCore_Editor_SourceControlHistoryReply_h
+#ifndef YSSCore_SourceControl_SourceControlHistoryReply_h
+#define YSSCore_SourceControl_SourceControlHistoryReply_h
 #include "YSSCoreCompileMacro.h"
-#include "Editor/SourceControlReply.h"
-#include "Editor/SourceControlRevision.h"
+#include "SourceControl/SourceControlReply.h"
+#include "SourceControl/SourceControlRevision.h"
 #include <QtCore/qlist.h>
 #include <QtCore/qstring.h>
 // Forward declarations
-namespace YSSCore::Editor {
+namespace YSSCore::SourceControl {
 	class SourceControlHistoryReplyPrivate;
 }
 // Main
-namespace YSSCore::Editor {
+namespace YSSCore::SourceControl {
 	class YSSCoreAPI SourceControlHistoryReply : public SourceControlReply {
 		Q_OBJECT;
 	public:
@@ -26,4 +26,4 @@ namespace YSSCore::Editor {
 		SourceControlHistoryReplyPrivate* d;
 	};
 }
-#endif // YSSCore_Editor_SourceControlHistoryReply_h
+#endif // YSSCore_SourceControl_SourceControlHistoryReply_h
