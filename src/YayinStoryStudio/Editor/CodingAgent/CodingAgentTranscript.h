@@ -63,7 +63,9 @@ namespace YSS::Editor {
 
 	private:
 		TranscriptItemWidget* createItemWidget(const ConversationItem& item, const QString& conversationId);
+		void resetConversationView();
 		void rebuildWelcome();
+		void loadEarlierMessages();
 		bool isNearBottom() const;
 		void scrollToBottom(bool force);
 
@@ -93,6 +95,9 @@ namespace YSS::Editor {
 		QHash<QString, bool> GroupExpanded;
 		QSet<QString> GroupCompleted;
 		QSet<QString> GroupManual;
+		QWidget* LoadEarlierBarWidget = nullptr;
+		qsizetype RenderStartIndex = 0;
+		bool SuppressAutoScroll = false;
 
 		bool FollowBottom = true;
 		bool AdjustingScroll = false;

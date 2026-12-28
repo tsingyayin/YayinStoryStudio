@@ -8,8 +8,8 @@
 // Do not modify this file manually
 #define Visindigo_VERSION_BUILD 312
 #define Visindigo_VERSION_STRING "0.19.0.312"
-#define Visindigo_VERSION_BUILD_DATE "2026-12-25"
-#define Visindigo_VERSION_BUILD_TIME "21:18:22"
+#define Visindigo_VERSION_BUILD_DATE "2026-12-28"
+#define Visindigo_VERSION_BUILD_TIME "17:58:48"
 #define Visindigo_VERSION_NICKNAME "EA TP1"
 
 #endif // Visindigo_General_private_AUTO_VERSION_h

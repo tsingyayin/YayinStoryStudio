@@ -579,6 +579,11 @@ QLabel#agentStepChevron { color: $[Dim]; font-size: 8pt; background: transparent
 QLabel#agentStepAdded { color: $[Success]; font-size: 8.5pt; background: transparent; }
 QLabel#agentStepRemoved { color: $[Danger]; font-size: 8.5pt; background: transparent; }
 
+QFrame#agentLoadEarlierBar { background: transparent; border: none; border-radius: 6px; }
+QFrame#agentLoadEarlierBar:hover { background: $[Card]; }
+QLabel#agentLoadEarlierText { color: $[Dim]; font-size: 8.5pt; background: transparent; }
+QFrame#agentLoadEarlierBar:hover QLabel#agentLoadEarlierText { color: $[WindowText]; }
+
 QLabel#agentAssistantText[stepDimmed="true"],
 QLabel#agentAssistantRole[stepDimmed="true"],
 QLabel#agentStreamingLabel[stepDimmed="true"],

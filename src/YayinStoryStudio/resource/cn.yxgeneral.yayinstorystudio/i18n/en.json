@@ -508,6 +508,7 @@
 				"steerBadge": "Steering instruction",
 				"reasoningStreaming": "Thinking…",
 				"reasoningDone": "Reasoning",
+				"loadEarlier": "Load earlier messages (%1 hidden)",
 				"personaTooltip": "Switch the persona for this conversation; affects communication style only",
 				"modelNotConfigured": "Model not configured",
 				"modelNotConfiguredHint": "Add a model and select a lead model in Settings",

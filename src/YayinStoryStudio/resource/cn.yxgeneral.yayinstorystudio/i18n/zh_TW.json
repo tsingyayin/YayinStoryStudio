@@ -508,6 +508,7 @@
 				"steerBadge": "补充指示",
 				"reasoningStreaming": "思考中…",
 				"reasoningDone": "思考过程",
+				"loadEarlier": "載入更早的 %1 筆記錄",
 				"personaTooltip": "切换当前对话的人格，只影响交流风格",
 				"modelNotConfigured": "模型未配置",
 				"modelNotConfiguredHint": "请先在设置中添加模型并选择主代理模型",
