@@ -15,6 +15,7 @@
 #include "YSSCoreCompileMacro.h"
 #include "YSSAgent/Common/AgentTypes.h"
 #include "YSSAgent/Common/ModelTypes.h"
+#include <VIMacro.h>
 #include <QtCore/qflags.h>
 #include <QtCore/qjsondocument.h>
 #include <QtCore/qjsonobject.h>
@@ -23,146 +24,222 @@
 #include <QtCore/qstringlist.h>
 #include <functional>
 #include <memory>
-
+// Forward declarations
 namespace YSSCore::YSSAgent {
 	class Workspace;
+	class ToolDescriptorPrivate;
+	class ToolResultPrivate;
+	class UserQuestionOptionPrivate;
+	class UserQuestionRequestPrivate;
+	class ToolContextPrivate;
+	class PermissionRequestPrivate;
+}
+// Main
+namespace YSSCore::YSSAgent {
 
-	enum class ToolSideEffect {
-		ReadOnly = 0,
-		MutatesWorkspace = 1 << 0,
-		ExecutesCommand = 1 << 1,
-		Network = 1 << 2,
-		External = 1 << 3
+	class YSSCoreAPI ToolDescriptor {
+	public:
+		enum class SideEffect {
+			Unknown = 0,
+			ReadOnly = 0,
+			MutatesWorkspace = 1 << 0,
+			ExecutesCommand = 1 << 1,
+			Network = 1 << 2,
+			External = 1 << 3
+		};
+		Q_DECLARE_FLAGS(SideEffects, SideEffect)
+	public:
+		ToolDescriptor();
+		VICopyable(ToolDescriptor);
+		VIMoveable(ToolDescriptor);
+		~ToolDescriptor();
+	public:
+		QString& getId();
+		const QString& getId() const;
+		void setId(const QString& id);
+		QString& getName();
+		const QString& getName() const;
+		void setName(const QString& name);
+		QString& getDescription();
+		const QString& getDescription() const;
+		void setDescription(const QString& description);
+		QJsonObject& getParametersSchema();
+		const QJsonObject& getParametersSchema() const;
+		void setParametersSchema(const QJsonObject& parametersSchema);
+		SideEffects& getSideEffects();
+		SideEffects getSideEffects() const;
+		void setSideEffects(SideEffects sideEffects);
+		bool& canRunInParallel();
+		bool canRunInParallel() const;
+		void setCanRunInParallel(bool canRunInParallel);
+		bool& isRequiresApproval();
+		bool isRequiresApproval() const;
+		void setRequiresApproval(bool requiresApproval);
+		bool& isRequiresWorkspace();
+		bool isRequiresWorkspace() const;
+		void setRequiresWorkspace(bool requiresWorkspace);
+		bool& isHiddenFromModel();
+		bool isHiddenFromModel() const;
+		void setHiddenFromModel(bool hiddenFromModel);
+	public:
+		bool isReadOnly() const;
+		bool isMutatingWorkspace() const;
+		static QString sideEffectsName(SideEffects effects);
+		static QJsonObject makeObjectSchema(const QJsonObject& properties, const QStringList& required = {});
+		static QJsonObject makeStringProperty(const QString& description);
+		static QJsonObject makeIntegerProperty(const QString& description);
+		static QJsonObject makeBooleanProperty(const QString& description);
+		static QJsonObject makeStringArrayProperty(const QString& description);
+	private:
+		ToolDescriptorPrivate* d;
 	};
-	Q_DECLARE_FLAGS(ToolSideEffects, ToolSideEffect)
 
-	inline QString toolSideEffectsName(ToolSideEffects effects) {
-		if (effects == ToolSideEffect::ReadOnly) {
-			return QStringLiteral("read_only");
-		}
-		QStringList parts;
-		if (effects.testFlag(ToolSideEffect::MutatesWorkspace)) {
-			parts.append(QStringLiteral("mutates_workspace"));
-		}
-		if (effects.testFlag(ToolSideEffect::ExecutesCommand)) {
-			parts.append(QStringLiteral("executes_command"));
-		}
-		if (effects.testFlag(ToolSideEffect::Network)) {
-			parts.append(QStringLiteral("network"));
-		}
-		if (effects.testFlag(ToolSideEffect::External)) {
-			parts.append(QStringLiteral("external"));
-		}
-		return parts.join(QLatin1Char(','));
-	}
+	Q_DECLARE_OPERATORS_FOR_FLAGS(ToolDescriptor::SideEffects)
 
-	struct ToolDescriptor {
-		QString id;
-		QString name;
-		QString description;
-		QJsonObject parametersSchema;
-		ToolSideEffects sideEffects = ToolSideEffect::ReadOnly;
-		bool canRunInParallel = true;
-		bool requiresApproval = false;
-		bool requiresWorkspace = true;
-		bool hiddenFromModel = false;
-
-		bool isReadOnly() const {
-			return sideEffects == ToolSideEffect::ReadOnly;
-		}
-
-		bool mutatesWorkspace() const {
-			return sideEffects.testFlag(ToolSideEffect::MutatesWorkspace)
-				|| sideEffects.testFlag(ToolSideEffect::ExecutesCommand);
-		}
-	};
-
-	struct ToolResult {
-		bool ok = true;
-		QJsonObject data;
-		QString text;
-		QString summary;
-		AgentError error;
-		QStringList artifactIds;
-		QList<ContentAttachment> attachments;
-
+	class YSSCoreAPI ToolResult {
+	public:
+		ToolResult();
+		VICopyable(ToolResult);
+		VIMoveable(ToolResult);
+		~ToolResult();
+	public:
+		bool& isOk();
+		bool isOk() const;
+		void setOk(bool ok);
+		QJsonObject& getData();
+		const QJsonObject& getData() const;
+		void setData(const QJsonObject& data);
+		QString& getText();
+		const QString& getText() const;
+		void setText(const QString& text);
+		QString& getSummary();
+		const QString& getSummary() const;
+		void setSummary(const QString& summary);
+		AgentError& getError();
+		const AgentError& getError() const;
+		void setError(const AgentError& error);
+		QStringList& getArtifactIds();
+		const QStringList& getArtifactIds() const;
+		void setArtifactIds(const QStringList& artifactIds);
+		QList<ContentAttachment>& getAttachments();
+		const QList<ContentAttachment>& getAttachments() const;
+		void setAttachments(const QList<ContentAttachment>& attachments);
+	public:
 		static ToolResult success(const QJsonObject& value, const QString& textValue = QString(),
-			const QString& summaryValue = QString()) {
-			ToolResult result;
-			result.ok = true;
-			result.data = value;
-			result.text = textValue;
-			result.summary = summaryValue;
-			return result;
-		}
-
-		static ToolResult successText(const QString& textValue, const QString& summaryValue = QString()) {
-			ToolResult result;
-			result.ok = true;
-			result.text = textValue;
-			result.summary = summaryValue;
-			return result;
-		}
-
-		static ToolResult failure(const QString& code, const QString& message, const QString& detail = QString()) {
-			ToolResult result;
-			result.ok = false;
-			result.error = AgentError::make(code, message, detail);
-			result.summary = message;
-			return result;
-		}
-
-		QString modelText() const {
-			if (ok) {
-				if (!text.isEmpty()) {
-					return text;
-				}
-				return QString::fromUtf8(QJsonDocument(data).toJson(QJsonDocument::Compact));
-			}
-			QJsonObject errorObject;
-			errorObject.insert(QStringLiteral("error"), error.code.isEmpty() ? QStringLiteral("tool_error") : error.code);
-			errorObject.insert(QStringLiteral("message"), error.message);
-			if (!error.detail.isEmpty()) {
-				errorObject.insert(QStringLiteral("detail"), error.detail.left(4000));
-			}
-			return QString::fromUtf8(QJsonDocument(errorObject).toJson(QJsonDocument::Compact));
-		}
+			const QString& summaryValue = QString());
+		static ToolResult successText(const QString& textValue, const QString& summaryValue = QString());
+		static ToolResult failure(const QString& code, const QString& message, const QString& detail = QString());
+		QString getModelText() const;
+	private:
+		ToolResultPrivate* d;
 	};
 
-	struct UserQuestionOption {
-		QString label;
-		QString description;
+	class YSSCoreAPI UserQuestionOption {
+	public:
+		UserQuestionOption();
+		VICopyable(UserQuestionOption);
+		VIMoveable(UserQuestionOption);
+		~UserQuestionOption();
+	public:
+		QString& getLabel();
+		const QString& getLabel() const;
+		void setLabel(const QString& label);
+		QString& getDescription();
+		const QString& getDescription() const;
+		void setDescription(const QString& description);
+	private:
+		UserQuestionOptionPrivate* d;
 	};
 
-	struct UserQuestionRequest {
-		QString id;
-		RunId runId;
-		RunId parentRunId;
-		SessionId sessionId;
-		QString toolCallId;
-		QString header;
-		QString question;
-		QList<UserQuestionOption> options;
-		bool allowMultiple = false;
-		bool allowFreeText = true;
+	class YSSCoreAPI UserQuestionRequest {
+	public:
+		UserQuestionRequest();
+		VICopyable(UserQuestionRequest);
+		VIMoveable(UserQuestionRequest);
+		~UserQuestionRequest();
+	public:
+		QString& getId();
+		const QString& getId() const;
+		void setId(const QString& id);
+		RunId& getRunId();
+		RunId getRunId() const;
+		void setRunId(RunId runId);
+		RunId& getParentRunId();
+		RunId getParentRunId() const;
+		void setParentRunId(RunId parentRunId);
+		SessionId& getSessionId();
+		SessionId getSessionId() const;
+		void setSessionId(SessionId sessionId);
+		QString& getToolCallId();
+		const QString& getToolCallId() const;
+		void setToolCallId(const QString& toolCallId);
+		QString& getHeader();
+		const QString& getHeader() const;
+		void setHeader(const QString& header);
+		QString& getQuestion();
+		const QString& getQuestion() const;
+		void setQuestion(const QString& question);
+		QList<UserQuestionOption>& getOptions();
+		const QList<UserQuestionOption>& getOptions() const;
+		void setOptions(const QList<UserQuestionOption>& options);
+		bool& allowMultiple();
+		bool allowMultiple() const;
+		void setAllowMultiple(bool allowMultiple);
+		bool& allowFreeText();
+		bool allowFreeText() const;
+		void setAllowFreeText(bool allowFreeText);
+	private:
+		UserQuestionRequestPrivate* d;
 	};
 
-	struct ToolContext {
-		RunId runId;
-		RunId parentRunId;
-		SessionId sessionId;
-		StepId stepId;
-		QString toolCallId;
-		QString workspaceId;
-		qint32 depth = 0;
-		std::shared_ptr<Workspace> workspace;
-		CancellationToken cancellation;
-		std::function<void(const QString& message, const QJsonObject& progress)> reportProgress;
-		std::function<void(const UserQuestionRequest& question, std::function<void(const QString& answer, bool cancelled)> callback)> askUser;
-		std::function<void(const QStringList& plan, const QString& notes)> updatePlan;
-		std::function<void(const QString& prompt, const QString& size, const QStringList& referenceImages,
-			bool autoUseUserAttachments,
-			std::function<void(bool ok, const QByteArray& imageBytes, const QString& mimeType, const QString& error)> callback)> generateImage;
+	class YSSCoreAPI ToolContext {
+	public:
+		ToolContext();
+		VICopyable(ToolContext);
+		VIMoveable(ToolContext);
+		~ToolContext();
+	public:
+		RunId& getRunId();
+		RunId getRunId() const;
+		void setRunId(RunId runId);
+		RunId& getParentRunId();
+		RunId getParentRunId() const;
+		void setParentRunId(RunId parentRunId);
+		SessionId& getSessionId();
+		SessionId getSessionId() const;
+		void setSessionId(SessionId sessionId);
+		StepId& getStepId();
+		StepId getStepId() const;
+		void setStepId(StepId stepId);
+		QString& getToolCallId();
+		const QString& getToolCallId() const;
+		void setToolCallId(const QString& toolCallId);
+		QString& getWorkspaceId();
+		const QString& getWorkspaceId() const;
+		void setWorkspaceId(const QString& workspaceId);
+		qint32& getDepth();
+		qint32 getDepth() const;
+		void setDepth(qint32 depth);
+		std::shared_ptr<Workspace>& getWorkspace();
+		const std::shared_ptr<Workspace>& getWorkspace() const;
+		void setWorkspace(const std::shared_ptr<Workspace>& workspace);
+		CancellationToken& getCancellation();
+		const CancellationToken& getCancellation() const;
+		void setCancellation(const CancellationToken& cancellation);
+		std::function<void(const QString&, const QJsonObject&)>& getReportProgress();
+		const std::function<void(const QString&, const QJsonObject&)>& getReportProgress() const;
+		void setReportProgress(const std::function<void(const QString&, const QJsonObject&)>& reportProgress);
+		std::function<void(const UserQuestionRequest&, std::function<void(const QString&, bool)>)>& getAskUser();
+		const std::function<void(const UserQuestionRequest&, std::function<void(const QString&, bool)>)>& getAskUser() const;
+		void setAskUser(const std::function<void(const UserQuestionRequest&, std::function<void(const QString&, bool)>)>& askUser);
+		std::function<void(const QStringList&, const QString&)>& getUpdatePlan();
+		const std::function<void(const QStringList&, const QString&)>& getUpdatePlan() const;
+		void setUpdatePlan(const std::function<void(const QStringList&, const QString&)>& updatePlan);
+		std::function<void(const QString&, const QString&, const QStringList&, bool, std::function<void(bool, const QByteArray&, const QString&, const QString&)>)>& getGenerateImage();
+		const std::function<void(const QString&, const QString&, const QStringList&, bool, std::function<void(bool, const QByteArray&, const QString&, const QString&)>)>& getGenerateImage() const;
+		void setGenerateImage(const std::function<void(const QString&, const QString&, const QStringList&, bool, std::function<void(bool, const QByteArray&, const QString&, const QString&)>)>& generateImage);
+	private:
+		ToolContextPrivate* d;
 	};
 
 	class YSSCoreAPI Tool {
@@ -173,77 +250,92 @@ namespace YSSCore::YSSAgent {
 			std::function<void(ToolResult)> callback) = 0;
 	};
 
-	enum class PermissionDecision {
-		Allow,
-		Deny,
-		RequireApproval
-	};
-
-	enum class ApprovalDecision {
-		AllowOnce,
-		AllowSession,
-		AllowWorkspace,
-		AllowAlways,
-		Deny,
-		Cancelled
-	};
-
-	struct PermissionRequest {
-		QString id;
-		RunId runId;
-		RunId parentRunId;
-		SessionId sessionId;
-		QString workspaceId;
-		QString workspaceRoot;
-		QString toolId;
-		QString toolName;
-		QJsonObject arguments;
-		QString description;
-		ToolSideEffects sideEffects = ToolSideEffect::ReadOnly;
-		bool destructive = false;
+	class YSSCoreAPI PermissionRequest {
+	public:
+		PermissionRequest();
+		VICopyable(PermissionRequest);
+		VIMoveable(PermissionRequest);
+		~PermissionRequest();
+	public:
+		QString& getId();
+		const QString& getId() const;
+		void setId(const QString& id);
+		RunId& getRunId();
+		RunId getRunId() const;
+		void setRunId(RunId runId);
+		RunId& getParentRunId();
+		RunId getParentRunId() const;
+		void setParentRunId(RunId parentRunId);
+		SessionId& getSessionId();
+		SessionId getSessionId() const;
+		void setSessionId(SessionId sessionId);
+		QString& getWorkspaceId();
+		const QString& getWorkspaceId() const;
+		void setWorkspaceId(const QString& workspaceId);
+		QString& getWorkspaceRoot();
+		const QString& getWorkspaceRoot() const;
+		void setWorkspaceRoot(const QString& workspaceRoot);
+		QString& getToolId();
+		const QString& getToolId() const;
+		void setToolId(const QString& toolId);
+		QString& getToolName();
+		const QString& getToolName() const;
+		void setToolName(const QString& toolName);
+		QJsonObject& getArguments();
+		const QJsonObject& getArguments() const;
+		void setArguments(const QJsonObject& arguments);
+		QString& getDescription();
+		const QString& getDescription() const;
+		void setDescription(const QString& description);
+		ToolDescriptor::SideEffects& getSideEffects();
+		ToolDescriptor::SideEffects getSideEffects() const;
+		void setSideEffects(ToolDescriptor::SideEffects sideEffects);
+		bool& isDestructive();
+		bool isDestructive() const;
+		void setDestructive(bool destructive);
+	private:
+		PermissionRequestPrivate* d;
 	};
 
 	class YSSCoreAPI PermissionPolicy {
 	public:
+		enum class Decision {
+			Unknown = 0,
+			Allow,
+			Deny,
+			RequireApproval
+		};
 		virtual ~PermissionPolicy() = default;
-		virtual PermissionDecision evaluate(const ToolDescriptor& descriptor, const QJsonObject& arguments,
+		virtual Decision evaluate(const ToolDescriptor& descriptor, const QJsonObject& arguments,
 			const ToolContext& context) const = 0;
 	};
 
 	class YSSCoreAPI DefaultPermissionPolicy : public PermissionPolicy {
-	public:
-		explicit DefaultPermissionPolicy(bool autoApprove = false) : AutoApprove(autoApprove) {
-		}
-
-		void setAutoApprove(bool autoApprove) {
-			AutoApprove = autoApprove;
-		}
-
-		bool isAutoApprove() const {
-			return AutoApprove;
-		}
-
-		PermissionDecision evaluate(const ToolDescriptor& descriptor, const QJsonObject&, const ToolContext&) const override {
-			if (descriptor.isReadOnly() && !descriptor.requiresApproval) {
-				return PermissionDecision::Allow;
-			}
-			if (AutoApprove) {
-				return PermissionDecision::Allow;
-			}
-			return PermissionDecision::RequireApproval;
-		}
-
 	private:
 		bool AutoApprove = false;
+	public:
+		explicit DefaultPermissionPolicy(bool autoApprove = false);
+		void setAutoApprove(bool autoApprove);
+		bool isAutoApprove() const;
+		virtual PermissionPolicy::Decision evaluate(const ToolDescriptor& descriptor, const QJsonObject& arguments,
+			const ToolContext& context) const override;
 	};
 
 	class YSSCoreAPI ApprovalService {
 	public:
+		enum class Decision {
+			Unknown = 0,
+			AllowOnce,
+			AllowSession,
+			AllowWorkspace,
+			AllowAlways,
+			Deny,
+			Cancelled
+		};
 		virtual ~ApprovalService() = default;
 		virtual QString requestApproval(const PermissionRequest& request,
-			std::function<void(ApprovalDecision)> resolve) = 0;
+			std::function<void(Decision)> resolve) = 0;
 		virtual void cancelApproval(const QString& approvalId) = 0;
 	};
-	Q_DECLARE_OPERATORS_FOR_FLAGS(ToolSideEffects)
 }
 #endif // YSSCore_YSSAgent_Common_ToolTypes_h

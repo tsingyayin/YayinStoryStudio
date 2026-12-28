@@ -22,8 +22,137 @@
 #include <memory>
 
 namespace YSSCore::YSSAgent {
-	class HttpModelClient::Private {
-	public:
+
+	class ModelStreamCallbacksPrivate {
+		friend class ModelStreamCallbacks;
+	protected:
+		std::function<void(const ModelStreamEvent&)> OnEvent;
+		std::function<void(const AgentError&)> OnFinished;
+	};
+
+	/*!
+		\class YSSCore::YSSAgent::ModelStreamCallbacks
+		\inheaderfile YSSAgent/Execution/Models/ModelClient.h
+		\since YSS 0.19.0
+		\inmodule YSSCore
+		\brief 一次模型流式请求的回调集合。
+	*/
+
+	/*!
+		\fn YSSCore::YSSAgent::ModelStreamCallbacks::ModelStreamCallbacks(const YSSCore::YSSAgent::ModelStreamCallbacks& other)
+		\since YSS 0.19.0
+
+		复制构造函数，基于 \a other 创建一份独立副本。
+	*/
+	/*!
+		\fn YSSCore::YSSAgent::ModelStreamCallbacks::ModelStreamCallbacks(YSSCore::YSSAgent::ModelStreamCallbacks&& other) noexcept
+		\since YSS 0.19.0
+
+		移动构造函数，接管 \a other 的资源并将其置为空状态。
+	*/
+	/*!
+		\fn YSSCore::YSSAgent::ModelStreamCallbacks& YSSCore::YSSAgent::ModelStreamCallbacks::operator=(const YSSCore::YSSAgent::ModelStreamCallbacks& other)
+		\since YSS 0.19.0
+
+		复制赋值运算符。
+	*/
+	/*!
+		\fn YSSCore::YSSAgent::ModelStreamCallbacks& YSSCore::YSSAgent::ModelStreamCallbacks::operator=(YSSCore::YSSAgent::ModelStreamCallbacks&& other) noexcept
+		\since YSS 0.19.0
+
+		移动赋值运算符。
+	*/
+	/*!
+		\since YSS 0.19.0
+
+		构造一个默认的模型流回调集合对象。
+	*/
+	ModelStreamCallbacks::ModelStreamCallbacks() : d(new ModelStreamCallbacksPrivate()) {
+	}
+
+	/*!
+		\since YSS 0.19.0
+
+		析构函数。
+	*/
+	ModelStreamCallbacks::~ModelStreamCallbacks() {
+		delete d;
+		d = nullptr;
+	}
+
+	VICopyable_Impl(ModelStreamCallbacks);
+	VIMoveable_Impl(ModelStreamCallbacks);
+
+	/*!
+		\since YSS 0.19.0
+
+		获取流事件回调。
+	*/
+	std::function<void(const ModelStreamEvent&)>& ModelStreamCallbacks::getOnEvent() { return d->OnEvent; }
+	/*!
+		\since YSS 0.19.0
+
+		获取流事件回调。
+	*/
+	const std::function<void(const ModelStreamEvent&)>& ModelStreamCallbacks::getOnEvent() const { return d->OnEvent; }
+	/*!
+		\since YSS 0.19.0
+
+		设置流事件回调。
+	*/
+	void ModelStreamCallbacks::setOnEvent(const std::function<void(const ModelStreamEvent&)>& onEvent) { d->OnEvent = onEvent; }
+	/*!
+		\since YSS 0.19.0
+
+		获取请求结束回调。
+	*/
+	std::function<void(const AgentError&)>& ModelStreamCallbacks::getOnFinished() { return d->OnFinished; }
+	/*!
+		\since YSS 0.19.0
+
+		获取请求结束回调。
+	*/
+	const std::function<void(const AgentError&)>& ModelStreamCallbacks::getOnFinished() const { return d->OnFinished; }
+	/*!
+		\since YSS 0.19.0
+
+		设置请求结束回调。
+	*/
+	void ModelStreamCallbacks::setOnFinished(const std::function<void(const AgentError&)>& onFinished) { d->OnFinished = onFinished; }
+
+	/*!
+		\class YSSCore::YSSAgent::ModelClient
+		\inheaderfile YSSAgent/Execution/Models/ModelClient.h
+		\since YSS 0.19.0
+		\inmodule YSSCore
+		\brief 模型流式调用客户端的抽象接口。
+	*/
+
+	/*!
+		\fn YSSCore::YSSAgent::ModelClient::~ModelClient()
+		\since YSS 0.19.0
+
+		析构函数。
+	*/
+
+	/*!
+		\fn void YSSCore::YSSAgent::ModelClient::stream(const YSSCore::YSSAgent::ModelRequest& request, const QString& requestId, YSSCore::YSSAgent::ModelStreamCallbacks callbacks)
+		\since YSS 0.19.0
+
+		以 \a requestId 标识发起一次流式模型请求，并通过 \a callbacks 回报事件与结束状态。
+	*/
+
+	/*!
+		\fn void YSSCore::YSSAgent::ModelClient::cancel(const QString& requestId)
+		\since YSS 0.19.0
+
+		取消 \a requestId 对应的进行中请求。
+	*/
+
+
+	class HttpModelClientPrivate {
+		friend class HttpModelClient;
+	protected:
 		struct ActiveRequest {
 			std::unique_ptr<ProtocolAdapter> Adapter;
 			ModelStreamCallbacks Callbacks;
@@ -47,8 +176,8 @@ namespace YSSCore::YSSAgent {
 			}
 			active->Finalized = true;
 			Active.erase(it);
-			if (active->Callbacks.onFinished) {
-				active->Callbacks.onFinished(error);
+			if (active->Callbacks.getOnFinished()) {
+				active->Callbacks.getOnFinished()(error);
 			}
 		}
 	};
@@ -73,9 +202,26 @@ namespace YSSCore::YSSAgent {
 		}
 	}
 
-	HttpModelClient::HttpModelClient() : d(std::make_unique<Private>()) {
+	/*!
+		\class YSSCore::YSSAgent::HttpModelClient
+		\inheaderfile YSSAgent/Execution/Models/ModelClient.h
+		\since YSS 0.19.0
+		\inmodule YSSCore
+		\brief 基于 Visindigo 网络层实现 HTTP/SSE 流式请求的模型客户端。
+	*/
+	/*!
+		\since YSS 0.19.0
+
+		构造一个 HTTP 模型客户端。
+	*/
+	HttpModelClient::HttpModelClient() : d(new HttpModelClientPrivate()) {
 	}
 
+	/*!
+		\since YSS 0.19.0
+
+		析构函数。
+	*/
 	HttpModelClient::~HttpModelClient() {
 		const QStringList ids = d->Active.keys();
 		for (const QString& id : ids) {
@@ -86,14 +232,22 @@ namespace YSSCore::YSSAgent {
 			}
 		}
 		d->Active.clear();
+
+		delete d;
+		d = nullptr;
 	}
 
+	/*!
+		\since YSS 0.19.0
+
+		根据请求的绑定协议生成 HTTP 请求并以 SSE 方式消费流式响应。
+	*/
 	void HttpModelClient::stream(const ModelRequest& request, const QString& requestId, ModelStreamCallbacks callbacks) {
-		auto adapter = createProtocolAdapter(request.binding.protocol);
+		auto adapter = ProtocolAdapter::create(request.getBinding().getProtocol());
 		if (adapter == nullptr) {
-			if (callbacks.onFinished) {
-				callbacks.onFinished(AgentError::make(QStringLiteral("unsupported_protocol"),
-					QStringLiteral("Unsupported model protocol: ") + modelProtocolName(request.binding.protocol)));
+			if (callbacks.getOnFinished()) {
+				callbacks.getOnFinished()(AgentError::make(QStringLiteral("unsupported_protocol"),
+					QStringLiteral("Unsupported model protocol: ") + ModelBinding::protocolName(request.getBinding().getProtocol())));
 			}
 			return;
 		}
@@ -103,37 +257,37 @@ namespace YSSCore::YSSAgent {
 		const PreparedHttpRequest prepared = adapter->buildRequest(request);
 		Visindigo::Network::HttpCenter* center = Visindigo::Network::HttpCenter::getInstance();
 		if (center == nullptr) {
-			if (callbacks.onFinished) {
-				callbacks.onFinished(AgentError::make(QStringLiteral("no_http_center"), QStringLiteral("HttpCenter is unavailable")));
+			if (callbacks.getOnFinished()) {
+				callbacks.getOnFinished()(AgentError::make(QStringLiteral("no_http_center"), QStringLiteral("HttpCenter is unavailable")));
 			}
 			return;
 		}
-		Visindigo::Network::SSERequest httpRequest(prepared.url);
+		Visindigo::Network::SSERequest httpRequest(prepared.getUrl());
 		httpRequest.setMethod(Visindigo::Network::HttpRequest::Method::Post);
-		httpRequest.setHeader(prepared.headers);
+		httpRequest.setHeader(prepared.getHeaders());
 		httpRequest.setContentType(QStringLiteral("application/json"));
-		httpRequest.setAccept(prepared.accept);
-		httpRequest.setRawBody(prepared.body);
+		httpRequest.setAccept(prepared.getAccept());
+		httpRequest.setRawBody(prepared.getBody());
 		httpRequest.setAutoReconnect(false);
 		httpRequest.setPriority(Visindigo::Network::HttpRequest::Priority::High);
 		httpRequest.setTag(QStringLiteral("yssagent:") + requestId);
-		if (request.binding.timeoutMs > 0) {
-			httpRequest.setTimeoutMs(request.binding.timeoutMs);
+		if (request.getBinding().getTimeoutMs() > 0) {
+			httpRequest.setTimeoutMs(request.getBinding().getTimeoutMs());
 		}
 		else {
 			httpRequest.setTimeoutMs(-1);
 		}
-		if (request.binding.idleTimeoutMs > 0) {
-			httpRequest.setIdleTimeoutMs(request.binding.idleTimeoutMs);
+		if (request.getBinding().getIdleTimeoutMs() > 0) {
+			httpRequest.setIdleTimeoutMs(request.getBinding().getIdleTimeoutMs());
 		}
 		Visindigo::Network::SSEReply* reply = center->request(httpRequest);
 		if (reply == nullptr) {
-			if (callbacks.onFinished) {
-				callbacks.onFinished(AgentError::make(QStringLiteral("request_failed"), QStringLiteral("Failed to submit model request")));
+			if (callbacks.getOnFinished()) {
+				callbacks.getOnFinished()(AgentError::make(QStringLiteral("request_failed"), QStringLiteral("Failed to submit model request")));
 			}
 			return;
 		}
-		auto active = std::make_shared<Private::ActiveRequest>();
+		auto active = std::make_shared<HttpModelClientPrivate::ActiveRequest>();
 		active->Adapter = std::move(adapter);
 		active->Callbacks = std::move(callbacks);
 		active->Reply = reply;
@@ -149,11 +303,11 @@ namespace YSSCore::YSSAgent {
 				const auto active = it.value();
 				const QList<ModelStreamEvent> events = active->Adapter->consumeEvent(frame.Event, frame.Data);
 				for (const ModelStreamEvent& event : events) {
-					if (event.kind == StreamEventKind::Error && event.error.isError()) {
-						active->StreamError = event.error;
+					if (event.getKind() == ModelStreamEvent::Kind::Error && event.getError().isError()) {
+						active->StreamError = event.getError();
 					}
-					if (active->Callbacks.onEvent) {
-						active->Callbacks.onEvent(event);
+					if (active->Callbacks.getOnEvent()) {
+						active->Callbacks.getOnEvent()(event);
 					}
 				}
 				if (active->StreamError.isError()) {
@@ -174,11 +328,11 @@ namespace YSSCore::YSSAgent {
 				const auto active = it.value();
 				const QList<ModelStreamEvent> tailEvents = active->Adapter->finishStream();
 				for (const ModelStreamEvent& event : tailEvents) {
-					if (event.kind == StreamEventKind::Error && event.error.isError()) {
-						active->StreamError = event.error;
+					if (event.getKind() == ModelStreamEvent::Kind::Error && event.getError().isError()) {
+						active->StreamError = event.getError();
 					}
-					if (active->Callbacks.onEvent) {
-						active->Callbacks.onEvent(event);
+					if (active->Callbacks.getOnEvent()) {
+						active->Callbacks.getOnEvent()(event);
 					}
 				}
 				d->finalize(requestId, active->StreamError);
@@ -212,6 +366,11 @@ namespace YSSCore::YSSAgent {
 			});
 	}
 
+	/*!
+		\since YSS 0.19.0
+
+		取消指定请求并通知其结束回调。
+	*/
 	void HttpModelClient::cancel(const QString& requestId) {
 		auto it = d->Active.find(requestId);
 		if (it == d->Active.end()) {

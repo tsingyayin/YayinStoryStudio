@@ -21,7 +21,224 @@
 #include <algorithm>
 
 namespace YSSCore::YSSAgent {
-	QJsonObject parseToolArguments(const QString& argumentsJson) {
+
+	class PreparedHttpRequestPrivate {
+		friend class PreparedHttpRequest;
+	protected:
+		QUrl Url;
+		QByteArray Method = QByteArrayLiteral("POST");
+		QMap<QString, QString> Headers;
+		QByteArray Body;
+		QString Accept = QStringLiteral("text/event-stream");
+	};
+
+	/*!
+		\class YSSCore::YSSAgent::PreparedHttpRequest
+		\inheaderfile YSSAgent/Execution/Models/ProtocolAdapter.h
+		\since YSS 0.19.0
+		\inmodule YSSCore
+		\brief 协议适配器根据模型请求生成的 HTTP 请求内容。
+	*/
+
+	/*!
+		\fn YSSCore::YSSAgent::PreparedHttpRequest::PreparedHttpRequest(const YSSCore::YSSAgent::PreparedHttpRequest& other)
+		\since YSS 0.19.0
+
+		复制构造函数，基于 \a other 创建一份独立副本。
+	*/
+	/*!
+		\fn YSSCore::YSSAgent::PreparedHttpRequest::PreparedHttpRequest(YSSCore::YSSAgent::PreparedHttpRequest&& other) noexcept
+		\since YSS 0.19.0
+
+		移动构造函数，接管 \a other 的资源并将其置为空状态。
+	*/
+	/*!
+		\fn YSSCore::YSSAgent::PreparedHttpRequest& YSSCore::YSSAgent::PreparedHttpRequest::operator=(const YSSCore::YSSAgent::PreparedHttpRequest& other)
+		\since YSS 0.19.0
+
+		复制赋值运算符。
+	*/
+	/*!
+		\fn YSSCore::YSSAgent::PreparedHttpRequest& YSSCore::YSSAgent::PreparedHttpRequest::operator=(YSSCore::YSSAgent::PreparedHttpRequest&& other) noexcept
+		\since YSS 0.19.0
+
+		移动赋值运算符。
+	*/
+	/*!
+		\since YSS 0.19.0
+
+		构造一个默认的预处理的 HTTP 请求对象。
+	*/
+	PreparedHttpRequest::PreparedHttpRequest() : d(new PreparedHttpRequestPrivate()) {
+	}
+
+	/*!
+		\since YSS 0.19.0
+
+		析构函数。
+	*/
+	PreparedHttpRequest::~PreparedHttpRequest() {
+		delete d;
+		d = nullptr;
+	}
+
+	VICopyable_Impl(PreparedHttpRequest);
+	VIMoveable_Impl(PreparedHttpRequest);
+
+	/*!
+		\since YSS 0.19.0
+
+		获取请求地址。
+	*/
+	QUrl& PreparedHttpRequest::getUrl() { return d->Url; }
+	/*!
+		\since YSS 0.19.0
+
+		获取请求地址。
+	*/
+	const QUrl& PreparedHttpRequest::getUrl() const { return d->Url; }
+	/*!
+		\since YSS 0.19.0
+
+		设置请求地址。
+	*/
+	void PreparedHttpRequest::setUrl(const QUrl& url) { d->Url = url; }
+	/*!
+		\since YSS 0.19.0
+
+		获取HTTP 方法。
+	*/
+	QByteArray& PreparedHttpRequest::getMethod() { return d->Method; }
+	/*!
+		\since YSS 0.19.0
+
+		获取HTTP 方法。
+	*/
+	const QByteArray& PreparedHttpRequest::getMethod() const { return d->Method; }
+	/*!
+		\since YSS 0.19.0
+
+		设置HTTP 方法。
+	*/
+	void PreparedHttpRequest::setMethod(const QByteArray& method) { d->Method = method; }
+	/*!
+		\since YSS 0.19.0
+
+		获取请求头集合。
+	*/
+	QMap<QString, QString>& PreparedHttpRequest::getHeaders() { return d->Headers; }
+	/*!
+		\since YSS 0.19.0
+
+		获取请求头集合。
+	*/
+	const QMap<QString, QString>& PreparedHttpRequest::getHeaders() const { return d->Headers; }
+	/*!
+		\since YSS 0.19.0
+
+		设置请求头集合。
+	*/
+	void PreparedHttpRequest::setHeaders(const QMap<QString, QString>& headers) { d->Headers = headers; }
+	/*!
+		\since YSS 0.19.0
+
+		获取请求体。
+	*/
+	QByteArray& PreparedHttpRequest::getBody() { return d->Body; }
+	/*!
+		\since YSS 0.19.0
+
+		获取请求体。
+	*/
+	const QByteArray& PreparedHttpRequest::getBody() const { return d->Body; }
+	/*!
+		\since YSS 0.19.0
+
+		设置请求体。
+	*/
+	void PreparedHttpRequest::setBody(const QByteArray& body) { d->Body = body; }
+	/*!
+		\since YSS 0.19.0
+
+		获取Accept 请求头。
+	*/
+	QString& PreparedHttpRequest::getAccept() { return d->Accept; }
+	/*!
+		\since YSS 0.19.0
+
+		获取Accept 请求头。
+	*/
+	const QString& PreparedHttpRequest::getAccept() const { return d->Accept; }
+	/*!
+		\since YSS 0.19.0
+
+		设置Accept 请求头。
+	*/
+	void PreparedHttpRequest::setAccept(const QString& accept) { d->Accept = accept; }
+
+	/*!
+		\class YSSCore::YSSAgent::ProtocolAdapter
+		\inheaderfile YSSAgent/Execution/Models/ProtocolAdapter.h
+		\since YSS 0.19.0
+		\inmodule YSSCore
+		\brief 将统一的模型请求转换为各厂商协议格式的适配器接口。
+	*/
+
+	/*!
+		\fn YSSCore::YSSAgent::ProtocolAdapter::~ProtocolAdapter()
+		\since YSS 0.19.0
+
+		析构函数。
+	*/
+
+	/*!
+		\fn YSSCore::YSSAgent::ModelBinding::Protocol YSSCore::YSSAgent::ProtocolAdapter::getProtocol() const
+		\since YSS 0.19.0
+
+		返回该适配器处理的模型协议类型。
+	*/
+
+	/*!
+		\fn YSSCore::YSSAgent::PreparedHttpRequest YSSCore::YSSAgent::ProtocolAdapter::buildRequest(const YSSCore::YSSAgent::ModelRequest& request) const
+		\since YSS 0.19.0
+
+		根据 \a request 生成对应协议的 HTTP 请求。
+	*/
+
+	/*!
+		\fn void YSSCore::YSSAgent::ProtocolAdapter::reset()
+		\since YSS 0.19.0
+
+		清空适配器在多次事件解析之间保留的临时状态。
+	*/
+
+	/*!
+		\fn QList<YSSCore::YSSAgent::ModelStreamEvent> YSSCore::YSSAgent::ProtocolAdapter::consumeEvent(const QString& eventName, const QByteArray& data)
+		\since YSS 0.19.0
+
+		消费一个 SSE 事件并返回其对应的模型流事件列表。
+	*/
+
+	/*!
+		\fn QList<YSSCore::YSSAgent::ModelStreamEvent> YSSCore::YSSAgent::ProtocolAdapter::finishStream()
+		\since YSS 0.19.0
+
+		在流结束时冲刷剩余状态并返回尾部事件。
+	*/
+
+	/*!
+		\fn YSSCore::YSSAgent::AgentError YSSCore::YSSAgent::ProtocolAdapter::parseHttpError(qint32 statusCode, const QByteArray& responseBody) const
+		\since YSS 0.19.0
+
+		将非成功 HTTP 响应解析为结构化的 AgentError。
+	*/
+
+	/*!
+		\since YSS 0.19.0
+
+		将模型给出的参数 JSON 文本解析为对象；解析失败时返回空对象。
+	*/
+	QJsonObject ProtocolAdapter::parseToolArguments(const QString& argumentsJson) {
 		const QString trimmed = argumentsJson.trimmed();
 		if (trimmed.isEmpty()) {
 			return QJsonObject();
@@ -30,7 +247,12 @@ namespace YSSCore::YSSAgent {
 		return document.isObject() ? document.object() : QJsonObject();
 	}
 
-	QString compactJson(const QJsonObject& object) {
+	/*!
+		\since YSS 0.19.0
+
+		将 JSON 对象序列化为单行紧凑文本。
+	*/
+	QString ProtocolAdapter::compactJson(const QJsonObject& object) {
 		return QString::fromUtf8(QJsonDocument(object).toJson(QJsonDocument::Compact));
 	}
 
@@ -68,14 +290,14 @@ namespace YSSCore::YSSAgent {
 		}
 
 		void applyCommonParameters(QJsonObject& body, const ModelRequest& request) {
-			const ModelBinding& binding = request.binding;
-			const double temperature = request.temperature >= 0 ? request.temperature : binding.temperature;
+			const ModelBinding& binding = request.getBinding();
+			const double temperature = request.getTemperature() >= 0 ? request.getTemperature() : binding.getTemperature();
 			if (temperature >= 0) {
 				body.insert(QStringLiteral("temperature"), temperature);
 			}
-			qint32 maxTokens = request.maxOutputTokens > 0 ? request.maxOutputTokens : binding.maxOutputTokens;
+			qint32 maxTokens = request.getMaxOutputTokens() > 0 ? request.getMaxOutputTokens() : binding.getMaxOutputTokens();
 			if (maxTokens <= 0) {
-				maxTokens = binding.defaultMaxOutputTokens;
+				maxTokens = binding.getDefaultMaxOutputTokens();
 			}
 			if (maxTokens > 0) {
 				body.insert(QStringLiteral("max_tokens"), maxTokens);
@@ -83,15 +305,15 @@ namespace YSSCore::YSSAgent {
 		}
 
 		QString effectiveReasoningEffort(const ModelRequest& request) {
-			const QString value = !request.reasoningEffort.trimmed().isEmpty()
-				? request.reasoningEffort : request.binding.reasoningEffort;
-			return normalizeReasoningEffortValue(value);
+			const QString value = !request.getReasoningEffort().trimmed().isEmpty()
+				? request.getReasoningEffort() : request.getBinding().getReasoningEffort();
+			return ModelBinding::normalizeReasoningEffortValue(value);
 		}
 
 		QString effectiveServiceTier(const ModelRequest& request) {
-			const QString value = !request.serviceTier.trimmed().isEmpty()
-				? request.serviceTier : request.binding.serviceTier;
-			return normalizeServiceTierValue(value);
+			const QString value = !request.getServiceTier().trimmed().isEmpty()
+				? request.getServiceTier() : request.getBinding().getServiceTier();
+			return ModelBinding::normalizeServiceTierValue(value);
 		}
 
 		void applyReasoningEffort(QJsonObject& body, const ModelRequest& request,
@@ -100,10 +322,10 @@ namespace YSSCore::YSSAgent {
 			if (effort.isEmpty()) {
 				return;
 			}
-			const ReasoningEffortFormat format = effectiveReasoningEffortFormat(request.binding.protocol,
-				request.binding.reasoningEffortFormat);
+			const ModelBinding::ReasoningEffortFormat format = ModelBinding::effectiveReasoningEffortFormat(request.getBinding().getProtocol(),
+				request.getBinding().getReasoningEffortFormat());
 			switch (format) {
-			case ReasoningEffortFormat::Gemini:
+			case ModelBinding::ReasoningEffortFormat::Gemini:
 				if (generationConfig != nullptr) {
 					QJsonObject thinking = generationConfig->value(QStringLiteral("thinkingConfig")).toObject();
 					thinking.insert(QStringLiteral("thinkingLevel"), effort);
@@ -111,14 +333,14 @@ namespace YSSCore::YSSAgent {
 					generationConfig->insert(QStringLiteral("thinkingConfig"), thinking);
 				}
 				break;
-			case ReasoningEffortFormat::Responses: {
+			case ModelBinding::ReasoningEffortFormat::Responses: {
 				QJsonObject reasoning = body.value(QStringLiteral("reasoning")).toObject();
 				reasoning.insert(QStringLiteral("effort"), effort);
 				body.insert(QStringLiteral("reasoning"), reasoning);
 				break;
 			}
-			case ReasoningEffortFormat::ChatCompletions:
-			case ReasoningEffortFormat::Auto:
+			case ModelBinding::ReasoningEffortFormat::ChatCompletions:
+			case ModelBinding::ReasoningEffortFormat::Auto:
 			default:
 				body.insert(QStringLiteral("reasoning_effort"), effort);
 				break;
@@ -126,8 +348,8 @@ namespace YSSCore::YSSAgent {
 		}
 
 		void applyServiceTier(QJsonObject& body, const ModelRequest& request) {
-			if (request.binding.protocol != ModelProtocol::OpenAIChatCompletions
-				&& request.binding.protocol != ModelProtocol::OpenAIResponses) {
+			if (request.getBinding().getProtocol() != ModelBinding::Protocol::OpenAIChatCompletions
+				&& request.getBinding().getProtocol() != ModelBinding::Protocol::OpenAIResponses) {
 				return;
 			}
 			const QString tier = effectiveServiceTier(request);
@@ -138,13 +360,13 @@ namespace YSSCore::YSSAgent {
 
 		QString combineSystemPrompt(const ModelRequest& request, QList<ChatMessage>& nonSystem) {
 			QStringList parts;
-			if (!request.systemPrompt.trimmed().isEmpty()) {
-				parts.append(request.systemPrompt.trimmed());
+			if (!request.getSystemPrompt().trimmed().isEmpty()) {
+				parts.append(request.getSystemPrompt().trimmed());
 			}
-			for (const ChatMessage& message : request.messages) {
-				if (message.role == MessageRole::System) {
-					if (!message.content.trimmed().isEmpty()) {
-						parts.append(message.content.trimmed());
+			for (const ChatMessage& message : request.getMessages()) {
+				if (message.getRole() == ChatMessage::Role::System) {
+					if (!message.getContent().trimmed().isEmpty()) {
+						parts.append(message.getContent().trimmed());
 					}
 				}
 				else {
@@ -155,27 +377,27 @@ namespace YSSCore::YSSAgent {
 		}
 
 		void applyHeaders(PreparedHttpRequest& prepared, const ModelBinding& binding) {
-			prepared.headers.insert(QStringLiteral("Content-Type"), QStringLiteral("application/json"));
-			prepared.headers.insert(QStringLiteral("Accept"), QStringLiteral("text/event-stream"));
-			for (auto it = binding.headers.constBegin(); it != binding.headers.constEnd(); ++it) {
-				prepared.headers.insert(it.key(), it.value());
+			prepared.getHeaders().insert(QStringLiteral("Content-Type"), QStringLiteral("application/json"));
+			prepared.getHeaders().insert(QStringLiteral("Accept"), QStringLiteral("text/event-stream"));
+			for (auto it = binding.getHeaders().constBegin(); it != binding.getHeaders().constEnd(); ++it) {
+				prepared.getHeaders().insert(it.key(), it.value());
 			}
 		}
 
 		void applyExtraParameters(QJsonObject& body, const ModelRequest& request) {
-			for (auto it = request.binding.extraBody.constBegin(); it != request.binding.extraBody.constEnd(); ++it) {
+			for (auto it = request.getBinding().getExtraBody().constBegin(); it != request.getBinding().getExtraBody().constEnd(); ++it) {
 				body.insert(it.key(), it.value());
 			}
-			for (auto it = request.extraParameters.constBegin(); it != request.extraParameters.constEnd(); ++it) {
+			for (auto it = request.getExtraParameters().constBegin(); it != request.getExtraParameters().constEnd(); ++it) {
 				body.insert(it.key(), it.value());
 			}
 		}
 
 		QJsonArray toolSchemaToOpenAI(const ToolSchema& schema) {
 			QJsonObject function;
-			function.insert(QStringLiteral("name"), schema.name);
-			function.insert(QStringLiteral("description"), schema.description);
-			function.insert(QStringLiteral("parameters"), schema.parametersSchema);
+			function.insert(QStringLiteral("name"), schema.getName());
+			function.insert(QStringLiteral("description"), schema.getDescription());
+			function.insert(QStringLiteral("parameters"), schema.getParametersSchema());
 			QJsonObject entry;
 			entry.insert(QStringLiteral("type"), QStringLiteral("function"));
 			entry.insert(QStringLiteral("function"), function);
@@ -186,7 +408,7 @@ namespace YSSCore::YSSAgent {
 			const QString code = errorObject.value(QStringLiteral("type")).toString(
 				errorObject.value(QStringLiteral("code")).toString(QStringLiteral("api_error")));
 			const QString message = errorObject.value(QStringLiteral("message")).toString();
-			const QString detail = compactJson(errorObject);
+			const QString detail = ProtocolAdapter::compactJson(errorObject);
 			const bool retryable = httpStatus == 408 || httpStatus == 429 || httpStatus >= 500;
 			return AgentError::make(code.isEmpty() ? QStringLiteral("api_error") : code,
 				message.isEmpty() ? QStringLiteral("Model API returned an error") : message, detail, httpStatus, retryable);
@@ -215,53 +437,53 @@ namespace YSSCore::YSSAgent {
 				bodyText, statusCode, statusCode == 408 || statusCode == 429 || statusCode >= 500);
 		}
 
-		FinishReason mapOpenAIFinishReason(const QString& value) {
-			if (value == QStringLiteral("length")) return FinishReason::Length;
-			if (value == QStringLiteral("tool_calls") || value == QStringLiteral("function_call")) return FinishReason::ToolCalls;
-			if (value == QStringLiteral("content_filter")) return FinishReason::ContentFilter;
-			if (value == QStringLiteral("stop")) return FinishReason::Stop;
-			return FinishReason::Unknown;
+		ModelStreamEvent::FinishReason mapOpenAIFinishReason(const QString& value) {
+			if (value == QStringLiteral("length")) return ModelStreamEvent::FinishReason::Length;
+			if (value == QStringLiteral("tool_calls") || value == QStringLiteral("function_call")) return ModelStreamEvent::FinishReason::ToolCalls;
+			if (value == QStringLiteral("content_filter")) return ModelStreamEvent::FinishReason::ContentFilter;
+			if (value == QStringLiteral("stop")) return ModelStreamEvent::FinishReason::Stop;
+			return ModelStreamEvent::FinishReason::Unknown;
 		}
 
 		TokenUsage parseOpenAIUsage(const QJsonObject& usageObject) {
 			TokenUsage usage;
-			usage.inputTokens = static_cast<qint64>(usageObject.value(QStringLiteral("prompt_tokens")).toDouble(0));
-			usage.outputTokens = static_cast<qint64>(usageObject.value(QStringLiteral("completion_tokens")).toDouble(0));
-			usage.totalTokens = static_cast<qint64>(usageObject.value(QStringLiteral("total_tokens")).toDouble(0));
+			usage.getInputTokens() = static_cast<qint64>(usageObject.value(QStringLiteral("prompt_tokens")).toDouble(0));
+			usage.getOutputTokens() = static_cast<qint64>(usageObject.value(QStringLiteral("completion_tokens")).toDouble(0));
+			usage.getTotalTokens() = static_cast<qint64>(usageObject.value(QStringLiteral("total_tokens")).toDouble(0));
 			const QJsonObject details = usageObject.value(QStringLiteral("completion_tokens_details")).toObject();
-			usage.reasoningTokens = static_cast<qint64>(details.value(QStringLiteral("reasoning_tokens")).toDouble(0));
-			if (usage.totalTokens == 0) {
-				usage.totalTokens = usage.inputTokens + usage.outputTokens;
+			usage.getReasoningTokens() = static_cast<qint64>(details.value(QStringLiteral("reasoning_tokens")).toDouble(0));
+			if (usage.getTotalTokens() == 0) {
+				usage.getTotalTokens() = usage.getInputTokens() + usage.getOutputTokens();
 			}
 			return usage;
 		}
 
 		TokenUsage parseResponsesUsage(const QJsonObject& usageObject) {
 			TokenUsage usage;
-			usage.inputTokens = static_cast<qint64>(usageObject.value(QStringLiteral("input_tokens")).toDouble(0));
-			usage.outputTokens = static_cast<qint64>(usageObject.value(QStringLiteral("output_tokens")).toDouble(0));
-			usage.totalTokens = static_cast<qint64>(usageObject.value(QStringLiteral("total_tokens")).toDouble(0));
+			usage.getInputTokens() = static_cast<qint64>(usageObject.value(QStringLiteral("input_tokens")).toDouble(0));
+			usage.getOutputTokens() = static_cast<qint64>(usageObject.value(QStringLiteral("output_tokens")).toDouble(0));
+			usage.getTotalTokens() = static_cast<qint64>(usageObject.value(QStringLiteral("total_tokens")).toDouble(0));
 			const QJsonObject details = usageObject.value(QStringLiteral("output_tokens_details")).toObject();
-			usage.reasoningTokens = static_cast<qint64>(details.value(QStringLiteral("reasoning_tokens")).toDouble(0));
-			if (usage.totalTokens == 0) {
-				usage.totalTokens = usage.inputTokens + usage.outputTokens;
+			usage.getReasoningTokens() = static_cast<qint64>(details.value(QStringLiteral("reasoning_tokens")).toDouble(0));
+			if (usage.getTotalTokens() == 0) {
+				usage.getTotalTokens() = usage.getInputTokens() + usage.getOutputTokens();
 			}
 			return usage;
 		}
 
 		struct ToolCallAccumulator {
-			qint32 index = -1;
-			QString id;
-			QString name;
-			QString arguments;
-			bool started = false;
-			bool finished = false;
+			qint32 Index = -1;
+			QString Id;
+			QString Name;
+			QString Arguments;
+			bool Started = false;
+			bool Finished = false;
 		};
 
-		QString defaultMimeTypeForKind(ContentAttachmentKind kind) {
+		QString defaultMimeTypeForKind(ContentAttachment::Kind kind) {
 			switch (kind) {
-			case ContentAttachmentKind::Image: return QStringLiteral("image/png");
-			case ContentAttachmentKind::Audio: return QStringLiteral("audio/mpeg");
+			case ContentAttachment::Kind::Image: return QStringLiteral("image/png");
+			case ContentAttachment::Kind::Audio: return QStringLiteral("audio/mpeg");
 			default: return QStringLiteral("application/octet-stream");
 			}
 		}
@@ -314,12 +536,12 @@ namespace YSSCore::YSSAgent {
 		}
 
 		QString effectiveAttachmentMimeType(const ContentAttachment& attachment) {
-			return attachment.mimeType.trimmed().isEmpty() ? defaultMimeTypeForKind(attachment.kind) : attachment.mimeType.trimmed();
+			return attachment.getMimeType().trimmed().isEmpty() ? defaultMimeTypeForKind(attachment.getKind()) : attachment.getMimeType().trimmed();
 		}
 
 		ContentAttachment imageAttachmentFromUrlValue(const QJsonValue& value) {
 			ContentAttachment attachment;
-			attachment.kind = ContentAttachmentKind::Image;
+			attachment.getKind() = ContentAttachment::Kind::Image;
 			QString url;
 			if (value.isString()) {
 				url = value.toString();
@@ -334,20 +556,20 @@ namespace YSSCore::YSSAgent {
 					url = object.value(QStringLiteral("url")).toString();
 				}
 				else if (object.contains(QStringLiteral("b64_json"))) {
-					attachment.dataBase64 = object.value(QStringLiteral("b64_json")).toString();
-					attachment.mimeType = QStringLiteral("image/png");
-					attachment.fileName = QStringLiteral("generated_image.png");
+					attachment.getDataBase64() = object.value(QStringLiteral("b64_json")).toString();
+					attachment.getMimeType() = QStringLiteral("image/png");
+					attachment.getFileName() = QStringLiteral("generated_image.png");
 					return attachment;
 				}
 			}
-			parseDataUrl(url, &attachment.mimeType, &attachment.dataBase64);
-			if (attachment.dataBase64.isEmpty()) {
+			parseDataUrl(url, &attachment.getMimeType(), &attachment.getDataBase64());
+			if (attachment.getDataBase64().isEmpty()) {
 				return ContentAttachment();
 			}
-			if (attachment.mimeType.isEmpty()) {
-				attachment.mimeType = QStringLiteral("image/png");
+			if (attachment.getMimeType().isEmpty()) {
+				attachment.getMimeType() = QStringLiteral("image/png");
 			}
-			attachment.fileName = QStringLiteral("generated_image.") + fileExtensionForMimeType(attachment.mimeType);
+			attachment.getFileName() = QStringLiteral("generated_image.") + fileExtensionForMimeType(attachment.getMimeType());
 			return attachment;
 		}
 
@@ -356,19 +578,19 @@ namespace YSSCore::YSSAgent {
 				return;
 			}
 			const QString mime = effectiveAttachmentMimeType(attachment);
-			if (attachment.kind == ContentAttachmentKind::Image) {
+			if (attachment.getKind() == ContentAttachment::Kind::Image) {
 				QJsonObject imageUrl;
-				imageUrl.insert(QStringLiteral("url"), attachment.dataUri());
+				imageUrl.insert(QStringLiteral("url"), attachment.getDataUri());
 				QJsonObject part;
 				part.insert(QStringLiteral("type"), QStringLiteral("image_url"));
 				part.insert(QStringLiteral("image_url"), imageUrl);
 				parts.append(part);
 			}
-			else if (attachment.kind == ContentAttachmentKind::Document) {
+			else if (attachment.getKind() == ContentAttachment::Kind::Document) {
 				QJsonObject file;
-				file.insert(QStringLiteral("filename"), attachment.fileName.isEmpty()
-					? QStringLiteral("document.") + fileExtensionForMimeType(mime) : attachment.fileName);
-				file.insert(QStringLiteral("file_data"), attachment.dataUri());
+				file.insert(QStringLiteral("filename"), attachment.getFileName().isEmpty()
+					? QStringLiteral("document.") + fileExtensionForMimeType(mime) : attachment.getFileName());
+				file.insert(QStringLiteral("file_data"), attachment.getDataUri());
 				QJsonObject part;
 				part.insert(QStringLiteral("type"), QStringLiteral("file"));
 				part.insert(QStringLiteral("file"), file);
@@ -381,18 +603,18 @@ namespace YSSCore::YSSAgent {
 				return;
 			}
 			const QString mime = effectiveAttachmentMimeType(attachment);
-			if (attachment.kind == ContentAttachmentKind::Image) {
+			if (attachment.getKind() == ContentAttachment::Kind::Image) {
 				QJsonObject part;
 				part.insert(QStringLiteral("type"), QStringLiteral("input_image"));
-				part.insert(QStringLiteral("image_url"), attachment.dataUri());
+				part.insert(QStringLiteral("image_url"), attachment.getDataUri());
 				parts.append(part);
 			}
-			else if (attachment.kind == ContentAttachmentKind::Document) {
+			else if (attachment.getKind() == ContentAttachment::Kind::Document) {
 				QJsonObject part;
 				part.insert(QStringLiteral("type"), QStringLiteral("input_file"));
-				part.insert(QStringLiteral("filename"), attachment.fileName.isEmpty()
-					? QStringLiteral("document.") + fileExtensionForMimeType(mime) : attachment.fileName);
-				part.insert(QStringLiteral("file_data"), attachment.dataUri());
+				part.insert(QStringLiteral("filename"), attachment.getFileName().isEmpty()
+					? QStringLiteral("document.") + fileExtensionForMimeType(mime) : attachment.getFileName());
+				part.insert(QStringLiteral("file_data"), attachment.getDataUri());
 				parts.append(part);
 			}
 		}
@@ -401,37 +623,37 @@ namespace YSSCore::YSSAgent {
 			if (!attachment.isValid()) {
 				return;
 			}
-			if (attachment.kind == ContentAttachmentKind::Audio) {
+			if (attachment.getKind() == ContentAttachment::Kind::Audio) {
 				return;
 			}
 			const QString mime = effectiveAttachmentMimeType(attachment);
 			QJsonObject inlineData;
 			inlineData.insert(QStringLiteral("mimeType"), mime);
-			inlineData.insert(QStringLiteral("data"), attachment.dataBase64);
+			inlineData.insert(QStringLiteral("data"), attachment.getDataBase64());
 			QJsonObject part;
 			part.insert(QStringLiteral("inlineData"), inlineData);
 			parts.append(part);
 		}
 
 		QString audioMimeTypeForBinding(const ModelBinding& binding) {
-			return mimeTypeForAudioFormat(binding.audioFormat.trimmed().isEmpty()
-				? QStringLiteral("mp3") : binding.audioFormat.trimmed());
+			return mimeTypeForAudioFormat(binding.getAudioFormat().trimmed().isEmpty()
+				? QStringLiteral("mp3") : binding.getAudioFormat().trimmed());
 		}
 
 		QString audioFormatForBinding(const ModelBinding& binding) {
-			return binding.audioFormat.trimmed().isEmpty() ? QStringLiteral("mp3") : binding.audioFormat.trimmed();
+			return binding.getAudioFormat().trimmed().isEmpty() ? QStringLiteral("mp3") : binding.getAudioFormat().trimmed();
 		}
 
 		QString audioVoiceForBinding(const ModelBinding& binding) {
-			return binding.audioVoice.trimmed().isEmpty() ? QStringLiteral("alloy") : binding.audioVoice.trimmed();
+			return binding.getAudioVoice().trimmed().isEmpty() ? QStringLiteral("alloy") : binding.getAudioVoice().trimmed();
 		}
 
 		ContentAttachment builtAudioAttachment(const QByteArray& bytes, const QString& mimeType) {
 			ContentAttachment attachment;
-			attachment.kind = ContentAttachmentKind::Audio;
-			attachment.mimeType = mimeType;
-			attachment.dataBase64 = QString::fromLatin1(bytes.toBase64());
-			attachment.fileName = QStringLiteral("generated_audio.") + fileExtensionForMimeType(mimeType);
+			attachment.getKind() = ContentAttachment::Kind::Audio;
+			attachment.getMimeType() = mimeType;
+			attachment.getDataBase64() = QString::fromLatin1(bytes.toBase64());
+			attachment.getFileName() = QStringLiteral("generated_audio.") + fileExtensionForMimeType(mimeType);
 			return attachment;
 		}
 	}
@@ -441,37 +663,37 @@ namespace YSSCore::YSSAgent {
 	// ---------------------------------------------------------------------
 	class OpenAIChatAdapter : public ProtocolAdapter {
 	public:
-		ModelProtocol protocol() const override {
-			return ModelProtocol::OpenAIChatCompletions;
+		virtual ModelBinding::Protocol getProtocol() const override {
+			return ModelBinding::Protocol::OpenAIChatCompletions;
 		}
 
-		PreparedHttpRequest buildRequest(const ModelRequest& request) const override {
+		virtual PreparedHttpRequest buildRequest(const ModelRequest& request) const override {
 			PreparedHttpRequest prepared;
-			QString base = request.binding.baseUrl;
-			if (!request.binding.endpointOverride.isEmpty()) {
-				prepared.url = withQuery(QUrl(request.binding.endpointOverride), request.binding.query);
+			QString base = request.getBinding().getBaseUrl();
+			if (!request.getBinding().getEndpointOverride().isEmpty()) {
+				prepared.getUrl() = withQuery(QUrl(request.getBinding().getEndpointOverride()), request.getBinding().getQuery());
 			}
 			else {
-				prepared.url = withQuery(QUrl(appendEndpointPath(base, QStringLiteral("/chat/completions"))), request.binding.query);
+				prepared.getUrl() = withQuery(QUrl(appendEndpointPath(base, QStringLiteral("/chat/completions"))), request.getBinding().getQuery());
 			}
-			if (request.binding.protocol == ModelProtocol::OpenAIChatCompletions && !request.binding.apiKey.isEmpty()) {
-				prepared.headers.insert(QStringLiteral("Authorization"), QStringLiteral("Bearer ") + request.binding.apiKey);
+			if (request.getBinding().getProtocol() == ModelBinding::Protocol::OpenAIChatCompletions && !request.getBinding().getApiKey().isEmpty()) {
+				prepared.getHeaders().insert(QStringLiteral("Authorization"), QStringLiteral("Bearer ") + request.getBinding().getApiKey());
 			}
-			applyHeaders(prepared, request.binding);
+			applyHeaders(prepared, request.getBinding());
 			QJsonObject body;
 			applyCommonParameters(body, request);
 			applyReasoningEffort(body, request);
 			applyServiceTier(body, request);
-			body.insert(QStringLiteral("model"), request.binding.modelName);
+			body.insert(QStringLiteral("model"), request.getBinding().getModelName());
 			body.insert(QStringLiteral("stream"), true);
-			if (request.binding.supportsAudioOutput()) {
+			if (request.getBinding().supportsAudioOutput()) {
 				QJsonArray modalities;
 				modalities.append(QStringLiteral("text"));
 				modalities.append(QStringLiteral("audio"));
 				body.insert(QStringLiteral("modalities"), modalities);
 				QJsonObject audio;
-				audio.insert(QStringLiteral("voice"), audioVoiceForBinding(request.binding));
-				audio.insert(QStringLiteral("format"), audioFormatForBinding(request.binding));
+				audio.insert(QStringLiteral("voice"), audioVoiceForBinding(request.getBinding()));
+				audio.insert(QStringLiteral("format"), audioFormatForBinding(request.getBinding()));
 				body.insert(QStringLiteral("audio"), audio);
 			}
 			QList<ChatMessage> nonSystem;
@@ -485,22 +707,22 @@ namespace YSSCore::YSSAgent {
 			}
 			for (const ChatMessage& message : nonSystem) {
 				QJsonObject entry;
-				if (message.role == MessageRole::Assistant) {
+				if (message.getRole() == ChatMessage::Role::Assistant) {
 					entry.insert(QStringLiteral("role"), QStringLiteral("assistant"));
-					if (message.content.isEmpty() && !message.toolCalls.isEmpty()) {
+					if (message.getContent().isEmpty() && !message.getToolCalls().isEmpty()) {
 						entry.insert(QStringLiteral("content"), QJsonValue::Null);
 					}
 					else {
-						entry.insert(QStringLiteral("content"), message.content);
+						entry.insert(QStringLiteral("content"), message.getContent());
 					}
-					if (!message.toolCalls.isEmpty()) {
+					if (!message.getToolCalls().isEmpty()) {
 						QJsonArray calls;
-						for (const ToolCall& call : message.toolCalls) {
+						for (const ToolCall& call : message.getToolCalls()) {
 							QJsonObject function;
-							function.insert(QStringLiteral("name"), call.name);
-							function.insert(QStringLiteral("arguments"), call.argumentsJson.isEmpty() ? QStringLiteral("{}") : call.argumentsJson);
+							function.insert(QStringLiteral("name"), call.getName());
+							function.insert(QStringLiteral("arguments"), call.getArgumentsJson().isEmpty() ? QStringLiteral("{}") : call.getArgumentsJson());
 							QJsonObject callObject;
-							callObject.insert(QStringLiteral("id"), call.id);
+							callObject.insert(QStringLiteral("id"), call.getId());
 							callObject.insert(QStringLiteral("type"), QStringLiteral("function"));
 							callObject.insert(QStringLiteral("function"), function);
 							calls.append(callObject);
@@ -508,25 +730,25 @@ namespace YSSCore::YSSAgent {
 						entry.insert(QStringLiteral("tool_calls"), calls);
 					}
 				}
-				else if (message.role == MessageRole::Tool) {
+				else if (message.getRole() == ChatMessage::Role::Tool) {
 					entry.insert(QStringLiteral("role"), QStringLiteral("tool"));
-					entry.insert(QStringLiteral("tool_call_id"), message.toolCallId);
-					entry.insert(QStringLiteral("content"), message.content);
+					entry.insert(QStringLiteral("tool_call_id"), message.getToolCallId());
+					entry.insert(QStringLiteral("content"), message.getContent());
 				}
 				else {
 					entry.insert(QStringLiteral("role"), QStringLiteral("user"));
-					if (message.attachments.isEmpty()) {
-						entry.insert(QStringLiteral("content"), message.content);
+					if (message.getAttachments().isEmpty()) {
+						entry.insert(QStringLiteral("content"), message.getContent());
 					}
 					else {
 						QJsonArray parts;
-						if (!message.content.isEmpty()) {
+						if (!message.getContent().isEmpty()) {
 							QJsonObject textPart;
 							textPart.insert(QStringLiteral("type"), QStringLiteral("text"));
-							textPart.insert(QStringLiteral("text"), message.content);
+							textPart.insert(QStringLiteral("text"), message.getContent());
 							parts.append(textPart);
 						}
-						for (const ContentAttachment& attachment : message.attachments) {
+						for (const ContentAttachment& attachment : message.getAttachments()) {
 							appendMediaPartForOpenAIChat(parts, attachment);
 						}
 						entry.insert(QStringLiteral("content"), parts);
@@ -535,14 +757,14 @@ namespace YSSCore::YSSAgent {
 				messages.append(entry);
 			}
 			body.insert(QStringLiteral("messages"), messages);
-			if (!request.tools.isEmpty()) {
+			if (!request.getTools().isEmpty()) {
 				QJsonArray tools;
-				for (const ToolSchema& schema : request.tools) {
+				for (const ToolSchema& schema : request.getTools()) {
 					const QJsonObject entry;
 					QJsonObject function;
-					function.insert(QStringLiteral("name"), schema.name);
-					function.insert(QStringLiteral("description"), schema.description);
-					function.insert(QStringLiteral("parameters"), schema.parametersSchema);
+					function.insert(QStringLiteral("name"), schema.getName());
+					function.insert(QStringLiteral("description"), schema.getDescription());
+					function.insert(QStringLiteral("parameters"), schema.getParametersSchema());
 					QJsonObject toolObject;
 					toolObject.insert(QStringLiteral("type"), QStringLiteral("function"));
 					toolObject.insert(QStringLiteral("function"), function);
@@ -551,20 +773,20 @@ namespace YSSCore::YSSAgent {
 				body.insert(QStringLiteral("tools"), tools);
 			}
 			applyExtraParameters(body, request);
-			prepared.body = QJsonDocument(body).toJson(QJsonDocument::Compact);
+			prepared.getBody() = QJsonDocument(body).toJson(QJsonDocument::Compact);
 			return prepared;
 		}
 
-		void reset() override {
+		virtual void reset() override {
 			ToolCalls.clear();
-			Finish = FinishReason::Unknown;
+			Finish = ModelStreamEvent::FinishReason::Unknown;
 			SawDone = false;
 			StreamError = AgentError();
 			AudioBytes.clear();
 			AudioMimeType.clear();
 		}
 
-		QList<ModelStreamEvent> consumeEvent(const QString&, const QByteArray& data) override {
+		virtual QList<ModelStreamEvent> consumeEvent(const QString&, const QByteArray& data) override {
 			QList<ModelStreamEvent> events;
 			const QByteArray payload = data.trimmed();
 			if (payload.isEmpty()) {
@@ -629,23 +851,23 @@ namespace YSSCore::YSSAgent {
 				const QJsonObject callObject = callValue.toObject();
 				const qint32 index = callObject.value(QStringLiteral("index")).toInteger(static_cast<qint64>(ToolCalls.size()));
 				ToolCallAccumulator& accumulator = ToolCalls[index];
-				accumulator.index = index;
+				accumulator.Index = index;
 				const QString id = callObject.value(QStringLiteral("id")).toString();
 				if (!id.isEmpty()) {
-					accumulator.id = id;
+					accumulator.Id = id;
 				}
 				const QJsonObject function = callObject.value(QStringLiteral("function")).toObject();
 				const QString name = function.value(QStringLiteral("name")).toString();
 				if (!name.isEmpty()) {
-					accumulator.name += name;
+					accumulator.Name += name;
 				}
-				if (!accumulator.started) {
-					accumulator.started = true;
-					events.append(ModelStreamEvent::toolStarted(index, accumulator.id, accumulator.name));
+				if (!accumulator.Started) {
+					accumulator.Started = true;
+					events.append(ModelStreamEvent::toolStarted(index, accumulator.Id, accumulator.Name));
 				}
 				const QString argumentsDelta = function.value(QStringLiteral("arguments")).toString();
 				if (!argumentsDelta.isEmpty()) {
-					accumulator.arguments += argumentsDelta;
+					accumulator.Arguments += argumentsDelta;
 					events.append(ModelStreamEvent::toolArgumentsDelta(index, argumentsDelta));
 				}
 			}
@@ -656,27 +878,27 @@ namespace YSSCore::YSSAgent {
 			return events;
 		}
 
-		QList<ModelStreamEvent> finishStream() override {
+		virtual QList<ModelStreamEvent> finishStream() override {
 			QList<ModelStreamEvent> events;
 			if (StreamError.isError()) {
 				events.append(ModelStreamEvent::errorEvent(StreamError));
 				return events;
 			}
-			FinishReason reason = Finish;
-			if (reason == FinishReason::Unknown) {
+			ModelStreamEvent::FinishReason reason = Finish;
+			if (reason == ModelStreamEvent::FinishReason::Unknown) {
 				if (!SawDone) {
 					StreamError = AgentError::make(QStringLiteral("incomplete_stream"),
 						QStringLiteral("Model stream ended before completion was confirmed"));
 					events.append(ModelStreamEvent::errorEvent(StreamError));
 					return events;
 				}
-				reason = ToolCalls.isEmpty() ? FinishReason::Stop : FinishReason::ToolCalls;
+				reason = ToolCalls.isEmpty() ? ModelStreamEvent::FinishReason::Stop : ModelStreamEvent::FinishReason::ToolCalls;
 			}
 			for (auto it = ToolCalls.constBegin(); it != ToolCalls.constEnd(); ++it) {
 				const ToolCallAccumulator& accumulator = it.value();
-				if (!accumulator.finished) {
-					events.append(ModelStreamEvent::toolFinished(accumulator.index, accumulator.id, accumulator.name,
-						accumulator.arguments.isEmpty() ? QStringLiteral("{}") : accumulator.arguments));
+				if (!accumulator.Finished) {
+					events.append(ModelStreamEvent::toolFinished(accumulator.Index, accumulator.Id, accumulator.Name,
+						accumulator.Arguments.isEmpty() ? QStringLiteral("{}") : accumulator.Arguments));
 				}
 			}
 			if (!AudioBytes.isEmpty()) {
@@ -688,13 +910,13 @@ namespace YSSCore::YSSAgent {
 			return events;
 		}
 
-		AgentError parseHttpError(qint32 statusCode, const QByteArray& responseBody) const override {
+		virtual AgentError parseHttpError(qint32 statusCode, const QByteArray& responseBody) const override {
 			return genericHttpError(statusCode, responseBody);
 		}
 
 	private:
 		QMap<qint32, ToolCallAccumulator> ToolCalls;
-		FinishReason Finish = FinishReason::Unknown;
+		ModelStreamEvent::FinishReason Finish = ModelStreamEvent::FinishReason::Unknown;
 		bool SawDone = false;
 		AgentError StreamError;
 		QByteArray AudioBytes;
@@ -706,23 +928,23 @@ namespace YSSCore::YSSAgent {
 	// ---------------------------------------------------------------------
 	class OpenAIResponsesAdapter : public ProtocolAdapter {
 	public:
-		ModelProtocol protocol() const override {
-			return ModelProtocol::OpenAIResponses;
+		virtual ModelBinding::Protocol getProtocol() const override {
+			return ModelBinding::Protocol::OpenAIResponses;
 		}
 
-		PreparedHttpRequest buildRequest(const ModelRequest& request) const override {
+		virtual PreparedHttpRequest buildRequest(const ModelRequest& request) const override {
 			PreparedHttpRequest prepared;
-			if (!request.binding.endpointOverride.isEmpty()) {
-				prepared.url = withQuery(QUrl(request.binding.endpointOverride), request.binding.query);
+			if (!request.getBinding().getEndpointOverride().isEmpty()) {
+				prepared.getUrl() = withQuery(QUrl(request.getBinding().getEndpointOverride()), request.getBinding().getQuery());
 			}
 			else {
-				prepared.url = withQuery(QUrl(appendEndpointPath(request.binding.baseUrl, QStringLiteral("/responses"))),
-					request.binding.query);
+				prepared.getUrl() = withQuery(QUrl(appendEndpointPath(request.getBinding().getBaseUrl(), QStringLiteral("/responses"))),
+					request.getBinding().getQuery());
 			}
-			if (!request.binding.apiKey.isEmpty()) {
-				prepared.headers.insert(QStringLiteral("Authorization"), QStringLiteral("Bearer ") + request.binding.apiKey);
+			if (!request.getBinding().getApiKey().isEmpty()) {
+				prepared.getHeaders().insert(QStringLiteral("Authorization"), QStringLiteral("Bearer ") + request.getBinding().getApiKey());
 			}
-			applyHeaders(prepared, request.binding);
+			applyHeaders(prepared, request.getBinding());
 			QJsonObject body;
 			applyCommonParameters(body, request);
 			if (body.contains(QStringLiteral("max_tokens"))) {
@@ -731,18 +953,18 @@ namespace YSSCore::YSSAgent {
 			}
 			applyReasoningEffort(body, request);
 			applyServiceTier(body, request);
-			body.insert(QStringLiteral("model"), request.binding.modelName);
+			body.insert(QStringLiteral("model"), request.getBinding().getModelName());
 			body.insert(QStringLiteral("stream"), true);
-			if (request.binding.supportsAudioOutput()) {
+			if (request.getBinding().supportsAudioOutput()) {
 				QJsonArray modalities;
 				modalities.append(QStringLiteral("text"));
 				modalities.append(QStringLiteral("audio"));
 				body.insert(QStringLiteral("modalities"), modalities);
 				QJsonObject audio;
-				audio.insert(QStringLiteral("voice"), audioVoiceForBinding(request.binding));
-				audio.insert(QStringLiteral("format"), audioFormatForBinding(request.binding));
+				audio.insert(QStringLiteral("voice"), audioVoiceForBinding(request.getBinding()));
+				audio.insert(QStringLiteral("format"), audioFormatForBinding(request.getBinding()));
 				body.insert(QStringLiteral("audio"), audio);
-				AudioMimeType = audioMimeTypeForBinding(request.binding);
+				AudioMimeType = audioMimeTypeForBinding(request.getBinding());
 			}
 			QList<ChatMessage> nonSystem;
 			const QString instructions = combineSystemPrompt(request, nonSystem);
@@ -751,44 +973,44 @@ namespace YSSCore::YSSAgent {
 			}
 			QJsonArray input;
 			for (const ChatMessage& message : nonSystem) {
-				if (message.role == MessageRole::Assistant) {
-					if (!message.content.isEmpty()) {
+				if (message.getRole() == ChatMessage::Role::Assistant) {
+					if (!message.getContent().isEmpty()) {
 						QJsonObject entry;
 						entry.insert(QStringLiteral("role"), QStringLiteral("assistant"));
-						entry.insert(QStringLiteral("content"), message.content);
+						entry.insert(QStringLiteral("content"), message.getContent());
 						input.append(entry);
 					}
-					for (const ToolCall& call : message.toolCalls) {
+					for (const ToolCall& call : message.getToolCalls()) {
 						QJsonObject item;
 						item.insert(QStringLiteral("type"), QStringLiteral("function_call"));
-						item.insert(QStringLiteral("call_id"), call.id);
-						item.insert(QStringLiteral("name"), call.name);
-						item.insert(QStringLiteral("arguments"), call.argumentsJson.isEmpty() ? QStringLiteral("{}") : call.argumentsJson);
+						item.insert(QStringLiteral("call_id"), call.getId());
+						item.insert(QStringLiteral("name"), call.getName());
+						item.insert(QStringLiteral("arguments"), call.getArgumentsJson().isEmpty() ? QStringLiteral("{}") : call.getArgumentsJson());
 						input.append(item);
 					}
 				}
-				else if (message.role == MessageRole::Tool) {
+				else if (message.getRole() == ChatMessage::Role::Tool) {
 					QJsonObject item;
 					item.insert(QStringLiteral("type"), QStringLiteral("function_call_output"));
-					item.insert(QStringLiteral("call_id"), message.toolCallId);
-					item.insert(QStringLiteral("output"), message.content);
+					item.insert(QStringLiteral("call_id"), message.getToolCallId());
+					item.insert(QStringLiteral("output"), message.getContent());
 					input.append(item);
 				}
 				else {
 					QJsonObject entry;
 					entry.insert(QStringLiteral("role"), QStringLiteral("user"));
-					if (message.attachments.isEmpty()) {
-						entry.insert(QStringLiteral("content"), message.content);
+					if (message.getAttachments().isEmpty()) {
+						entry.insert(QStringLiteral("content"), message.getContent());
 					}
 					else {
 						QJsonArray parts;
-						if (!message.content.isEmpty()) {
+						if (!message.getContent().isEmpty()) {
 							QJsonObject textPart;
 							textPart.insert(QStringLiteral("type"), QStringLiteral("input_text"));
-							textPart.insert(QStringLiteral("text"), message.content);
+							textPart.insert(QStringLiteral("text"), message.getContent());
 							parts.append(textPart);
 						}
-						for (const ContentAttachment& attachment : message.attachments) {
+						for (const ContentAttachment& attachment : message.getAttachments()) {
 							appendPartForOpenAIResponses(parts, attachment);
 						}
 						entry.insert(QStringLiteral("content"), parts);
@@ -797,16 +1019,16 @@ namespace YSSCore::YSSAgent {
 				}
 			}
 			body.insert(QStringLiteral("input"), input);
-			const bool enableImageGenerationTool = request.binding.supportsImageOutput()
-				&& request.binding.imageGenerationTool;
-			if (!request.tools.isEmpty() || enableImageGenerationTool) {
+			const bool enableImageGenerationTool = request.getBinding().supportsImageOutput()
+				&& request.getBinding().isImageGenerationTool();
+			if (!request.getTools().isEmpty() || enableImageGenerationTool) {
 				QJsonArray tools;
-				for (const ToolSchema& schema : request.tools) {
+				for (const ToolSchema& schema : request.getTools()) {
 					QJsonObject toolObject;
 					toolObject.insert(QStringLiteral("type"), QStringLiteral("function"));
-					toolObject.insert(QStringLiteral("name"), schema.name);
-					toolObject.insert(QStringLiteral("description"), schema.description);
-					toolObject.insert(QStringLiteral("parameters"), schema.parametersSchema);
+					toolObject.insert(QStringLiteral("name"), schema.getName());
+					toolObject.insert(QStringLiteral("description"), schema.getDescription());
+					toolObject.insert(QStringLiteral("parameters"), schema.getParametersSchema());
 					tools.append(toolObject);
 				}
 				if (enableImageGenerationTool) {
@@ -817,22 +1039,22 @@ namespace YSSCore::YSSAgent {
 				body.insert(QStringLiteral("tools"), tools);
 			}
 			applyExtraParameters(body, request);
-			prepared.body = QJsonDocument(body).toJson(QJsonDocument::Compact);
+			prepared.getBody() = QJsonDocument(body).toJson(QJsonDocument::Compact);
 			return prepared;
 		}
 
-		void reset() override {
+		virtual void reset() override {
 			ToolCalls.clear();
 			ItemToIndex.clear();
 			NextToolIndex = 0;
-			Finish = FinishReason::Unknown;
+			Finish = ModelStreamEvent::FinishReason::Unknown;
 			StreamError = AgentError();
 			AudioBytes.clear();
 			AudioMimeType.clear();
 			EmittedImageItems.clear();
 		}
 
-		QList<ModelStreamEvent> consumeEvent(const QString& eventName, const QByteArray& data) override {
+		virtual QList<ModelStreamEvent> consumeEvent(const QString& eventName, const QByteArray& data) override {
 			QList<ModelStreamEvent> events;
 			const QByteArray payload = data.trimmed();
 			if (payload.isEmpty() || payload == QByteArrayLiteral("[DONE]")) {
@@ -866,16 +1088,16 @@ namespace YSSCore::YSSAgent {
 					const QString itemId = item.value(QStringLiteral("id")).toString();
 					const qint32 index = NextToolIndex++;
 					ToolCallAccumulator accumulator;
-					accumulator.index = index;
-					accumulator.id = item.value(QStringLiteral("call_id")).toString();
-					accumulator.name = item.value(QStringLiteral("name")).toString();
-					accumulator.arguments = item.value(QStringLiteral("arguments")).toString();
-					accumulator.started = true;
+					accumulator.Index = index;
+					accumulator.Id = item.value(QStringLiteral("call_id")).toString();
+					accumulator.Name = item.value(QStringLiteral("name")).toString();
+					accumulator.Arguments = item.value(QStringLiteral("arguments")).toString();
+					accumulator.Started = true;
 					ToolCalls.insert(index, accumulator);
 					if (!itemId.isEmpty()) {
 						ItemToIndex.insert(itemId, index);
 					}
-					events.append(ModelStreamEvent::toolStarted(index, accumulator.id, accumulator.name));
+					events.append(ModelStreamEvent::toolStarted(index, accumulator.Id, accumulator.Name));
 				}
 			}
 			else if (name == QStringLiteral("response.function_call_arguments.delta")) {
@@ -885,7 +1107,7 @@ namespace YSSCore::YSSAgent {
 					ToolCallAccumulator& accumulator = ToolCalls[index];
 					const QString delta = object.value(QStringLiteral("delta")).toString();
 					if (!delta.isEmpty()) {
-						accumulator.arguments += delta;
+						accumulator.Arguments += delta;
 						events.append(ModelStreamEvent::toolArgumentsDelta(index, delta));
 					}
 				}
@@ -897,12 +1119,12 @@ namespace YSSCore::YSSAgent {
 					ToolCallAccumulator& accumulator = ToolCalls[index];
 					const QString arguments = object.value(QStringLiteral("arguments")).toString();
 					if (!arguments.isEmpty()) {
-						accumulator.arguments = arguments;
+						accumulator.Arguments = arguments;
 					}
-					if (!accumulator.finished) {
-						accumulator.finished = true;
-						events.append(ModelStreamEvent::toolFinished(index, accumulator.id, accumulator.name,
-							accumulator.arguments.isEmpty() ? QStringLiteral("{}") : accumulator.arguments));
+					if (!accumulator.Finished) {
+						accumulator.Finished = true;
+						events.append(ModelStreamEvent::toolFinished(index, accumulator.Id, accumulator.Name,
+							accumulator.Arguments.isEmpty() ? QStringLiteral("{}") : accumulator.Arguments));
 					}
 				}
 			}
@@ -914,25 +1136,25 @@ namespace YSSCore::YSSAgent {
 					if (index < 0) {
 						index = NextToolIndex++;
 						ToolCallAccumulator accumulator;
-						accumulator.index = index;
-						accumulator.id = item.value(QStringLiteral("call_id")).toString();
-						accumulator.name = item.value(QStringLiteral("name")).toString();
-						accumulator.started = true;
+						accumulator.Index = index;
+						accumulator.Id = item.value(QStringLiteral("call_id")).toString();
+						accumulator.Name = item.value(QStringLiteral("name")).toString();
+						accumulator.Started = true;
 						ToolCalls.insert(index, accumulator);
 						if (!itemId.isEmpty()) {
 							ItemToIndex.insert(itemId, index);
 						}
-						events.append(ModelStreamEvent::toolStarted(index, accumulator.id, accumulator.name));
+						events.append(ModelStreamEvent::toolStarted(index, accumulator.Id, accumulator.Name));
 					}
 					ToolCallAccumulator& accumulator = ToolCalls[index];
 					const QString arguments = item.value(QStringLiteral("arguments")).toString();
 					if (!arguments.isEmpty()) {
-						accumulator.arguments = arguments;
+						accumulator.Arguments = arguments;
 					}
-					if (!accumulator.finished) {
-						accumulator.finished = true;
-						events.append(ModelStreamEvent::toolFinished(index, accumulator.id, accumulator.name,
-							accumulator.arguments.isEmpty() ? QStringLiteral("{}") : accumulator.arguments));
+					if (!accumulator.Finished) {
+						accumulator.Finished = true;
+						events.append(ModelStreamEvent::toolFinished(index, accumulator.Id, accumulator.Name,
+							accumulator.Arguments.isEmpty() ? QStringLiteral("{}") : accumulator.Arguments));
 					}
 				}
 				else if (item.value(QStringLiteral("type")).toString() == QStringLiteral("image_generation_call")) {
@@ -967,23 +1189,23 @@ namespace YSSCore::YSSAgent {
 				const QJsonObject incomplete = response.value(QStringLiteral("incomplete_details")).toObject();
 				const QString reason = incomplete.value(QStringLiteral("reason")).toString();
 				if (status == QStringLiteral("incomplete") && (reason == QStringLiteral("max_output_tokens") || reason == QStringLiteral("length"))) {
-					Finish = FinishReason::Length;
+					Finish = ModelStreamEvent::FinishReason::Length;
 				}
 				else if (status == QStringLiteral("incomplete") && reason == QStringLiteral("content_filter")) {
-					Finish = FinishReason::ContentFilter;
+					Finish = ModelStreamEvent::FinishReason::ContentFilter;
 				}
 				else if (!ToolCalls.isEmpty()) {
-					Finish = FinishReason::ToolCalls;
+					Finish = ModelStreamEvent::FinishReason::ToolCalls;
 				}
 				else {
-					Finish = FinishReason::Stop;
+					Finish = ModelStreamEvent::FinishReason::Stop;
 				}
 			}
 			else if (name == QStringLiteral("response.incomplete")) {
 				const QJsonObject response = object.value(QStringLiteral("response")).toObject();
 				const QString reason = response.value(QStringLiteral("incomplete_details")).toObject()
 					.value(QStringLiteral("reason")).toString();
-				Finish = reason == QStringLiteral("max_output_tokens") ? FinishReason::Length : FinishReason::ContentFilter;
+				Finish = reason == QStringLiteral("max_output_tokens") ? ModelStreamEvent::FinishReason::Length : ModelStreamEvent::FinishReason::ContentFilter;
 			}
 			else if (name == QStringLiteral("response.failed") || name == QStringLiteral("error")) {
 				QJsonObject errorObject = object.value(QStringLiteral("error")).toObject();
@@ -997,13 +1219,13 @@ namespace YSSCore::YSSAgent {
 			return events;
 		}
 
-		QList<ModelStreamEvent> finishStream() override {
+		virtual QList<ModelStreamEvent> finishStream() override {
 			QList<ModelStreamEvent> events;
 			if (StreamError.isError()) {
 				events.append(ModelStreamEvent::errorEvent(StreamError));
 				return events;
 			}
-			if (Finish == FinishReason::Unknown) {
+			if (Finish == ModelStreamEvent::FinishReason::Unknown) {
 				StreamError = AgentError::make(QStringLiteral("incomplete_stream"),
 					QStringLiteral("Model stream ended before response.completed was received"));
 				events.append(ModelStreamEvent::errorEvent(StreamError));
@@ -1011,9 +1233,9 @@ namespace YSSCore::YSSAgent {
 			}
 			for (auto it = ToolCalls.constBegin(); it != ToolCalls.constEnd(); ++it) {
 				const ToolCallAccumulator& accumulator = it.value();
-				if (!accumulator.finished) {
-					events.append(ModelStreamEvent::toolFinished(accumulator.index, accumulator.id, accumulator.name,
-						accumulator.arguments.isEmpty() ? QStringLiteral("{}") : accumulator.arguments));
+				if (!accumulator.Finished) {
+					events.append(ModelStreamEvent::toolFinished(accumulator.Index, accumulator.Id, accumulator.Name,
+						accumulator.Arguments.isEmpty() ? QStringLiteral("{}") : accumulator.Arguments));
 				}
 			}
 			if (!AudioBytes.isEmpty()) {
@@ -1025,7 +1247,7 @@ namespace YSSCore::YSSAgent {
 			return events;
 		}
 
-		AgentError parseHttpError(qint32 statusCode, const QByteArray& responseBody) const override {
+		virtual AgentError parseHttpError(qint32 statusCode, const QByteArray& responseBody) const override {
 			return genericHttpError(statusCode, responseBody);
 		}
 
@@ -1072,11 +1294,11 @@ namespace YSSCore::YSSAgent {
 				return;
 			}
 			ContentAttachment attachment;
-			attachment.kind = ContentAttachmentKind::Image;
-			attachment.mimeType = format.contains(QLatin1Char('/'))
+			attachment.getKind() = ContentAttachment::Kind::Image;
+			attachment.getMimeType() = format.contains(QLatin1Char('/'))
 				? format : QStringLiteral("image/") + format;
-			attachment.dataBase64 = QString::fromLatin1(decoded.toBase64());
-			attachment.fileName = QStringLiteral("generated_image.") + fileExtensionForMimeType(attachment.mimeType);
+			attachment.getDataBase64() = QString::fromLatin1(decoded.toBase64());
+			attachment.getFileName() = QStringLiteral("generated_image.") + fileExtensionForMimeType(attachment.getMimeType());
 			events.append(ModelStreamEvent::mediaEvent(attachment));
 		}
 
@@ -1084,7 +1306,7 @@ namespace YSSCore::YSSAgent {
 		QMap<qint32, ToolCallAccumulator> ToolCalls;
 		QMap<QString, qint32> ItemToIndex;
 		qint32 NextToolIndex = 0;
-		FinishReason Finish = FinishReason::Unknown;
+		ModelStreamEvent::FinishReason Finish = ModelStreamEvent::FinishReason::Unknown;
 		AgentError StreamError;
 		mutable QByteArray AudioBytes;
 		mutable QString AudioMimeType;
@@ -1096,34 +1318,34 @@ namespace YSSCore::YSSAgent {
 	// ---------------------------------------------------------------------
 	class GeminiAdapter : public ProtocolAdapter {
 	public:
-		ModelProtocol protocol() const override {
-			return ModelProtocol::GoogleGemini;
+		virtual ModelBinding::Protocol getProtocol() const override {
+			return ModelBinding::Protocol::GoogleGemini;
 		}
 
-		PreparedHttpRequest buildRequest(const ModelRequest& request) const override {
+		virtual PreparedHttpRequest buildRequest(const ModelRequest& request) const override {
 			PreparedHttpRequest prepared;
-			QMap<QString, QString> query = request.binding.query;
+			QMap<QString, QString> query = request.getBinding().getQuery();
 			query.insert(QStringLiteral("alt"), QStringLiteral("sse"));
-			if (!request.binding.endpointOverride.isEmpty()) {
-				QString endpoint = request.binding.endpointOverride;
-				endpoint.replace(QStringLiteral("{model}"), request.binding.modelName);
-				prepared.url = withQuery(QUrl(endpoint), query);
+			if (!request.getBinding().getEndpointOverride().isEmpty()) {
+				QString endpoint = request.getBinding().getEndpointOverride();
+				endpoint.replace(QStringLiteral("{model}"), request.getBinding().getModelName());
+				prepared.getUrl() = withQuery(QUrl(endpoint), query);
 			}
 			else {
-				QString base = trimTrailingSlashes(request.binding.baseUrl);
+				QString base = trimTrailingSlashes(request.getBinding().getBaseUrl());
 				QString path;
 				if (base.endsWith(QStringLiteral("/v1beta"))) {
-					path = base + QStringLiteral("/models/") + request.binding.modelName + QStringLiteral(":streamGenerateContent");
+					path = base + QStringLiteral("/models/") + request.getBinding().getModelName() + QStringLiteral(":streamGenerateContent");
 				}
 				else {
-					path = base + QStringLiteral("/v1beta/models/") + request.binding.modelName + QStringLiteral(":streamGenerateContent");
+					path = base + QStringLiteral("/v1beta/models/") + request.getBinding().getModelName() + QStringLiteral(":streamGenerateContent");
 				}
-				prepared.url = withQuery(QUrl(path), query);
+				prepared.getUrl() = withQuery(QUrl(path), query);
 			}
-			if (!request.binding.apiKey.isEmpty()) {
-				prepared.headers.insert(QStringLiteral("x-goog-api-key"), request.binding.apiKey);
+			if (!request.getBinding().getApiKey().isEmpty()) {
+				prepared.getHeaders().insert(QStringLiteral("x-goog-api-key"), request.getBinding().getApiKey());
 			}
-			applyHeaders(prepared, request.binding);
+			applyHeaders(prepared, request.getBinding());
 			QJsonObject body;
 			QList<ChatMessage> nonSystem;
 			const QString system = combineSystemPrompt(request, nonSystem);
@@ -1157,28 +1379,28 @@ namespace YSSCore::YSSAgent {
 				contents.append(entry);
 			};
 			for (const ChatMessage& message : nonSystem) {
-				if (message.role == MessageRole::Assistant) {
+				if (message.getRole() == ChatMessage::Role::Assistant) {
 					QJsonArray parts;
-					if (!message.content.isEmpty()) {
+					if (!message.getContent().isEmpty()) {
 						QJsonObject textPart;
-						textPart.insert(QStringLiteral("text"), message.content);
+						textPart.insert(QStringLiteral("text"), message.getContent());
 						parts.append(textPart);
 					}
-					for (const ToolCall& call : message.toolCalls) {
+					for (const ToolCall& call : message.getToolCalls()) {
 						QJsonObject functionCall;
-						functionCall.insert(QStringLiteral("name"), call.name);
-						functionCall.insert(QStringLiteral("args"), call.argumentsObject());
+						functionCall.insert(QStringLiteral("name"), call.getName());
+						functionCall.insert(QStringLiteral("args"), call.getArgumentsObject());
 						QJsonObject part;
 						part.insert(QStringLiteral("functionCall"), functionCall);
 						parts.append(part);
 					}
 					appendParts(QStringLiteral("model"), parts);
 				}
-				else if (message.role == MessageRole::Tool) {
+				else if (message.getRole() == ChatMessage::Role::Tool) {
 					QJsonObject responseObject;
-					responseObject.insert(QStringLiteral("result"), message.content);
+					responseObject.insert(QStringLiteral("result"), message.getContent());
 					QJsonObject functionResponse;
-					functionResponse.insert(QStringLiteral("name"), message.toolName);
+					functionResponse.insert(QStringLiteral("name"), message.getToolName());
 					functionResponse.insert(QStringLiteral("response"), responseObject);
 					QJsonObject part;
 					part.insert(QStringLiteral("functionResponse"), functionResponse);
@@ -1186,25 +1408,25 @@ namespace YSSCore::YSSAgent {
 				}
 				else {
 					QJsonArray parts;
-					if (!message.content.isEmpty()) {
+					if (!message.getContent().isEmpty()) {
 						QJsonObject part;
-						part.insert(QStringLiteral("text"), message.content);
+						part.insert(QStringLiteral("text"), message.getContent());
 						parts.append(part);
 					}
-					for (const ContentAttachment& attachment : message.attachments) {
+					for (const ContentAttachment& attachment : message.getAttachments()) {
 						appendPartForGemini(parts, attachment);
 					}
 					appendParts(QStringLiteral("user"), parts);
 				}
 			}
 			body.insert(QStringLiteral("contents"), contents);
-			if (!request.tools.isEmpty()) {
+			if (!request.getTools().isEmpty()) {
 				QJsonArray declarations;
-				for (const ToolSchema& schema : request.tools) {
+				for (const ToolSchema& schema : request.getTools()) {
 					QJsonObject declaration;
-					declaration.insert(QStringLiteral("name"), schema.name);
-					declaration.insert(QStringLiteral("description"), schema.description);
-					declaration.insert(QStringLiteral("parametersJsonSchema"), schema.parametersSchema);
+					declaration.insert(QStringLiteral("name"), schema.getName());
+					declaration.insert(QStringLiteral("description"), schema.getDescription());
+					declaration.insert(QStringLiteral("parametersJsonSchema"), schema.getParametersSchema());
 					declarations.append(declaration);
 				}
 				QJsonObject toolsObject;
@@ -1212,24 +1434,24 @@ namespace YSSCore::YSSAgent {
 				body.insert(QStringLiteral("tools"), QJsonArray{ toolsObject });
 			}
 			QJsonObject generationConfig;
-			const double temperature = request.temperature >= 0 ? request.temperature : request.binding.temperature;
+			const double temperature = request.getTemperature() >= 0 ? request.getTemperature() : request.getBinding().getTemperature();
 			if (temperature >= 0) {
 				generationConfig.insert(QStringLiteral("temperature"), temperature);
 			}
-			qint32 maxTokens = request.maxOutputTokens > 0 ? request.maxOutputTokens : request.binding.maxOutputTokens;
+			qint32 maxTokens = request.getMaxOutputTokens() > 0 ? request.getMaxOutputTokens() : request.getBinding().getMaxOutputTokens();
 			if (maxTokens <= 0) {
-				maxTokens = request.binding.defaultMaxOutputTokens;
+				maxTokens = request.getBinding().getDefaultMaxOutputTokens();
 			}
 			if (maxTokens > 0) {
 				generationConfig.insert(QStringLiteral("maxOutputTokens"), maxTokens);
 			}
 			applyReasoningEffort(body, request, &generationConfig);
 			applyServiceTier(body, request);
-			if (request.binding.supportsAudioOutput()) {
+			if (request.getBinding().supportsAudioOutput()) {
 				generationConfig.insert(QStringLiteral("responseModalities"), QJsonArray{ QStringLiteral("AUDIO") });
-				if (!request.binding.audioVoice.trimmed().isEmpty()) {
+				if (!request.getBinding().getAudioVoice().trimmed().isEmpty()) {
 					QJsonObject prebuilt;
-					prebuilt.insert(QStringLiteral("voiceName"), request.binding.audioVoice.trimmed());
+					prebuilt.insert(QStringLiteral("voiceName"), request.getBinding().getAudioVoice().trimmed());
 					QJsonObject voiceConfig;
 					voiceConfig.insert(QStringLiteral("prebuiltVoiceConfig"), prebuilt);
 					QJsonObject speechConfig;
@@ -1238,7 +1460,7 @@ namespace YSSCore::YSSAgent {
 				}
 				AudioMimeType = QStringLiteral("audio/wav");
 			}
-			else if (request.binding.supportsImageOutput()) {
+			else if (request.getBinding().supportsImageOutput()) {
 				generationConfig.insert(QStringLiteral("responseModalities"),
 					QJsonArray{ QStringLiteral("TEXT"), QStringLiteral("IMAGE") });
 			}
@@ -1246,19 +1468,19 @@ namespace YSSCore::YSSAgent {
 				body.insert(QStringLiteral("generationConfig"), generationConfig);
 			}
 			applyExtraParameters(body, request);
-			prepared.body = QJsonDocument(body).toJson(QJsonDocument::Compact);
+			prepared.getBody() = QJsonDocument(body).toJson(QJsonDocument::Compact);
 			return prepared;
 		}
 
-		void reset() override {
+		virtual void reset() override {
 			NextToolIndex = 0;
 			HadToolCall = false;
-			Finish = FinishReason::Unknown;
+			Finish = ModelStreamEvent::FinishReason::Unknown;
 			StreamError = AgentError();
 			AudioBytes.clear();
 		}
 
-		QList<ModelStreamEvent> consumeEvent(const QString&, const QByteArray& data) override {
+		virtual QList<ModelStreamEvent> consumeEvent(const QString&, const QByteArray& data) override {
 			QList<ModelStreamEvent> events;
 			const QByteArray payload = data.trimmed();
 			if (payload.isEmpty()) {
@@ -1297,10 +1519,10 @@ namespace YSSCore::YSSAgent {
 							}
 							else {
 								ContentAttachment attachment;
-								attachment.kind = contentAttachmentKindFromMimeType(mime);
-								attachment.mimeType = mime.isEmpty() ? QStringLiteral("image/png") : mime;
-								attachment.dataBase64 = mediaData;
-								attachment.fileName = QStringLiteral("generated_media.") + fileExtensionForMimeType(attachment.mimeType);
+								attachment.getKind() = ContentAttachment::kindFromMimeType(mime);
+								attachment.getMimeType() = mime.isEmpty() ? QStringLiteral("image/png") : mime;
+								attachment.getDataBase64() = mediaData;
+								attachment.getFileName() = QStringLiteral("generated_media.") + fileExtensionForMimeType(attachment.getMimeType());
 								events.append(ModelStreamEvent::mediaEvent(attachment));
 							}
 						}
@@ -1311,7 +1533,7 @@ namespace YSSCore::YSSAgent {
 						const qint32 index = NextToolIndex++;
 						const QString name = functionCall.value(QStringLiteral("name")).toString();
 						const QString callId = QStringLiteral("gemini_call_%1").arg(index + 1);
-						const QString arguments = compactJson(functionCall.value(QStringLiteral("args")).toObject());
+						const QString arguments = ProtocolAdapter::compactJson(functionCall.value(QStringLiteral("args")).toObject());
 						events.append(ModelStreamEvent::toolStarted(index, callId, name));
 						events.append(ModelStreamEvent::toolArgumentsDelta(index, arguments));
 						events.append(ModelStreamEvent::toolFinished(index, callId, name, arguments));
@@ -1319,15 +1541,15 @@ namespace YSSCore::YSSAgent {
 				}
 				const QString finish = candidate.value(QStringLiteral("finishReason")).toString();
 				if (finish == QStringLiteral("MAX_TOKENS")) {
-					Finish = FinishReason::Length;
+					Finish = ModelStreamEvent::FinishReason::Length;
 				}
 				else if (finish == QStringLiteral("SAFETY") || finish == QStringLiteral("RECITATION")
 					|| finish == QStringLiteral("BLOCKLIST") || finish == QStringLiteral("PROHIBITED_CONTENT")
 					|| finish == QStringLiteral("SPII")) {
-					Finish = FinishReason::ContentFilter;
+					Finish = ModelStreamEvent::FinishReason::ContentFilter;
 				}
 				else if (finish == QStringLiteral("STOP")) {
-					Finish = HadToolCall ? FinishReason::ToolCalls : FinishReason::Stop;
+					Finish = HadToolCall ? ModelStreamEvent::FinishReason::ToolCalls : ModelStreamEvent::FinishReason::Stop;
 				}
 				else if (finish == QStringLiteral("MALFORMED_FUNCTION_CALL")) {
 					StreamError = AgentError::make(QStringLiteral("malformed_function_call"),
@@ -1338,25 +1560,25 @@ namespace YSSCore::YSSAgent {
 			const QJsonObject usageObject = object.value(QStringLiteral("usageMetadata")).toObject();
 			if (!usageObject.isEmpty()) {
 				TokenUsage usage;
-				usage.inputTokens = static_cast<qint64>(usageObject.value(QStringLiteral("promptTokenCount")).toDouble(0));
-				usage.outputTokens = static_cast<qint64>(usageObject.value(QStringLiteral("candidatesTokenCount")).toDouble(0));
-				usage.totalTokens = static_cast<qint64>(usageObject.value(QStringLiteral("totalTokenCount")).toDouble(0));
-				usage.reasoningTokens = static_cast<qint64>(usageObject.value(QStringLiteral("thoughtsTokenCount")).toDouble(0));
-				if (usage.totalTokens == 0) {
-					usage.totalTokens = usage.inputTokens + usage.outputTokens;
+				usage.getInputTokens() = static_cast<qint64>(usageObject.value(QStringLiteral("promptTokenCount")).toDouble(0));
+				usage.getOutputTokens() = static_cast<qint64>(usageObject.value(QStringLiteral("candidatesTokenCount")).toDouble(0));
+				usage.getTotalTokens() = static_cast<qint64>(usageObject.value(QStringLiteral("totalTokenCount")).toDouble(0));
+				usage.getReasoningTokens() = static_cast<qint64>(usageObject.value(QStringLiteral("thoughtsTokenCount")).toDouble(0));
+				if (usage.getTotalTokens() == 0) {
+					usage.getTotalTokens() = usage.getInputTokens() + usage.getOutputTokens();
 				}
 				events.append(ModelStreamEvent::usageEvent(usage));
 			}
 			return events;
 		}
 
-		QList<ModelStreamEvent> finishStream() override {
+		virtual QList<ModelStreamEvent> finishStream() override {
 			QList<ModelStreamEvent> events;
 			if (StreamError.isError()) {
 				events.append(ModelStreamEvent::errorEvent(StreamError));
 				return events;
 			}
-			if (Finish == FinishReason::Unknown) {
+			if (Finish == ModelStreamEvent::FinishReason::Unknown) {
 				StreamError = AgentError::make(QStringLiteral("incomplete_stream"),
 					QStringLiteral("Model stream ended before a finish reason was received"));
 				events.append(ModelStreamEvent::errorEvent(StreamError));
@@ -1371,30 +1593,40 @@ namespace YSSCore::YSSAgent {
 			return events;
 		}
 
-		AgentError parseHttpError(qint32 statusCode, const QByteArray& responseBody) const override {
+		virtual AgentError parseHttpError(qint32 statusCode, const QByteArray& responseBody) const override {
 			return genericHttpError(statusCode, responseBody);
 		}
 
 	private:
 		qint32 NextToolIndex = 0;
 		bool HadToolCall = false;
-		FinishReason Finish = FinishReason::Unknown;
+		ModelStreamEvent::FinishReason Finish = ModelStreamEvent::FinishReason::Unknown;
 		AgentError StreamError;
 		mutable QByteArray AudioBytes;
 		mutable QString AudioMimeType;
 	};
 
-	QString joinEndpointUrl(const QString& baseUrl, const QString& suffix, const QMap<QString, QString>& query) {
+	/*!
+		\since YSS 0.19.0
+
+		将 \a baseUrl 与 \a suffix 拼接为完整端点，并附加 \a query 查询参数。
+	*/
+	QString ProtocolAdapter::joinEndpointUrl(const QString& baseUrl, const QString& suffix, const QMap<QString, QString>& query) {
 		return withQuery(QUrl(appendEndpointPath(baseUrl, suffix)), query).toString();
 	}
 
-	std::unique_ptr<ProtocolAdapter> createProtocolAdapter(ModelProtocol protocol) {
+	/*!
+		\since YSS 0.19.0
+
+		为 \a protocol 创建对应的协议适配器；无法识别时返回空指针。
+	*/
+	std::unique_ptr<ProtocolAdapter> ProtocolAdapter::create(ModelBinding::Protocol protocol) {
 		switch (protocol) {
-		case ModelProtocol::OpenAIChatCompletions:
+		case ModelBinding::Protocol::OpenAIChatCompletions:
 			return std::make_unique<OpenAIChatAdapter>();
-		case ModelProtocol::OpenAIResponses:
+		case ModelBinding::Protocol::OpenAIResponses:
 			return std::make_unique<OpenAIResponsesAdapter>();
-		case ModelProtocol::GoogleGemini:
+		case ModelBinding::Protocol::GoogleGemini:
 			return std::make_unique<GeminiAdapter>();
 		}
 		return nullptr;

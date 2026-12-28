@@ -18,65 +18,67 @@
 #include "YSSAgent/Common/ContextTypes.h"
 #include "YSSAgent/Common/ModelTypes.h"
 #include "YSSAgent/Common/ToolTypes.h"
+#include "YSSAgent/Execution/Mcp/McpClient.h"
 #include "YSSAgent/Execution/Models/ModelClient.h"
 #include "YSSAgent/Execution/Workspace/Workspace.h"
-#include "YSSAgent/Execution/Mcp/McpClient.h"
 #include <QtCore/qjsonobject.h>
 #include <QtCore/qobject.h>
 #include <QtCore/qstring.h>
 #include <QtCore/qstringlist.h>
 #include <functional>
 #include <memory>
-
+// Forward declarations
 namespace YSSCore::YSSAgent {
 	class AgentRuntimePrivate;
-
+}
+// Main
+namespace YSSCore::YSSAgent {
 	class YSSCoreAPI AgentRuntime : public QObject {
 		Q_OBJECT;
 	public:
 		explicit AgentRuntime(QObject* parent = nullptr);
-		~AgentRuntime() override;
-
+		virtual ~AgentRuntime() override;
+	public:
 		void setModelClient(std::shared_ptr<ModelClient> client);
-		std::shared_ptr<ModelClient> modelClient() const;
-
+		std::shared_ptr<ModelClient> getModelClient() const;
+	public:
 		void addWorkspace(const QString& id, std::shared_ptr<Workspace> workspace);
-		std::shared_ptr<Workspace> workspace(const QString& id) const;
+		std::shared_ptr<Workspace> getWorkspace(const QString& id) const;
 		void addModelBinding(const ModelBinding& binding);
-		ModelBinding modelBinding(const QString& id) const;
+		ModelBinding getModelBinding(const QString& id) const;
 		void setImageGenerationModelId(const QString& id);
-		QString imageGenerationModelId() const;
+		QString getImageGenerationModelId() const;
 		void addCompositeModel(const CompositeModel& composite);
 		void clearCompositeModels();
-		CompositeModel compositeModel(const QString& id) const;
+		CompositeModel getCompositeModel(const QString& id) const;
 		void addAgentProfile(const AgentProfile& profile);
-		AgentProfile agentProfile(const QString& id) const;
+		AgentProfile getAgentProfile(const QString& id) const;
 		void addPersona(const PersonaProfile& persona);
-		PersonaProfile persona(const QString& id) const;
+		PersonaProfile getPersona(const QString& id) const;
 		void addSkill(const SkillDefinition& skill);
 		void removeSkill(const QString& id);
-		QStringList skillIds() const;
+		QStringList getSkillIds() const;
 		void addUserProfile(const UserProfile& profile);
-		UserProfile userProfile(const QString& id) const;
+		UserProfile getUserProfile(const QString& id) const;
 		void setDefaultUserProfile(const QString& id);
-
+	public:
 		void addContextTrigger(const ContextTrigger& trigger);
 		void addMemory(const MemoryEntry& entry);
 		bool removeMemory(const QString& id);
-		MemoryStore* memoryStore() const;
-
+		MemoryStore* getMemoryStore() const;
+	public:
 		void setContextPolicy(std::shared_ptr<ContextPolicy> policy);
-		std::shared_ptr<ContextPolicy> contextPolicy() const;
+		std::shared_ptr<ContextPolicy> getContextPolicy() const;
 		void setCompactionPolicy(std::shared_ptr<CompactionPolicy> policy);
 		void setPermissionPolicy(std::shared_ptr<PermissionPolicy> policy);
-		std::shared_ptr<PermissionPolicy> permissionPolicy() const;
-		void setApprovalHandler(std::function<void(const PermissionRequest&, std::function<void(ApprovalDecision)>)> handler);
+		std::shared_ptr<PermissionPolicy> getPermissionPolicy() const;
+		void setApprovalHandler(std::function<void(const PermissionRequest&, std::function<void(ApprovalService::Decision)>)> handler);
 		void setHarnessContract(const QString& contract);
 		void setWorkspaceInstructions(const QString& instructions);
 		void setAuthorNote(const QString& note);
 		void setSessionAuthorNote(const SessionId& sessionId, const QString& note);
 		void setConfigInstructions(const QString& workspaceId, const QString& instructions);
-
+	public:
 		void installStandardProfiles(const QString& leadBindingId, const QString& workerBindingId = QString());
 		void registerBuiltinTools();
 		void connectMcpClient(std::shared_ptr<McpClient> client,
@@ -84,49 +86,47 @@ namespace YSSCore::YSSAgent {
 		void connectMcpServer(const McpServerConfig& config,
 			std::function<void(bool ok, const AgentError& error)> callback = {});
 		void removeMcpServer(const QString& name);
-		QStringList mcpServerNames() const;
+		QStringList getMcpServerNames() const;
 		void addTool(std::shared_ptr<Tool> tool);
 		void removeTool(const QString& id);
-		QStringList toolIds() const;
-		std::shared_ptr<Tool> tool(const QString& id) const;
-
+		QStringList getToolIds() const;
+		std::shared_ptr<Tool> getTool(const QString& id) const;
+	public:
 		SessionId createSession(const QString& workspaceId, const QString& profileId = QStringLiteral("lead"),
 			const QString& personaId = QString(), const QString& userProfileId = QString(),
 			const SessionId& preferredId = SessionId());
 		bool hasSession(const SessionId& sessionId) const;
 		bool removeSession(const SessionId& sessionId);
-		QStringList sessionIds() const;
+		QStringList getSessionIds() const;
 		bool setSessionProfile(const SessionId& sessionId, const QString& profileId);
 		bool setSessionPersona(const SessionId& sessionId, const QString& personaId);
-		QString sessionPersona(const SessionId& sessionId) const;
-		QList<ChatMessage> sessionMessages(const SessionId& sessionId) const;
-		TaskState sessionTaskState(const SessionId& sessionId) const;
+		QString getSessionPersona(const SessionId& sessionId) const;
+		QList<ChatMessage> getSessionMessages(const SessionId& sessionId) const;
+		TaskState getSessionTaskState(const SessionId& sessionId) const;
 		void appendUserMessage(const SessionId& sessionId, const QString& text);
 		bool appendSystemMessage(const SessionId& sessionId, const QString& text);
 		bool truncateSessionFromUserMessage(const SessionId& sessionId, qint32 userMessageOrdinal);
-
+	public:
 		RunId startRun(const SessionId& sessionId, const QString& goal,
 			const QList<ContentAttachment>& attachments = {});
 		void cancelRun(const RunId& runId);
 		void steerRun(const RunId& runId, const QString& text);
-		void resolveApproval(const QString& approvalId, ApprovalDecision decision);
+		void resolveApproval(const QString& approvalId, ApprovalService::Decision decision);
 		bool answerUserQuestion(const QString& questionId, const QString& answer, bool cancelled = false);
 		bool isRunActive(const RunId& runId) const;
-		RunStatus runStatus(const RunId& runId) const;
-		RunResult runResult(const RunId& runId) const;
-		QStringList activeRunIds() const;
-		WorkspaceSnapshot runBaselineSnapshot(const RunId& runId) const;
+		RunResult::Status getRunStatus(const RunId& runId) const;
+		RunResult getRunResult(const RunId& runId) const;
+		QStringList getActiveRunIds() const;
+		WorkspaceSnapshot getRunBaselineSnapshot(const RunId& runId) const;
 		void restoreRunBaseline(const RunId& runId, std::function<void(bool ok, const AgentError& error)> callback = {});
-
+	public:
 		QJsonObject sessionToJson(const SessionId& sessionId) const;
 		SessionId restoreSessionFromJson(const QJsonObject& object);
-
+	public:
 		void setMaxSubagentDepth(qint32 depth);
-		qint32 maxSubagentDepth() const;
-
+		qint32 getMaxSubagentDepth() const;
 	signals:
 		void eventEmitted(const YSSCore::YSSAgent::RunEvent& event);
-
 	private:
 		friend class AgentRuntimePrivate;
 		RunId spawnSubagentInternal(const RunId& parentRunId, const StepId& stepId, const QString& toolCallId,

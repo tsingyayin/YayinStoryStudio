@@ -1,4 +1,4 @@
-﻿<?xml version="1.0" encoding="utf-8"?>
+<?xml version="1.0" encoding="utf-8"?>
 <Project ToolsVersion="4.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <ItemGroup>
     <Filter Include="Source Files">
@@ -381,7 +381,22 @@
     <ClInclude Include="Editor\SourceControlStatusItem.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClCompile Include="YSSAgent\Execution\Models\cpp\ProtocolAdapters.cpp">
+    <ClCompile Include="YSSAgent\Execution\Models\cpp\ProtocolAdapter.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="YSSAgent\Common\cpp\AgentTypes.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="YSSAgent\Common\cpp\ModelTypes.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="YSSAgent\Common\cpp\ContextTypes.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="YSSAgent\Common\cpp\ToolTypes.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="YSSAgent\Common\cpp\AgentEvents.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="YSSAgent\Execution\Models\cpp\ModelClient.cpp">
@@ -396,7 +411,7 @@
     <ClCompile Include="YSSAgent\Runtime\Context\cpp\ContextPolicies.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="YSSAgent\Runtime\Tools\cpp\BuiltinTools.cpp">
+    <ClCompile Include="YSSAgent\Execution\Tools\cpp\BuiltinTools.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="YSSAgent\Runtime\cpp\AgentRuntime.cpp">
@@ -453,7 +468,7 @@
     <ClInclude Include="YSSAgent\Runtime\Context\ContextPolicies.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="YSSAgent\Runtime\Tools\BuiltinTools.h">
+    <ClInclude Include="YSSAgent\Execution\Tools\BuiltinTools.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="YSSAgent\Host\CliHost.h">

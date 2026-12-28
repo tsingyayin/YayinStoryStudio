@@ -14,43 +14,68 @@
 #define YSSCore_YSSAgent_Host_CliHost_h
 #include "YSSCoreCompileMacro.h"
 #include "YSSAgent/Runtime/AgentRuntime.h"
+#include <VIMacro.h>
 #include <QtCore/qobject.h>
 #include <QtCore/qstring.h>
 #include <QtCore/qstringlist.h>
 #include <functional>
 #include <memory>
-
+// Forward declarations
 namespace YSSCore::YSSAgent {
-	struct CliHostOptions {
-		bool jsonEvents = false;
-		bool showReasoning = false;
-		bool autoApprove = false;
-		bool interactive = true;
-		bool echo = true;
+	class CliHostOptionsPrivate;
+	class CliHostPrivate;
+}
+// Main
+namespace YSSCore::YSSAgent {
+	class YSSCoreAPI CliHostOptions {
+	public:
+		CliHostOptions();
+		VICopyable(CliHostOptions);
+		VIMoveable(CliHostOptions);
+		~CliHostOptions();
+	public:
+		bool& isJsonEvents();
+		bool isJsonEvents() const;
+		void setJsonEvents(bool jsonEvents);
+		bool& isShowReasoning();
+		bool isShowReasoning() const;
+		void setShowReasoning(bool showReasoning);
+		bool& isAutoApprove();
+		bool isAutoApprove() const;
+		void setAutoApprove(bool autoApprove);
+		bool& isInteractive();
+		bool isInteractive() const;
+		void setInteractive(bool interactive);
+		bool& isEcho();
+		bool isEcho() const;
+		void setEcho(bool echo);
+	private:
+		CliHostOptionsPrivate* d;
 	};
 
 	class YSSCoreAPI CliHost {
 	public:
 		explicit CliHost(AgentRuntime* runtime = nullptr);
+		CliHost(const CliHost&) = delete;
+		CliHost& operator=(const CliHost&) = delete;
 		~CliHost();
+	public:
 		void attach(AgentRuntime* runtime);
-		AgentRuntime* runtime() const;
+		AgentRuntime* getRuntime() const;
 		void setOptions(const CliHostOptions& options);
-		CliHostOptions options() const;
+		CliHostOptions getOptions() const;
 		RunId submitTask(const SessionId& sessionId, const QString& goal);
 		bool runTask(const SessionId& sessionId, const QString& goal, qint32 timeoutMs = -1);
 		void cancelRun(const RunId& runId);
 		void steerRun(const RunId& runId, const QString& text);
-		void resolveApproval(const QString& approvalId, ApprovalDecision decision);
-		QStringList pendingApprovalIds() const;
-		QString lastOutput() const;
-		QStringList eventLines() const;
+		void resolveApproval(const QString& approvalId, ApprovalService::Decision decision);
+		QStringList getPendingApprovalIds() const;
+		QString getLastOutput() const;
+		QStringList getEventLines() const;
 		void clearOutput();
 		void setOutputCallback(std::function<void(const QString&)> callback);
-
 	private:
-		struct Private;
-		std::unique_ptr<Private> d;
+		CliHostPrivate* d;
 	};
 }
 #endif // YSSCore_YSSAgent_Host_CliHost_h

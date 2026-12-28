@@ -10,123 +10,120 @@
 	   generations; it only guarantees that the corresponding program
 	   features remain basically stable.
 */
-#ifndef YSSCore_YSSAgent_Runtime_Tools_BuiltinTools_h
-#define YSSCore_YSSAgent_Runtime_Tools_BuiltinTools_h
+#ifndef YSSCore_YSSAgent_Execution_Tools_BuiltinTools_h
+#define YSSCore_YSSAgent_Execution_Tools_BuiltinTools_h
 #include "YSSCoreCompileMacro.h"
 #include "YSSAgent/Common/ToolTypes.h"
 #include <QtCore/qjsonobject.h>
 #include <QtCore/qstring.h>
 #include <functional>
 #include <memory>
-
+// Forward declarations
 namespace YSSCore::YSSAgent {
 	class CommandRunner;
-
+}
+// Main
+namespace YSSCore::YSSAgent {
 	class YSSCoreAPI LambdaTool : public Tool {
 	public:
 		using Handler = std::function<void(const QJsonObject& arguments, ToolContext& context,
 			std::function<void(ToolResult)> callback)>;
-		LambdaTool(const ToolDescriptor& descriptor, Handler handler);
-		ToolDescriptor descriptor() const override;
-		void invoke(const QJsonObject& arguments, ToolContext& context,
-			std::function<void(ToolResult)> callback) override;
-
 	private:
 		ToolDescriptor Descriptor;
 		Handler HandlerFunction;
+	public:
+		LambdaTool(const ToolDescriptor& descriptor, Handler handler);
+		virtual ToolDescriptor descriptor() const override;
+		virtual void invoke(const QJsonObject& arguments, ToolContext& context,
+			std::function<void(ToolResult)> callback) override;
 	};
 
 	class YSSCoreAPI ReadFileTool : public Tool {
 	public:
-		ToolDescriptor descriptor() const override;
-		void invoke(const QJsonObject& arguments, ToolContext& context,
+		virtual ToolDescriptor descriptor() const override;
+		virtual void invoke(const QJsonObject& arguments, ToolContext& context,
 			std::function<void(ToolResult)> callback) override;
 	};
 
 	class YSSCoreAPI ListFilesTool : public Tool {
 	public:
-		ToolDescriptor descriptor() const override;
-		void invoke(const QJsonObject& arguments, ToolContext& context,
+		virtual ToolDescriptor descriptor() const override;
+		virtual void invoke(const QJsonObject& arguments, ToolContext& context,
 			std::function<void(ToolResult)> callback) override;
 	};
 
 	class YSSCoreAPI SearchFilesTool : public Tool {
 	public:
-		ToolDescriptor descriptor() const override;
-		void invoke(const QJsonObject& arguments, ToolContext& context,
+		virtual ToolDescriptor descriptor() const override;
+		virtual void invoke(const QJsonObject& arguments, ToolContext& context,
 			std::function<void(ToolResult)> callback) override;
 	};
 
 	class YSSCoreAPI EditFileTool : public Tool {
 	public:
-		ToolDescriptor descriptor() const override;
-		void invoke(const QJsonObject& arguments, ToolContext& context,
+		virtual ToolDescriptor descriptor() const override;
+		virtual void invoke(const QJsonObject& arguments, ToolContext& context,
 			std::function<void(ToolResult)> callback) override;
 	};
 
 	class YSSCoreAPI WriteFileTool : public Tool {
 	public:
-		ToolDescriptor descriptor() const override;
-		void invoke(const QJsonObject& arguments, ToolContext& context,
+		virtual ToolDescriptor descriptor() const override;
+		virtual void invoke(const QJsonObject& arguments, ToolContext& context,
 			std::function<void(ToolResult)> callback) override;
 	};
 
 	class YSSCoreAPI DeleteFileTool : public Tool {
 	public:
-		ToolDescriptor descriptor() const override;
-		void invoke(const QJsonObject& arguments, ToolContext& context,
+		virtual ToolDescriptor descriptor() const override;
+		virtual void invoke(const QJsonObject& arguments, ToolContext& context,
 			std::function<void(ToolResult)> callback) override;
 	};
 
 	class YSSCoreAPI RunCommandTool : public Tool {
-	public:
-		explicit RunCommandTool(std::shared_ptr<CommandRunner> runner);
-		ToolDescriptor descriptor() const override;
-		void invoke(const QJsonObject& arguments, ToolContext& context,
-			std::function<void(ToolResult)> callback) override;
-
 	private:
 		std::shared_ptr<CommandRunner> Runner;
+	public:
+		explicit RunCommandTool(std::shared_ptr<CommandRunner> runner);
+		virtual ToolDescriptor descriptor() const override;
+		virtual void invoke(const QJsonObject& arguments, ToolContext& context,
+			std::function<void(ToolResult)> callback) override;
 	};
 
 	class YSSCoreAPI AskUserTool : public Tool {
 	public:
-		ToolDescriptor descriptor() const override;
-		void invoke(const QJsonObject& arguments, ToolContext& context,
+		virtual ToolDescriptor descriptor() const override;
+		virtual void invoke(const QJsonObject& arguments, ToolContext& context,
 			std::function<void(ToolResult)> callback) override;
 	};
 
 	class YSSCoreAPI UpdatePlanTool : public Tool {
 	public:
-		ToolDescriptor descriptor() const override;
-		void invoke(const QJsonObject& arguments, ToolContext& context,
+		virtual ToolDescriptor descriptor() const override;
+		virtual void invoke(const QJsonObject& arguments, ToolContext& context,
 			std::function<void(ToolResult)> callback) override;
 	};
 
 	class YSSCoreAPI FetchUrlTool : public Tool {
 	public:
-		ToolDescriptor descriptor() const override;
-		void invoke(const QJsonObject& arguments, ToolContext& context,
+		virtual ToolDescriptor descriptor() const override;
+		virtual void invoke(const QJsonObject& arguments, ToolContext& context,
 			std::function<void(ToolResult)> callback) override;
 	};
 
 	class YSSCoreAPI FetchImageTool : public Tool {
 	public:
-		ToolDescriptor descriptor() const override;
-		void invoke(const QJsonObject& arguments, ToolContext& context,
+		virtual ToolDescriptor descriptor() const override;
+		virtual void invoke(const QJsonObject& arguments, ToolContext& context,
 			std::function<void(ToolResult)> callback) override;
 	};
 
 	class YSSCoreAPI GenerateImageTool : public Tool {
 	public:
-		ToolDescriptor descriptor() const override;
-		void invoke(const QJsonObject& arguments, ToolContext& context,
+		virtual ToolDescriptor descriptor() const override;
+		virtual void invoke(const QJsonObject& arguments, ToolContext& context,
 			std::function<void(ToolResult)> callback) override;
 	};
 
-	YSSCoreAPI QJsonObject makeObjectSchema(const QJsonObject& properties, const QStringList& required = {});
-	YSSCoreAPI QJsonObject makeStringProperty(const QString& description);
-	YSSCoreAPI QJsonObject makeIntegerProperty(const QString& description);
-	YSSCoreAPI QJsonObject makeBooleanProperty(const QString& description);
 }
-#endif // YSSCore_YSSAgent_Runtime_Tools_BuiltinTools_h
+#endif // YSSCore_YSSAgent_Execution_Tools_BuiltinTools_h

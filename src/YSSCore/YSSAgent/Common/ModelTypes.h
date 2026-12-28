@@ -14,6 +14,7 @@
 #define YSSCore_YSSAgent_Common_ModelTypes_h
 #include "YSSCoreCompileMacro.h"
 #include "YSSAgent/Common/AgentTypes.h"
+#include <VIMacro.h>
 #include <QtCore/qbytearray.h>
 #include <QtCore/qflags.h>
 #include <QtCore/qjsonarray.h>
@@ -24,771 +25,447 @@
 #include <QtCore/qmap.h>
 #include <QtCore/qstring.h>
 #include <QtCore/qstringlist.h>
-
+// Forward declarations
 namespace YSSCore::YSSAgent {
-	enum class ModelProtocol {
-		OpenAIChatCompletions,
-		OpenAIResponses,
-		GoogleGemini
-	};
+	class ContentAttachmentPrivate;
+	class ModelBindingPrivate;
+	class CompositeModelPrivate;
+	class ToolCallPrivate;
+	class ChatMessagePrivate;
+	class ToolSchemaPrivate;
+	class ModelRequestPrivate;
+	class ModelStreamEventPrivate;
+}
+// Main
+namespace YSSCore::YSSAgent {
 
-	inline QString modelProtocolName(ModelProtocol protocol) {
-		switch (protocol) {
-		case ModelProtocol::OpenAIChatCompletions: return QStringLiteral("openai-chat");
-		case ModelProtocol::OpenAIResponses: return QStringLiteral("openai-responses");
-		case ModelProtocol::GoogleGemini: return QStringLiteral("google-gemini");
-		}
-		return QStringLiteral("unknown");
-	}
-
-	inline ModelProtocol modelProtocolFromName(const QString& name) {
-		const QString lower = name.trimmed().toLower();
-		if (lower == QStringLiteral("openai-responses") || lower == QStringLiteral("openai_responses")
-			|| lower == QStringLiteral("responses")) {
-			return ModelProtocol::OpenAIResponses;
-		}
-		if (lower == QStringLiteral("google-gemini") || lower == QStringLiteral("gemini")
-			|| lower == QStringLiteral("google")) {
-			return ModelProtocol::GoogleGemini;
-		}
-		return ModelProtocol::OpenAIChatCompletions;
-	}
-
-	enum class ReasoningEffortFormat {
-		Auto,
-		ChatCompletions,
-		Responses,
-		Gemini
-	};
-
-	inline QString reasoningEffortFormatName(ReasoningEffortFormat format) {
-		switch (format) {
-		case ReasoningEffortFormat::ChatCompletions: return QStringLiteral("chat-completions");
-		case ReasoningEffortFormat::Responses: return QStringLiteral("responses");
-		case ReasoningEffortFormat::Gemini: return QStringLiteral("gemini");
-		case ReasoningEffortFormat::Auto:
-		default: return QStringLiteral("auto");
-		}
-	}
-
-	inline ReasoningEffortFormat reasoningEffortFormatFromName(const QString& name) {
-		const QString lower = name.trimmed().toLower();
-		if (lower == QStringLiteral("responses") || lower == QStringLiteral("response")) {
-			return ReasoningEffortFormat::Responses;
-		}
-		if (lower == QStringLiteral("gemini") || lower == QStringLiteral("google")
-			|| lower == QStringLiteral("thinking-level")) {
-			return ReasoningEffortFormat::Gemini;
-		}
-		if (lower == QStringLiteral("chat-completions") || lower == QStringLiteral("chat")
-			|| lower == QStringLiteral("chat_completions")) {
-			return ReasoningEffortFormat::ChatCompletions;
-		}
-		return ReasoningEffortFormat::Auto;
-	}
-
-	inline ReasoningEffortFormat effectiveReasoningEffortFormat(ModelProtocol protocol, ReasoningEffortFormat format) {
-		if (format != ReasoningEffortFormat::Auto) {
-			return format;
-		}
-		switch (protocol) {
-		case ModelProtocol::OpenAIResponses: return ReasoningEffortFormat::Responses;
-		case ModelProtocol::GoogleGemini: return ReasoningEffortFormat::Gemini;
-		case ModelProtocol::OpenAIChatCompletions:
-		default: return ReasoningEffortFormat::ChatCompletions;
-		}
-	}
-
-	inline QStringList standardReasoningEfforts() {
-		return { QStringLiteral("none"), QStringLiteral("minimal"), QStringLiteral("low"), QStringLiteral("medium"),
-			QStringLiteral("high"), QStringLiteral("xhigh"), QStringLiteral("max"), QStringLiteral("ultra") };
-	}
-
-	inline QString normalizeReasoningEffortValue(const QString& value) {
-		const QString lower = value.trimmed().toLower();
-		if (lower == QStringLiteral("auto") || lower == QStringLiteral("default")) {
-			return QString();
-		}
-		return lower;
-	}
-
-	inline QStringList normalizeReasoningEffortList(const QStringList& values) {
-		QStringList result;
-		for (const QString& value : values) {
-			const QString normalized = normalizeReasoningEffortValue(value);
-			if (!normalized.isEmpty() && !result.contains(normalized)) {
-				result.append(normalized);
-			}
-		}
-		return result;
-	}
-
-	inline QString normalizeServiceTierValue(const QString& value) {
-		const QString lower = value.trimmed().toLower();
-		if (lower == QStringLiteral("auto") || lower == QStringLiteral("default")) {
-			return QString();
-		}
-		return lower;
-	}
-
-	enum class ModelCapability {
-		None = 0,
-		Text = 1 << 0,
-		ToolUse = 1 << 1,
-		ImageInput = 1 << 2,
-		Image = ImageInput,
-		Reasoning = 1 << 3,
-		ImageOutput = 1 << 4,
-		AudioOutput = 1 << 5,
-		AudioInput = 1 << 6,
-		DocumentInput = 1 << 7
-	};
-	Q_DECLARE_FLAGS(ModelCapabilities, ModelCapability)
-	Q_DECLARE_OPERATORS_FOR_FLAGS(ModelCapabilities)
-
-	inline const QList<ModelCapability>& allModelCapabilities() {
-		static const QList<ModelCapability> capabilities = {
-			ModelCapability::Text,
-			ModelCapability::ToolUse,
-			ModelCapability::ImageInput,
-			ModelCapability::ImageOutput,
-			ModelCapability::AudioInput,
-			ModelCapability::AudioOutput,
-			ModelCapability::DocumentInput,
-			ModelCapability::Reasoning
+	class YSSCoreAPI ContentAttachment {
+	public:
+		enum class Kind {
+			Unknown = 0,
+			Image,
+			Audio,
+			Document
 		};
-		return capabilities;
-	}
-
-	inline QString modelCapabilityName(ModelCapability capability) {
-		switch (capability) {
-		case ModelCapability::Text: return QStringLiteral("text");
-		case ModelCapability::ToolUse: return QStringLiteral("tool_use");
-		case ModelCapability::ImageInput: return QStringLiteral("image_input");
-		case ModelCapability::ImageOutput: return QStringLiteral("image_output");
-		case ModelCapability::AudioInput: return QStringLiteral("audio_input");
-		case ModelCapability::AudioOutput: return QStringLiteral("audio_output");
-		case ModelCapability::DocumentInput: return QStringLiteral("document_input");
-		case ModelCapability::Reasoning: return QStringLiteral("reasoning");
-		default: return QStringLiteral("none");
-		}
-	}
-
-	inline QString modelCapabilitiesName(ModelCapabilities capabilities) {
-		QStringList parts;
-		for (const ModelCapability capability : allModelCapabilities()) {
-			if (capabilities.testFlag(capability)) {
-				parts.append(modelCapabilityName(capability));
-			}
-		}
-		return parts.join(QLatin1Char(','));
-	}
-
-	inline ModelCapabilities modelCapabilitiesFromName(const QStringList& names) {
-		ModelCapabilities flags;
-		for (const QString& raw : names) {
-			const QString name = raw.trimmed().toLower();
-			if (name == QStringLiteral("text")) {
-				flags |= ModelCapability::Text;
-			}
-			else if (name == QStringLiteral("tool_use") || name == QStringLiteral("tools")) {
-				flags |= ModelCapability::ToolUse;
-			}
-			else if (name == QStringLiteral("image") || name == QStringLiteral("image_input")
-				|| name == QStringLiteral("vision")) {
-				flags |= ModelCapability::ImageInput;
-			}
-			else if (name == QStringLiteral("image_output") || name == QStringLiteral("image_generation")) {
-				flags |= ModelCapability::ImageOutput;
-			}
-			else if (name == QStringLiteral("audio_input")) {
-				flags |= ModelCapability::AudioInput;
-			}
-			else if (name == QStringLiteral("audio_output") || name == QStringLiteral("audio")
-				|| name == QStringLiteral("tts")) {
-				flags |= ModelCapability::AudioOutput;
-			}
-			else if (name == QStringLiteral("document_input") || name == QStringLiteral("document")
-				|| name == QStringLiteral("pdf")) {
-				flags |= ModelCapability::DocumentInput;
-			}
-			else if (name == QStringLiteral("reasoning")) {
-				flags |= ModelCapability::Reasoning;
-			}
-		}
-		return flags;
-	}
-
-	enum class ContentAttachmentKind {
-		Image,
-		Audio,
-		Document
+	public:
+		ContentAttachment();
+		VICopyable(ContentAttachment);
+		VIMoveable(ContentAttachment);
+		~ContentAttachment();
+	public:
+		Kind& getKind();
+		Kind getKind() const;
+		void setKind(Kind kind);
+		QString& getMimeType();
+		const QString& getMimeType() const;
+		void setMimeType(const QString& mimeType);
+		QString& getDataBase64();
+		const QString& getDataBase64() const;
+		void setDataBase64(const QString& dataBase64);
+		QString& getFileName();
+		const QString& getFileName() const;
+		void setFileName(const QString& fileName);
+		QString& getPath();
+		const QString& getPath() const;
+		void setPath(const QString& path);
+	public:
+		bool isValid() const;
+		QByteArray getBytes() const;
+		QString getDataUri() const;
+		QJsonObject toJson(bool includeData = true) const;
+		static ContentAttachment fromJson(const QJsonObject& object);
+		static QString kindName(Kind kind);
+		static Kind kindFromName(const QString& name);
+		static Kind kindFromMimeType(const QString& mimeType);
+	private:
+		ContentAttachmentPrivate* d;
 	};
 
-	inline QString contentAttachmentKindName(ContentAttachmentKind kind) {
-		switch (kind) {
-		case ContentAttachmentKind::Image: return QStringLiteral("image");
-		case ContentAttachmentKind::Audio: return QStringLiteral("audio");
-		case ContentAttachmentKind::Document: return QStringLiteral("document");
-		}
-		return QStringLiteral("image");
-	}
-
-	inline ContentAttachmentKind contentAttachmentKindFromName(const QString& name) {
-		const QString lower = name.trimmed().toLower();
-		if (lower == QStringLiteral("audio")) {
-			return ContentAttachmentKind::Audio;
-		}
-		if (lower == QStringLiteral("document") || lower == QStringLiteral("file")) {
-			return ContentAttachmentKind::Document;
-		}
-		return ContentAttachmentKind::Image;
-	}
-
-	inline ContentAttachmentKind contentAttachmentKindFromMimeType(const QString& mimeType) {
-		const QString lower = mimeType.trimmed().toLower();
-		if (lower.startsWith(QStringLiteral("image/"))) {
-			return ContentAttachmentKind::Image;
-		}
-		if (lower.startsWith(QStringLiteral("audio/"))) {
-			return ContentAttachmentKind::Audio;
-		}
-		return ContentAttachmentKind::Document;
-	}
-
-	struct ContentAttachment {
-		ContentAttachmentKind kind = ContentAttachmentKind::Image;
-		QString mimeType;
-		QString dataBase64;
-		QString fileName;
-		QString path;
-
-		bool isValid() const {
-			return !dataBase64.isEmpty() || !path.isEmpty();
-		}
-
-		QByteArray bytes() const {
-			return QByteArray::fromBase64(dataBase64.toLatin1());
-		}
-
-		QString dataUri() const {
-			return QStringLiteral("data:%1;base64,%2").arg(mimeType, dataBase64);
-		}
-
-		QJsonObject toJson(bool includeData = true) const {
-			QJsonObject object;
-			object.insert(QStringLiteral("kind"), contentAttachmentKindName(kind));
-			object.insert(QStringLiteral("mimeType"), mimeType);
-			if (includeData) {
-				object.insert(QStringLiteral("dataBase64"), dataBase64);
-			}
-			if (!fileName.isEmpty()) {
-				object.insert(QStringLiteral("fileName"), fileName);
-			}
-			if (!path.isEmpty()) {
-				object.insert(QStringLiteral("path"), path);
-			}
-			return object;
-		}
-
-		static ContentAttachment fromJson(const QJsonObject& object) {
-			ContentAttachment attachment;
-			attachment.kind = contentAttachmentKindFromName(object.value(QStringLiteral("kind")).toString());
-			attachment.mimeType = object.value(QStringLiteral("mimeType")).toString();
-			attachment.dataBase64 = object.value(QStringLiteral("dataBase64")).toString();
-			attachment.fileName = object.value(QStringLiteral("fileName")).toString();
-			attachment.path = object.value(QStringLiteral("path")).toString();
-			if (attachment.mimeType.isEmpty()) {
-				attachment.mimeType = attachment.kind == ContentAttachmentKind::Image ? QStringLiteral("image/png")
-					: attachment.kind == ContentAttachmentKind::Audio ? QStringLiteral("audio/mpeg")
-					: QStringLiteral("application/octet-stream");
-			}
-			return attachment;
-		}
+	class YSSCoreAPI ModelBinding {
+	public:
+		enum class Protocol {
+			Unknown = 0,
+			OpenAIChatCompletions,
+			OpenAIResponses,
+			GoogleGemini
+		};
+		enum class ReasoningEffortFormat {
+			Unknown = 0,
+			Auto,
+			ChatCompletions,
+			Responses,
+			Gemini
+		};
+		enum class Capability {
+			None = 0,
+			Text = 1 << 0,
+			ToolUse = 1 << 1,
+			ImageInput = 1 << 2,
+			Image = ImageInput,
+			Reasoning = 1 << 3,
+			ImageOutput = 1 << 4,
+			AudioOutput = 1 << 5,
+			AudioInput = 1 << 6,
+			DocumentInput = 1 << 7
+		};
+		Q_DECLARE_FLAGS(Capabilities, Capability)
+	public:
+		ModelBinding();
+		VICopyable(ModelBinding);
+		VIMoveable(ModelBinding);
+		~ModelBinding();
+	public:
+		QString& getId();
+		const QString& getId() const;
+		void setId(const QString& id);
+		QString& getDisplayName();
+		const QString& getDisplayName() const;
+		void setDisplayName(const QString& displayName);
+		Protocol& getProtocol();
+		Protocol getProtocol() const;
+		void setProtocol(Protocol protocol);
+		QString& getBaseUrl();
+		const QString& getBaseUrl() const;
+		void setBaseUrl(const QString& baseUrl);
+		QString& getModelName();
+		const QString& getModelName() const;
+		void setModelName(const QString& modelName);
+		QString& getApiKey();
+		const QString& getApiKey() const;
+		void setApiKey(const QString& apiKey);
+		QMap<QString, QString>& getHeaders();
+		const QMap<QString, QString>& getHeaders() const;
+		void setHeaders(const QMap<QString, QString>& headers);
+		QMap<QString, QString>& getQuery();
+		const QMap<QString, QString>& getQuery() const;
+		void setQuery(const QMap<QString, QString>& query);
+		QString& getEndpointOverride();
+		const QString& getEndpointOverride() const;
+		void setEndpointOverride(const QString& endpointOverride);
+		Capabilities& getCapabilities();
+		const Capabilities& getCapabilities() const;
+		void setCapabilities(const Capabilities& capabilities);
+		qint32& getContextWindow();
+		qint32 getContextWindow() const;
+		void setContextWindow(qint32 contextWindow);
+		qint32& getMaxInputTokens();
+		qint32 getMaxInputTokens() const;
+		void setMaxInputTokens(qint32 maxInputTokens);
+		qint32& getRollingContextTokens();
+		qint32 getRollingContextTokens() const;
+		void setRollingContextTokens(qint32 rollingContextTokens);
+		qint32& getDefaultMaxOutputTokens();
+		qint32 getDefaultMaxOutputTokens() const;
+		void setDefaultMaxOutputTokens(qint32 defaultMaxOutputTokens);
+		qint32& getTimeoutMs();
+		qint32 getTimeoutMs() const;
+		void setTimeoutMs(qint32 timeoutMs);
+		qint32& getIdleTimeoutMs();
+		qint32 getIdleTimeoutMs() const;
+		void setIdleTimeoutMs(qint32 idleTimeoutMs);
+		double& getTemperature();
+		double getTemperature() const;
+		void setTemperature(double temperature);
+		qint32& getMaxOutputTokens();
+		qint32 getMaxOutputTokens() const;
+		void setMaxOutputTokens(qint32 maxOutputTokens);
+		ReasoningEffortFormat& getReasoningEffortFormat();
+		ReasoningEffortFormat getReasoningEffortFormat() const;
+		void setReasoningEffortFormat(ReasoningEffortFormat reasoningEffortFormat);
+		QStringList& getSupportedReasoningEfforts();
+		const QStringList& getSupportedReasoningEfforts() const;
+		void setSupportedReasoningEfforts(const QStringList& supportedReasoningEfforts);
+		QString& getReasoningEffort();
+		const QString& getReasoningEffort() const;
+		void setReasoningEffort(const QString& reasoningEffort);
+		QString& getServiceTier();
+		const QString& getServiceTier() const;
+		void setServiceTier(const QString& serviceTier);
+		QStringList& getTags();
+		const QStringList& getTags() const;
+		void setTags(const QStringList& tags);
+		QString& getAudioVoice();
+		const QString& getAudioVoice() const;
+		void setAudioVoice(const QString& audioVoice);
+		QString& getAudioFormat();
+		const QString& getAudioFormat() const;
+		void setAudioFormat(const QString& audioFormat);
+		bool& isImageGenerationTool();
+		bool isImageGenerationTool() const;
+		void setImageGenerationTool(bool imageGenerationTool);
+		QJsonObject& getExtraBody();
+		const QJsonObject& getExtraBody() const;
+		void setExtraBody(const QJsonObject& extraBody);
+	public:
+		bool isValid() const;
+		bool supportsTools() const;
+		bool supportsImageInput() const;
+		bool supportsImageOutput() const;
+		bool supportsAudioOutput() const;
+		bool supportsDocumentInput() const;
+		QStringList getCapabilityTags() const;
+		QStringList getAllTags() const;
+		QJsonObject toJson(bool includeSecrets = false) const;
+		static ModelBinding fromJson(const QJsonObject& object);
+		static QString protocolName(Protocol protocol);
+		static Protocol protocolFromName(const QString& name);
+		static QString reasoningEffortFormatName(ReasoningEffortFormat format);
+		static ReasoningEffortFormat reasoningEffortFormatFromName(const QString& name);
+		static ReasoningEffortFormat effectiveReasoningEffortFormat(Protocol protocol, ReasoningEffortFormat format);
+		static QStringList standardReasoningEfforts();
+		static QString normalizeReasoningEffortValue(const QString& value);
+		static QStringList normalizeReasoningEffortList(const QStringList& values);
+		static QString normalizeServiceTierValue(const QString& value);
+		static const QList<Capability>& allCapabilities();
+		static QString capabilityName(Capability capability);
+		static QString capabilitiesName(Capabilities capabilities);
+		static Capabilities capabilitiesFromName(const QStringList& names);
+	private:
+		ModelBindingPrivate* d;
 	};
 
-	struct ModelBinding {
-		QString id;
-		QString displayName;
-		ModelProtocol protocol = ModelProtocol::OpenAIChatCompletions;
-		QString baseUrl;
-		QString modelName;
-		QString apiKey;
-		QMap<QString, QString> headers;
-		QMap<QString, QString> query;
-		QString endpointOverride;
-		ModelCapabilities capabilities = ModelCapability::Text | ModelCapability::ToolUse;
-		qint32 contextWindow = 128000;
-		qint32 maxInputTokens = 0;
-		qint32 rollingContextTokens = 0;
-		qint32 defaultMaxOutputTokens = 4096;
-		qint32 timeoutMs = 0;
-		qint32 idleTimeoutMs = 600000;
-		double temperature = -1.0;
-		qint32 maxOutputTokens = 0;
-		ReasoningEffortFormat reasoningEffortFormat = ReasoningEffortFormat::Auto;
-		QStringList supportedReasoningEfforts;
-		QString reasoningEffort;
-		QString serviceTier;
-		QStringList tags;
-		QString audioVoice;
-		QString audioFormat;
-		bool imageGenerationTool = false;
-		QJsonObject extraBody;
+	Q_DECLARE_OPERATORS_FOR_FLAGS(ModelBinding::Capabilities)
 
-		bool isValid() const {
-			return !id.isEmpty() && !modelName.isEmpty() && !baseUrl.trimmed().isEmpty();
-		}
-
-		bool supportsTools() const {
-			return capabilities.testFlag(ModelCapability::ToolUse);
-		}
-
-		bool supportsImageInput() const {
-			return capabilities.testFlag(ModelCapability::ImageInput);
-		}
-
-		bool supportsImageOutput() const {
-			return capabilities.testFlag(ModelCapability::ImageOutput);
-		}
-
-		bool supportsAudioOutput() const {
-			return capabilities.testFlag(ModelCapability::AudioOutput);
-		}
-
-		bool supportsDocumentInput() const {
-			return capabilities.testFlag(ModelCapability::DocumentInput);
-		}
-
-		QStringList capabilityTags() const {
-			QStringList result;
-			for (const ModelCapability capability : allModelCapabilities()) {
-				if (capabilities.testFlag(capability)) {
-					result.append(modelCapabilityName(capability));
-				}
-			}
-			return result;
-		}
-
-		QStringList allTags() const {
-			QStringList result = capabilityTags();
-			for (const QString& raw : tags) {
-				const QString tag = raw.trimmed();
-				if (!tag.isEmpty() && !result.contains(tag, Qt::CaseInsensitive)) {
-					result.append(tag);
-				}
-			}
-			return result;
-		}
-
-		QJsonObject toJson(bool includeSecrets = false) const {
-			QJsonObject object;
-			object.insert(QStringLiteral("id"), id);
-			object.insert(QStringLiteral("displayName"), displayName);
-			object.insert(QStringLiteral("protocol"), modelProtocolName(protocol));
-			object.insert(QStringLiteral("baseUrl"), baseUrl);
-			object.insert(QStringLiteral("modelName"), modelName);
-			if (includeSecrets) {
-				object.insert(QStringLiteral("apiKey"), apiKey);
-			}
-			QJsonObject headerObject;
-			for (auto it = headers.constBegin(); it != headers.constEnd(); ++it) {
-				headerObject.insert(it.key(), it.value());
-			}
-			if (!headerObject.isEmpty()) {
-				object.insert(QStringLiteral("headers"), headerObject);
-			}
-			QJsonObject queryObject;
-			for (auto it = query.constBegin(); it != query.constEnd(); ++it) {
-				queryObject.insert(it.key(), it.value());
-			}
-			if (!queryObject.isEmpty()) {
-				object.insert(QStringLiteral("query"), queryObject);
-			}
-			if (!endpointOverride.isEmpty()) {
-				object.insert(QStringLiteral("endpointOverride"), endpointOverride);
-			}
-			QJsonArray capabilityArray;
-			for (const ModelCapability capability : allModelCapabilities()) {
-				if (capabilities.testFlag(capability)) {
-					capabilityArray.append(modelCapabilityName(capability));
-				}
-			}
-			object.insert(QStringLiteral("capabilities"), capabilityArray);
-			QStringList normalizedTags;
-			for (const QString& raw : tags) {
-				const QString tag = raw.trimmed();
-				if (!tag.isEmpty() && !normalizedTags.contains(tag)) {
-					normalizedTags.append(tag);
-				}
-			}
-			if (!normalizedTags.isEmpty()) {
-				object.insert(QStringLiteral("tags"), QJsonArray::fromStringList(normalizedTags));
-			}
-			if (!audioVoice.isEmpty()) {
-				object.insert(QStringLiteral("audioVoice"), audioVoice);
-			}
-			if (!audioFormat.isEmpty()) {
-				object.insert(QStringLiteral("audioFormat"), audioFormat);
-			}
-			if (imageGenerationTool) {
-				object.insert(QStringLiteral("imageGenerationTool"), true);
-			}
-			object.insert(QStringLiteral("contextWindow"), contextWindow);
-			if (maxInputTokens > 0) {
-				object.insert(QStringLiteral("maxInputTokens"), maxInputTokens);
-			}
-			if (rollingContextTokens > 0) {
-				object.insert(QStringLiteral("rollingContextTokens"), rollingContextTokens);
-			}
-			object.insert(QStringLiteral("defaultMaxOutputTokens"), defaultMaxOutputTokens);
-			object.insert(QStringLiteral("timeoutMs"), timeoutMs);
-			object.insert(QStringLiteral("idleTimeoutMs"), idleTimeoutMs);
-			if (temperature >= 0) {
-				object.insert(QStringLiteral("temperature"), temperature);
-			}
-			if (maxOutputTokens > 0) {
-				object.insert(QStringLiteral("maxOutputTokens"), maxOutputTokens);
-			}
-			if (reasoningEffortFormat != ReasoningEffortFormat::Auto) {
-				object.insert(QStringLiteral("reasoningEffortFormat"), reasoningEffortFormatName(reasoningEffortFormat));
-			}
-			if (!supportedReasoningEfforts.isEmpty()) {
-				QJsonArray effortArray;
-				for (const QString& effort : supportedReasoningEfforts) {
-					effortArray.append(effort);
-				}
-				object.insert(QStringLiteral("supportedReasoningEfforts"), effortArray);
-			}
-			if (!reasoningEffort.isEmpty()) {
-				object.insert(QStringLiteral("reasoningEffort"), reasoningEffort);
-			}
-			if (!serviceTier.isEmpty()) {
-				object.insert(QStringLiteral("serviceTier"), serviceTier);
-			}
-			if (!extraBody.isEmpty()) {
-				object.insert(QStringLiteral("extraBody"), extraBody);
-			}
-			return object;
-		}
-
-		static ModelBinding fromJson(const QJsonObject& object) {
-			ModelBinding binding;
-			binding.id = object.value(QStringLiteral("id")).toString();
-			binding.displayName = object.value(QStringLiteral("displayName")).toString();
-			binding.protocol = modelProtocolFromName(object.value(QStringLiteral("protocol")).toString(
-				QStringLiteral("openai-chat")));
-			binding.baseUrl = object.value(QStringLiteral("baseUrl")).toString();
-			binding.modelName = object.value(QStringLiteral("modelName")).toString();
-			binding.apiKey = object.value(QStringLiteral("apiKey")).toString();
-			const QJsonObject headerObject = object.value(QStringLiteral("headers")).toObject();
-			for (auto it = headerObject.constBegin(); it != headerObject.constEnd(); ++it) {
-				binding.headers.insert(it.key(), it.value().toString());
-			}
-			const QJsonObject queryObject = object.value(QStringLiteral("query")).toObject();
-			for (auto it = queryObject.constBegin(); it != queryObject.constEnd(); ++it) {
-				binding.query.insert(it.key(), it.value().toString());
-			}
-			binding.endpointOverride = object.value(QStringLiteral("endpointOverride")).toString();
-			if (object.contains(QStringLiteral("capabilities"))) {
-				QStringList names;
-				for (const QJsonValue& value : object.value(QStringLiteral("capabilities")).toArray()) {
-					names.append(value.toString());
-				}
-				binding.capabilities = modelCapabilitiesFromName(names);
-			}
-			binding.contextWindow = static_cast<qint32>(object.value(QStringLiteral("contextWindow")).toInteger(128000));
-			binding.maxInputTokens = static_cast<qint32>(object.value(QStringLiteral("maxInputTokens")).toInteger(0));
-			binding.rollingContextTokens = static_cast<qint32>(object.value(QStringLiteral("rollingContextTokens")).toInteger(0));
-			binding.defaultMaxOutputTokens = static_cast<qint32>(
-				object.value(QStringLiteral("defaultMaxOutputTokens")).toInteger(4096));
-			binding.timeoutMs = static_cast<qint32>(object.value(QStringLiteral("timeoutMs")).toInteger(0));
-			binding.idleTimeoutMs = static_cast<qint32>(object.value(QStringLiteral("idleTimeoutMs")).toInteger(600000));
-			binding.temperature = object.value(QStringLiteral("temperature")).toDouble(-1.0);
-			binding.maxOutputTokens = static_cast<qint32>(object.value(QStringLiteral("maxOutputTokens")).toInteger(0));
-			binding.reasoningEffortFormat = reasoningEffortFormatFromName(
-				object.value(QStringLiteral("reasoningEffortFormat")).toString());
-			const QJsonValue effortListValue = object.contains(QStringLiteral("supportedReasoningEfforts"))
-				? object.value(QStringLiteral("supportedReasoningEfforts"))
-				: object.value(QStringLiteral("supportsReasoningEffort"));
-			for (const QJsonValue& value : effortListValue.toArray()) {
-				binding.supportedReasoningEfforts.append(value.toString());
-			}
-			binding.supportedReasoningEfforts = normalizeReasoningEffortList(binding.supportedReasoningEfforts);
-			binding.reasoningEffort = normalizeReasoningEffortValue(object.value(QStringLiteral("reasoningEffort")).toString(
-				object.value(QStringLiteral("thinkingLevel")).toString()));
-			binding.serviceTier = normalizeServiceTierValue(object.value(QStringLiteral("serviceTier")).toString(
-				object.value(QStringLiteral("speedTier")).toString()));
-			for (const QJsonValue& value : object.value(QStringLiteral("tags")).toArray()) {
-				const QString tag = value.toString().trimmed();
-				if (!tag.isEmpty() && !binding.tags.contains(tag)) {
-					binding.tags.append(tag);
-				}
-			}
-			binding.audioVoice = object.value(QStringLiteral("audioVoice")).toString();
-			binding.audioFormat = object.value(QStringLiteral("audioFormat")).toString();
-			binding.imageGenerationTool = object.value(QStringLiteral("imageGenerationTool")).toBool(false);
-			binding.extraBody = object.value(QStringLiteral("extraBody")).toObject();
-			return binding;
-		}
+	class YSSCoreAPI CompositeModel {
+	public:
+		CompositeModel();
+		VICopyable(CompositeModel);
+		VIMoveable(CompositeModel);
+		~CompositeModel();
+	public:
+		QString& getId();
+		const QString& getId() const;
+		void setId(const QString& id);
+		QString& getDisplayName();
+		const QString& getDisplayName() const;
+		void setDisplayName(const QString& displayName);
+		QString& getDescription();
+		const QString& getDescription() const;
+		void setDescription(const QString& description);
+		QStringList& getMemberIds();
+		const QStringList& getMemberIds() const;
+		void setMemberIds(const QStringList& memberIds);
+		QString& getRouterModelId();
+		const QString& getRouterModelId() const;
+		void setRouterModelId(const QString& routerModelId);
+		QString& getDefaultMemberId();
+		const QString& getDefaultMemberId() const;
+		void setDefaultMemberId(const QString& defaultMemberId);
+	public:
+		bool isValid() const;
+		QJsonObject toJson() const;
+		static CompositeModel fromJson(const QJsonObject& object);
+	private:
+		CompositeModelPrivate* d;
 	};
 
-	struct CompositeModel {
-		QString id;
-		QString displayName;
-		QString description;
-		QStringList memberIds;
-		QString routerModelId;
-		QString defaultMemberId;
-
-		bool isValid() const {
-			return !id.isEmpty() && !memberIds.isEmpty();
-		}
-
-		QJsonObject toJson() const {
-			QJsonObject object;
-			object.insert(QStringLiteral("id"), id);
-			object.insert(QStringLiteral("displayName"), displayName);
-			object.insert(QStringLiteral("description"), description);
-			object.insert(QStringLiteral("memberIds"), QJsonArray::fromStringList(memberIds));
-			object.insert(QStringLiteral("routerModelId"), routerModelId);
-			object.insert(QStringLiteral("defaultMemberId"), defaultMemberId);
-			return object;
-		}
-
-		static CompositeModel fromJson(const QJsonObject& object) {
-			CompositeModel composite;
-			composite.id = object.value(QStringLiteral("id")).toString();
-			composite.displayName = object.value(QStringLiteral("displayName")).toString();
-			composite.description = object.value(QStringLiteral("description")).toString();
-			for (const QJsonValue& value : object.value(QStringLiteral("memberIds")).toArray()) {
-				const QString id = value.toString().trimmed();
-				if (!id.isEmpty() && !composite.memberIds.contains(id)) {
-					composite.memberIds.append(id);
-				}
-			}
-			composite.routerModelId = object.value(QStringLiteral("routerModelId")).toString();
-			composite.defaultMemberId = object.value(QStringLiteral("defaultMemberId")).toString();
-			return composite;
-		}
+	class YSSCoreAPI ToolCall {
+	public:
+		ToolCall();
+		VICopyable(ToolCall);
+		VIMoveable(ToolCall);
+		~ToolCall();
+	public:
+		QString& getId();
+		const QString& getId() const;
+		void setId(const QString& id);
+		QString& getName();
+		const QString& getName() const;
+		void setName(const QString& name);
+		QString& getArgumentsJson();
+		const QString& getArgumentsJson() const;
+		void setArgumentsJson(const QString& argumentsJson);
+	public:
+		QJsonObject getArgumentsObject() const;
+		void setArgumentsObject(const QJsonObject& object);
+		bool isValidJson() const;
+	private:
+		ToolCallPrivate* d;
 	};
 
-	enum class MessageRole {
-		System,
-		User,
-		Assistant,
-		Tool
+	class YSSCoreAPI ChatMessage {
+	public:
+		enum class Role {
+			Unknown = 0,
+			System,
+			User,
+			Assistant,
+			Tool
+		};
+	public:
+		ChatMessage();
+		VICopyable(ChatMessage);
+		VIMoveable(ChatMessage);
+		~ChatMessage();
+	public:
+		Role& getRole();
+		Role getRole() const;
+		void setRole(Role role);
+		QString& getContent();
+		const QString& getContent() const;
+		void setContent(const QString& content);
+		QString& getReasoning();
+		const QString& getReasoning() const;
+		void setReasoning(const QString& reasoning);
+		QList<ToolCall>& getToolCalls();
+		const QList<ToolCall>& getToolCalls() const;
+		void setToolCalls(const QList<ToolCall>& toolCalls);
+		QList<ContentAttachment>& getAttachments();
+		const QList<ContentAttachment>& getAttachments() const;
+		void setAttachments(const QList<ContentAttachment>& attachments);
+		QString& getToolCallId();
+		const QString& getToolCallId() const;
+		void setToolCallId(const QString& toolCallId);
+		QString& getToolName();
+		const QString& getToolName() const;
+		void setToolName(const QString& toolName);
+		QString& getName();
+		const QString& getName() const;
+		void setName(const QString& name);
+	public:
+		static ChatMessage system(const QString& text);
+		static ChatMessage user(const QString& text);
+		static ChatMessage userWithAttachments(const QString& text, const QList<ContentAttachment>& values);
+		static ChatMessage assistant(const QString& text, const QList<ToolCall>& calls = {});
+		static ChatMessage tool(const QString& callId, const QString& toolNameValue, const QString& text);
+		static QString roleName(Role role);
+	private:
+		ChatMessagePrivate* d;
 	};
 
-	inline QString messageRoleName(MessageRole role) {
-		switch (role) {
-		case MessageRole::System: return QStringLiteral("system");
-		case MessageRole::User: return QStringLiteral("user");
-		case MessageRole::Assistant: return QStringLiteral("assistant");
-		case MessageRole::Tool: return QStringLiteral("tool");
-		}
-		return QStringLiteral("user");
-	}
-
-	struct ToolCall {
-		QString id;
-		QString name;
-		QString argumentsJson = QStringLiteral("{}");
-
-		QJsonObject argumentsObject() const {
-			const QJsonDocument document = QJsonDocument::fromJson(argumentsJson.toUtf8());
-			return document.isObject() ? document.object() : QJsonObject();
-		}
-
-		void setArgumentsObject(const QJsonObject& object) {
-			argumentsJson = QString::fromUtf8(QJsonDocument(object).toJson(QJsonDocument::Compact));
-		}
-
-		bool isValidJson() const {
-			return QJsonDocument::fromJson(argumentsJson.toUtf8()).isObject();
-		}
+	class YSSCoreAPI ToolSchema {
+	public:
+		ToolSchema();
+		VICopyable(ToolSchema);
+		VIMoveable(ToolSchema);
+		~ToolSchema();
+	public:
+		QString& getName();
+		const QString& getName() const;
+		void setName(const QString& name);
+		QString& getDescription();
+		const QString& getDescription() const;
+		void setDescription(const QString& description);
+		QJsonObject& getParametersSchema();
+		const QJsonObject& getParametersSchema() const;
+		void setParametersSchema(const QJsonObject& parametersSchema);
+	private:
+		ToolSchemaPrivate* d;
 	};
 
-	struct ChatMessage {
-		MessageRole role = MessageRole::User;
-		QString content;
-		QString reasoning;
-		QList<ToolCall> toolCalls;
-		QList<ContentAttachment> attachments;
-		QString toolCallId;
-		QString toolName;
-		QString name;
-
-		static ChatMessage system(const QString& text) {
-			ChatMessage message;
-			message.role = MessageRole::System;
-			message.content = text;
-			return message;
-		}
-
-		static ChatMessage user(const QString& text) {
-			ChatMessage message;
-			message.role = MessageRole::User;
-			message.content = text;
-			return message;
-		}
-
-		static ChatMessage userWithAttachments(const QString& text, const QList<ContentAttachment>& values) {
-			ChatMessage message = user(text);
-			message.attachments = values;
-			return message;
-		}
-
-		static ChatMessage assistant(const QString& text, const QList<ToolCall>& calls = {}) {
-			ChatMessage message;
-			message.role = MessageRole::Assistant;
-			message.content = text;
-			message.toolCalls = calls;
-			return message;
-		}
-
-		static ChatMessage tool(const QString& callId, const QString& toolNameValue, const QString& text) {
-			ChatMessage message;
-			message.role = MessageRole::Tool;
-			message.toolCallId = callId;
-			message.toolName = toolNameValue;
-			message.content = text;
-			return message;
-		}
+	class YSSCoreAPI ModelRequest {
+	public:
+		ModelRequest();
+		VICopyable(ModelRequest);
+		VIMoveable(ModelRequest);
+		~ModelRequest();
+	public:
+		ModelBinding& getBinding();
+		const ModelBinding& getBinding() const;
+		void setBinding(const ModelBinding& binding);
+		QString& getSystemPrompt();
+		const QString& getSystemPrompt() const;
+		void setSystemPrompt(const QString& systemPrompt);
+		QList<ChatMessage>& getMessages();
+		const QList<ChatMessage>& getMessages() const;
+		void setMessages(const QList<ChatMessage>& messages);
+		QList<ToolSchema>& getTools();
+		const QList<ToolSchema>& getTools() const;
+		void setTools(const QList<ToolSchema>& tools);
+		qint32& getMaxOutputTokens();
+		qint32 getMaxOutputTokens() const;
+		void setMaxOutputTokens(qint32 maxOutputTokens);
+		double& getTemperature();
+		double getTemperature() const;
+		void setTemperature(double temperature);
+		QString& getReasoningEffort();
+		const QString& getReasoningEffort() const;
+		void setReasoningEffort(const QString& reasoningEffort);
+		QString& getServiceTier();
+		const QString& getServiceTier() const;
+		void setServiceTier(const QString& serviceTier);
+		QJsonObject& getExtraParameters();
+		const QJsonObject& getExtraParameters() const;
+		void setExtraParameters(const QJsonObject& extraParameters);
+	private:
+		ModelRequestPrivate* d;
 	};
 
-	struct ToolSchema {
-		QString name;
-		QString description;
-		QJsonObject parametersSchema;
-	};
-
-	struct ModelRequest {
-		ModelBinding binding;
-		QString systemPrompt;
-		QList<ChatMessage> messages;
-		QList<ToolSchema> tools;
-		qint32 maxOutputTokens = 0;
-		double temperature = -1.0;
-		QString reasoningEffort;
-		QString serviceTier;
-		QJsonObject extraParameters;
-	};
-
-	enum class StreamEventKind {
-		TextDelta,
-		ReasoningDelta,
-		Media,
-		ToolCallStarted,
-		ToolCallArgumentsDelta,
-		ToolCallFinished,
-		Usage,
-		Finished,
-		Error
-	};
-
-	enum class FinishReason {
-		Unknown,
-		Stop,
-		Length,
-		ToolCalls,
-		ContentFilter,
-		Error
-	};
-
-	inline QString finishReasonName(FinishReason reason) {
-		switch (reason) {
-		case FinishReason::Stop: return QStringLiteral("stop");
-		case FinishReason::Length: return QStringLiteral("length");
-		case FinishReason::ToolCalls: return QStringLiteral("tool_calls");
-		case FinishReason::ContentFilter: return QStringLiteral("content_filter");
-		case FinishReason::Error: return QStringLiteral("error");
-		default: return QStringLiteral("unknown");
-		}
-	}
-
-	struct ModelStreamEvent {
-		StreamEventKind kind = StreamEventKind::TextDelta;
-		QString text;
-		qint32 index = -1;
-		QString toolCallId;
-		QString toolName;
-		QString argumentsDelta;
-		QString argumentsJson;
-		TokenUsage usage;
-		FinishReason finishReason = FinishReason::Unknown;
-		AgentError error;
-		ContentAttachment attachment;
-
-		static ModelStreamEvent mediaEvent(const ContentAttachment& value) {
-			ModelStreamEvent event;
-			event.kind = StreamEventKind::Media;
-			event.attachment = value;
-			return event;
-		}
-
-		static ModelStreamEvent textDelta(const QString& value) {
-			ModelStreamEvent event;
-			event.kind = StreamEventKind::TextDelta;
-			event.text = value;
-			return event;
-		}
-
-		static ModelStreamEvent reasoningDelta(const QString& value) {
-			ModelStreamEvent event;
-			event.kind = StreamEventKind::ReasoningDelta;
-			event.text = value;
-			return event;
-		}
-
-		static ModelStreamEvent toolStarted(qint32 callIndex, const QString& callId, const QString& name) {
-			ModelStreamEvent event;
-			event.kind = StreamEventKind::ToolCallStarted;
-			event.index = callIndex;
-			event.toolCallId = callId;
-			event.toolName = name;
-			return event;
-		}
-
-		static ModelStreamEvent toolArgumentsDelta(qint32 callIndex, const QString& delta) {
-			ModelStreamEvent event;
-			event.kind = StreamEventKind::ToolCallArgumentsDelta;
-			event.index = callIndex;
-			event.argumentsDelta = delta;
-			return event;
-		}
-
+	class YSSCoreAPI ModelStreamEvent {
+	public:
+		enum class Kind {
+			Unknown = 0,
+			TextDelta,
+			ReasoningDelta,
+			Media,
+			ToolCallStarted,
+			ToolCallArgumentsDelta,
+			ToolCallFinished,
+			Usage,
+			Finished,
+			Error
+		};
+		enum class FinishReason {
+			Unknown = 0,
+			Stop,
+			Length,
+			ToolCalls,
+			ContentFilter,
+			Error
+		};
+	public:
+		ModelStreamEvent();
+		VICopyable(ModelStreamEvent);
+		VIMoveable(ModelStreamEvent);
+		~ModelStreamEvent();
+	public:
+		Kind& getKind();
+		Kind getKind() const;
+		void setKind(Kind kind);
+		QString& getText();
+		const QString& getText() const;
+		void setText(const QString& text);
+		qint32& getIndex();
+		qint32 getIndex() const;
+		void setIndex(qint32 index);
+		QString& getToolCallId();
+		const QString& getToolCallId() const;
+		void setToolCallId(const QString& toolCallId);
+		QString& getToolName();
+		const QString& getToolName() const;
+		void setToolName(const QString& toolName);
+		QString& getArgumentsDelta();
+		const QString& getArgumentsDelta() const;
+		void setArgumentsDelta(const QString& argumentsDelta);
+		QString& getArgumentsJson();
+		const QString& getArgumentsJson() const;
+		void setArgumentsJson(const QString& argumentsJson);
+		TokenUsage& getUsage();
+		const TokenUsage& getUsage() const;
+		void setUsage(const TokenUsage& usage);
+		FinishReason& getFinishReason();
+		FinishReason getFinishReason() const;
+		void setFinishReason(FinishReason finishReason);
+		AgentError& getError();
+		const AgentError& getError() const;
+		void setError(const AgentError& error);
+		ContentAttachment& getAttachment();
+		const ContentAttachment& getAttachment() const;
+		void setAttachment(const ContentAttachment& attachment);
+	public:
+		static ModelStreamEvent mediaEvent(const ContentAttachment& value);
+		static ModelStreamEvent textDelta(const QString& value);
+		static ModelStreamEvent reasoningDelta(const QString& value);
+		static ModelStreamEvent toolStarted(qint32 callIndex, const QString& callId, const QString& name);
+		static ModelStreamEvent toolArgumentsDelta(qint32 callIndex, const QString& delta);
 		static ModelStreamEvent toolFinished(qint32 callIndex, const QString& callId, const QString& name,
-			const QString& arguments) {
-			ModelStreamEvent event;
-			event.kind = StreamEventKind::ToolCallFinished;
-			event.index = callIndex;
-			event.toolCallId = callId;
-			event.toolName = name;
-			event.argumentsJson = arguments;
-			return event;
-		}
-
-		static ModelStreamEvent usageEvent(const TokenUsage& value) {
-			ModelStreamEvent event;
-			event.kind = StreamEventKind::Usage;
-			event.usage = value;
-			return event;
-		}
-
-		static ModelStreamEvent finished(FinishReason reason) {
-			ModelStreamEvent event;
-			event.kind = StreamEventKind::Finished;
-			event.finishReason = reason;
-			return event;
-		}
-
-		static ModelStreamEvent errorEvent(const AgentError& value) {
-			ModelStreamEvent event;
-			event.kind = StreamEventKind::Error;
-			event.error = value;
-			return event;
-		}
+			const QString& arguments);
+		static ModelStreamEvent usageEvent(const TokenUsage& value);
+		static ModelStreamEvent finished(ModelStreamEvent::FinishReason reason);
+		static ModelStreamEvent errorEvent(const AgentError& value);
+		static QString finishReasonName(FinishReason reason);
+	private:
+		ModelStreamEventPrivate* d;
 	};
 }
 #endif // YSSCore_YSSAgent_Common_ModelTypes_h

@@ -15,6 +15,7 @@
 #include "YSSCoreCompileMacro.h"
 #include "YSSAgent/Common/AgentTypes.h"
 #include "YSSAgent/Common/ModelTypes.h"
+#include <VIMacro.h>
 #include <QtCore/qdatetime.h>
 #include <QtCore/qjsonarray.h>
 #include <QtCore/qjsonobject.h>
@@ -24,196 +25,235 @@
 #include <QtCore/qstring.h>
 #include <QtCore/qstringlist.h>
 #include <memory>
-
+// Forward declarations
 namespace YSSCore::YSSAgent {
-	enum class SectionPosition {
-		SystemPrefix,
-		AfterSystem,
-		BeforeLastUser
+	class PromptSectionPrivate;
+	class PersonaProfilePrivate;
+	class SkillDefinitionPrivate;
+	class UserProfilePrivate;
+	class ContextTriggerPrivate;
+	class MemoryEntryPrivate;
+	class AgentProfilePrivate;
+	class TaskStatePrivate;
+	class ContextBudgetPrivate;
+	class ContextSnapshotPrivate;
+	class ContextPlanPrivate;
+	class CompactionInputPrivate;
+	class CompactionResultPrivate;
+}
+// Main
+namespace YSSCore::YSSAgent {
+	class YSSCoreAPI PromptSection {
+	public:
+		enum class Position {
+			Unknown = 0,
+			SystemPrefix,
+			AfterSystem,
+			BeforeLastUser
+		};
+	public:
+		PromptSection();
+		VICopyable(PromptSection);
+		VIMoveable(PromptSection);
+		~PromptSection();
+	public:
+		QString& getId();
+		const QString& getId() const;
+		void setId(const QString& id);
+		QString& getTitle();
+		const QString& getTitle() const;
+		void setTitle(const QString& title);
+		QString& getContent();
+		const QString& getContent() const;
+		void setContent(const QString& content);
+		Position& getPosition();
+		Position getPosition() const;
+		void setPosition(Position position);
+		qint32& getPriority();
+		qint32 getPriority() const;
+		void setPriority(qint32 priority);
+		bool& isEnabled();
+		bool isEnabled() const;
+		void setEnabled(bool enabled);
+		bool& isTrusted();
+		bool isTrusted() const;
+		void setTrusted(bool trusted);
+		QString& getSource();
+		const QString& getSource() const;
+		void setSource(const QString& source);
+	private:
+		PromptSectionPrivate* d;
 	};
 
-	struct PromptSection {
-		QString id;
-		QString title;
-		QString content;
-		SectionPosition position = SectionPosition::SystemPrefix;
-		qint32 priority = 0;
-		bool enabled = true;
-		bool trusted = true;
-		QString source;
+	class YSSCoreAPI PersonaProfile {
+	public:
+		PersonaProfile();
+		VICopyable(PersonaProfile);
+		VIMoveable(PersonaProfile);
+		~PersonaProfile();
+	public:
+		QString& getId();
+		const QString& getId() const;
+		void setId(const QString& id);
+		QString& getName();
+		const QString& getName() const;
+		void setName(const QString& name);
+		QString& getDescription();
+		const QString& getDescription() const;
+		void setDescription(const QString& description);
+		QString& getLanguage();
+		const QString& getLanguage() const;
+		void setLanguage(const QString& language);
+		qint32& getVerbosity();
+		qint32 getVerbosity() const;
+		void setVerbosity(qint32 verbosity);
+		QStringList& getTags();
+		const QStringList& getTags() const;
+		void setTags(const QStringList& tags);
+		QList<PromptSection>& getSections();
+		const QList<PromptSection>& getSections() const;
+		void setSections(const QList<PromptSection>& sections);
+	public:
+		bool isValid() const;
+		QJsonObject toJson() const;
+		static PersonaProfile fromJson(const QJsonObject& object);
+	private:
+		PersonaProfilePrivate* d;
 	};
 
-	struct PersonaProfile {
-		QString id;
-		QString name;
-		QString description;
-		QString language;
-		qint32 verbosity = 0;
-		QStringList tags;
-		QList<PromptSection> sections;
-
-		bool isValid() const {
-			return !id.isEmpty() && !name.isEmpty();
-		}
-
-		QJsonObject toJson() const {
-			QJsonObject object;
-			object.insert(QStringLiteral("id"), id);
-			object.insert(QStringLiteral("name"), name);
-			object.insert(QStringLiteral("description"), description);
-			object.insert(QStringLiteral("language"), language);
-			object.insert(QStringLiteral("verbosity"), verbosity);
-			QJsonArray tagArray;
-			for (const QString& tag : tags) {
-				tagArray.append(tag);
-			}
-			object.insert(QStringLiteral("tags"), tagArray);
-			QJsonArray sectionArray;
-			for (const PromptSection& section : sections) {
-				QJsonObject sectionObject;
-				sectionObject.insert(QStringLiteral("id"), section.id);
-				sectionObject.insert(QStringLiteral("title"), section.title);
-				sectionObject.insert(QStringLiteral("content"), section.content);
-				sectionObject.insert(QStringLiteral("position"), static_cast<int>(section.position));
-				sectionObject.insert(QStringLiteral("priority"), section.priority);
-				sectionObject.insert(QStringLiteral("enabled"), section.enabled);
-				sectionObject.insert(QStringLiteral("trusted"), section.trusted);
-				sectionObject.insert(QStringLiteral("source"), section.source);
-				sectionArray.append(sectionObject);
-			}
-			object.insert(QStringLiteral("sections"), sectionArray);
-			return object;
-		}
-
-		static PersonaProfile fromJson(const QJsonObject& object) {
-			PersonaProfile profile;
-			profile.id = object.value(QStringLiteral("id")).toString();
-			profile.name = object.value(QStringLiteral("name")).toString();
-			profile.description = object.value(QStringLiteral("description")).toString();
-			profile.language = object.value(QStringLiteral("language")).toString();
-			profile.verbosity = object.value(QStringLiteral("verbosity")).toInt(0);
-			for (const QJsonValue& tag : object.value(QStringLiteral("tags")).toArray()) {
-				profile.tags.append(tag.toString());
-			}
-			for (const QJsonValue& sectionValue : object.value(QStringLiteral("sections")).toArray()) {
-				const QJsonObject sectionObject = sectionValue.toObject();
-				PromptSection section;
-				section.id = sectionObject.value(QStringLiteral("id")).toString();
-				section.title = sectionObject.value(QStringLiteral("title")).toString();
-				section.content = sectionObject.value(QStringLiteral("content")).toString();
-				section.position = static_cast<SectionPosition>(
-					sectionObject.value(QStringLiteral("position")).toInt(0));
-				section.priority = sectionObject.value(QStringLiteral("priority")).toInt(0);
-				section.enabled = sectionObject.value(QStringLiteral("enabled")).toBool(true);
-				section.trusted = sectionObject.value(QStringLiteral("trusted")).toBool(true);
-				section.source = sectionObject.value(QStringLiteral("source")).toString();
-				profile.sections.append(section);
-			}
-			return profile;
-		}
+	class YSSCoreAPI SkillDefinition {
+	public:
+		SkillDefinition();
+		VICopyable(SkillDefinition);
+		VIMoveable(SkillDefinition);
+		~SkillDefinition();
+	public:
+		QString& getId();
+		const QString& getId() const;
+		void setId(const QString& id);
+		QString& getName();
+		const QString& getName() const;
+		void setName(const QString& name);
+		QString& getDescription();
+		const QString& getDescription() const;
+		void setDescription(const QString& description);
+		QString& getInstructions();
+		const QString& getInstructions() const;
+		void setInstructions(const QString& instructions);
+		QStringList& getTags();
+		const QStringList& getTags() const;
+		void setTags(const QStringList& tags);
+		qint32& getPriority();
+		qint32 getPriority() const;
+		void setPriority(qint32 priority);
+		bool& isEnabled();
+		bool isEnabled() const;
+		void setEnabled(bool enabled);
+	public:
+		QJsonObject toJson() const;
+		static SkillDefinition fromJson(const QJsonObject& object);
+	private:
+		SkillDefinitionPrivate* d;
 	};
 
-	struct SkillDefinition {
-		QString id;
-		QString name;
-		QString description;
-		QString instructions;
-		QStringList tags;
-		qint32 priority = 0;
-		bool enabled = true;
-
-		QJsonObject toJson() const {
-			QJsonObject object;
-			object.insert(QStringLiteral("id"), id);
-			object.insert(QStringLiteral("name"), name);
-			object.insert(QStringLiteral("description"), description);
-			object.insert(QStringLiteral("instructions"), instructions);
-			object.insert(QStringLiteral("tags"), QJsonArray::fromStringList(tags));
-			object.insert(QStringLiteral("priority"), priority);
-			object.insert(QStringLiteral("enabled"), enabled);
-			return object;
-		}
-
-		static SkillDefinition fromJson(const QJsonObject& object) {
-			SkillDefinition skill;
-			skill.id = object.value(QStringLiteral("id")).toString();
-			skill.name = object.value(QStringLiteral("name")).toString();
-			skill.description = object.value(QStringLiteral("description")).toString();
-			skill.instructions = object.value(QStringLiteral("instructions")).toString();
-			for (const QJsonValue& value : object.value(QStringLiteral("tags")).toArray()) {
-				skill.tags.append(value.toString());
-			}
-			skill.priority = object.value(QStringLiteral("priority")).toInt(0);
-			skill.enabled = object.value(QStringLiteral("enabled")).toBool(true);
-			return skill;
-		}
+	class YSSCoreAPI UserProfile {
+	public:
+		UserProfile();
+		VICopyable(UserProfile);
+		VIMoveable(UserProfile);
+		~UserProfile();
+	public:
+		QString& getId();
+		const QString& getId() const;
+		void setId(const QString& id);
+		QString& getName();
+		const QString& getName() const;
+		void setName(const QString& name);
+		QString& getLanguage();
+		const QString& getLanguage() const;
+		void setLanguage(const QString& language);
+		QString& getPreferences();
+		const QString& getPreferences() const;
+		void setPreferences(const QString& preferences);
+		QString& getCodingStyle();
+		const QString& getCodingStyle() const;
+		void setCodingStyle(const QString& codingStyle);
+	public:
+		QString toPromptText() const;
+	private:
+		UserProfilePrivate* d;
 	};
 
-	struct UserProfile {
-		QString id;
-		QString name;
-		QString language;
-		QString preferences;
-		QString codingStyle;
-
-		QString toPromptText() const {
-			QStringList lines;
-			if (!language.isEmpty()) {
-				lines.append(QStringLiteral("- Preferred language: ") + language);
-			}
-			if (!preferences.isEmpty()) {
-				lines.append(QStringLiteral("- Preferences: ") + preferences);
-			}
-			if (!codingStyle.isEmpty()) {
-				lines.append(QStringLiteral("- Coding style: ") + codingStyle);
-			}
-			return lines.join(QLatin1Char('\n'));
-		}
+	class YSSCoreAPI ContextTrigger {
+	public:
+		ContextTrigger();
+		VICopyable(ContextTrigger);
+		VIMoveable(ContextTrigger);
+		~ContextTrigger();
+	public:
+		QString& getId();
+		const QString& getId() const;
+		void setId(const QString& id);
+		QString& getName();
+		const QString& getName() const;
+		void setName(const QString& name);
+		QStringList& getKeywords();
+		const QStringList& getKeywords() const;
+		void setKeywords(const QStringList& keywords);
+		QStringList& getPathGlobs();
+		const QStringList& getPathGlobs() const;
+		void setPathGlobs(const QStringList& pathGlobs);
+		QString& getContent();
+		const QString& getContent() const;
+		void setContent(const QString& content);
+		qint32& getPriority();
+		qint32 getPriority() const;
+		void setPriority(qint32 priority);
+		qint32& getMaxInjectionTokens();
+		qint32 getMaxInjectionTokens() const;
+		void setMaxInjectionTokens(qint32 maxInjectionTokens);
+		bool& isEnabled();
+		bool isEnabled() const;
+		void setEnabled(bool enabled);
+		bool& isTrusted();
+		bool isTrusted() const;
+		void setTrusted(bool trusted);
+	public:
+		bool matches(const QString& text) const;
+	private:
+		ContextTriggerPrivate* d;
 	};
 
-	struct ContextTrigger {
-		QString id;
-		QString name;
-		QStringList keywords;
-		QStringList pathGlobs;
-		QString content;
-		qint32 priority = 0;
-		qint32 maxInjectionTokens = 512;
-		bool enabled = true;
-		bool trusted = false;
-
-		bool matches(const QString& text) const {
-			if (!enabled || content.trimmed().isEmpty()) {
-				return false;
-			}
-			for (const QString& keyword : keywords) {
-				if (!keyword.isEmpty() && text.contains(keyword, Qt::CaseInsensitive)) {
-					return true;
-				}
-			}
-			for (const QString& pattern : pathGlobs) {
-				if (pattern.isEmpty()) {
-					continue;
-				}
-				const QRegularExpression expression(
-					QRegularExpression::wildcardToRegularExpression(pattern),
-					QRegularExpression::CaseInsensitiveOption);
-				if (text.contains(expression)) {
-					return true;
-				}
-			}
-			return false;
-		}
-	};
-
-	struct MemoryEntry {
-		QString id;
-		QString text;
-		QString source;
-		QStringList tags;
-		qint32 importance = 1;
-		QDateTime createdAt = QDateTime::currentDateTimeUtc();
-		qint64 lastUsedMs = 0;
+	class YSSCoreAPI MemoryEntry {
+	public:
+		MemoryEntry();
+		VICopyable(MemoryEntry);
+		VIMoveable(MemoryEntry);
+		~MemoryEntry();
+	public:
+		QString& getId();
+		const QString& getId() const;
+		void setId(const QString& id);
+		QString& getText();
+		const QString& getText() const;
+		void setText(const QString& text);
+		QString& getSource();
+		const QString& getSource() const;
+		void setSource(const QString& source);
+		QStringList& getTags();
+		const QStringList& getTags() const;
+		void setTags(const QStringList& tags);
+		qint32& getImportance();
+		qint32 getImportance() const;
+		void setImportance(qint32 importance);
+		QDateTime& getCreatedAt();
+		const QDateTime& getCreatedAt() const;
+		void setCreatedAt(const QDateTime& createdAt);
+		qint64& getLastUsedMs();
+		qint64 getLastUsedMs() const;
+		void setLastUsedMs(qint64 lastUsedMs);
+	private:
+		MemoryEntryPrivate* d;
 	};
 
 	class YSSCoreAPI MemoryStore {
@@ -222,176 +262,202 @@ namespace YSSCore::YSSAgent {
 		virtual void add(const MemoryEntry& entry) = 0;
 		virtual bool remove(const QString& id) = 0;
 		virtual void clear() = 0;
-		virtual QList<MemoryEntry> all() const = 0;
+		virtual QList<MemoryEntry> getAll() const = 0;
 		virtual QList<MemoryEntry> search(const QString& query, qint32 limit = 6) const = 0;
 	};
 
 	class YSSCoreAPI InMemoryMemoryStore : public MemoryStore {
-	public:
-		void add(const MemoryEntry& entry) override;
-		bool remove(const QString& id) override;
-		void clear() override;
-		QList<MemoryEntry> all() const override;
-		QList<MemoryEntry> search(const QString& query, qint32 limit = 6) const override;
-
 	private:
 		QMap<QString, MemoryEntry> Entries;
+	public:
+		virtual void add(const MemoryEntry& entry) override;
+		virtual bool remove(const QString& id) override;
+		virtual void clear() override;
+		virtual QList<MemoryEntry> getAll() const override;
+		virtual QList<MemoryEntry> search(const QString& query, qint32 limit = 6) const override;
 	};
 
-	struct AgentProfile {
-		QString id;
-		QString displayName;
-		QString description;
-		QString personaId;
-		QString modelBindingId;
-		QStringList allowedTools;
-		bool allowAllTools = false;
-		bool canSpawnSubagents = false;
-		qint32 maxSteps = 1024;
-		qint32 maxToolCalls = 1024;
-		qint64 maxTokens = 0;
-		qint32 maxSubagentDepth = 2;
-		RunBudget toBudget() const {
-			RunBudget budget;
-			budget.maxSteps = maxSteps;
-			budget.maxToolCalls = maxToolCalls;
-			budget.maxTokens = maxTokens;
-			return budget;
-		}
-
-		bool allowsTool(const QString& toolId) const {
-			if (allowAllTools) {
-				return true;
-			}
-			return allowedTools.contains(toolId);
-		}
-
-		QJsonObject toJson() const {
-			QJsonObject object;
-			object.insert(QStringLiteral("id"), id);
-			object.insert(QStringLiteral("displayName"), displayName);
-			object.insert(QStringLiteral("description"), description);
-			object.insert(QStringLiteral("personaId"), personaId);
-			object.insert(QStringLiteral("modelBindingId"), modelBindingId);
-			QJsonArray tools;
-			for (const QString& tool : allowedTools) {
-				tools.append(tool);
-			}
-			object.insert(QStringLiteral("allowedTools"), tools);
-			object.insert(QStringLiteral("allowAllTools"), allowAllTools);
-			object.insert(QStringLiteral("canSpawnSubagents"), canSpawnSubagents);
-			object.insert(QStringLiteral("maxSteps"), maxSteps);
-			object.insert(QStringLiteral("maxToolCalls"), maxToolCalls);
-			object.insert(QStringLiteral("maxTokens"), maxTokens);
-			object.insert(QStringLiteral("maxSubagentDepth"), maxSubagentDepth);
-			return object;
-		}
-
-		static AgentProfile fromJson(const QJsonObject& object) {
-			AgentProfile profile;
-			profile.id = object.value(QStringLiteral("id")).toString();
-			profile.displayName = object.value(QStringLiteral("displayName")).toString();
-			profile.description = object.value(QStringLiteral("description")).toString();
-			profile.personaId = object.value(QStringLiteral("personaId")).toString();
-			profile.modelBindingId = object.value(QStringLiteral("modelBindingId")).toString();
-			for (const QJsonValue& value : object.value(QStringLiteral("allowedTools")).toArray()) {
-				profile.allowedTools.append(value.toString());
-			}
-			profile.allowAllTools = object.value(QStringLiteral("allowAllTools")).toBool(false);
-			profile.canSpawnSubagents = object.value(QStringLiteral("canSpawnSubagents")).toBool(false);
-			profile.maxSteps = object.value(QStringLiteral("maxSteps")).toInt(1024);
-			profile.maxToolCalls = object.value(QStringLiteral("maxToolCalls")).toInt(1024);
-			profile.maxTokens = static_cast<qint64>(object.value(QStringLiteral("maxTokens")).toDouble(0));
-			profile.maxSubagentDepth = object.value(QStringLiteral("maxSubagentDepth")).toInt(2);
-			return profile;
-		}
+	class YSSCoreAPI AgentProfile {
+	public:
+		AgentProfile();
+		VICopyable(AgentProfile);
+		VIMoveable(AgentProfile);
+		~AgentProfile();
+	public:
+		QString& getId();
+		const QString& getId() const;
+		void setId(const QString& id);
+		QString& getDisplayName();
+		const QString& getDisplayName() const;
+		void setDisplayName(const QString& displayName);
+		QString& getDescription();
+		const QString& getDescription() const;
+		void setDescription(const QString& description);
+		QString& getPersonaId();
+		const QString& getPersonaId() const;
+		void setPersonaId(const QString& personaId);
+		QString& getModelBindingId();
+		const QString& getModelBindingId() const;
+		void setModelBindingId(const QString& modelBindingId);
+		QStringList& getAllowedTools();
+		const QStringList& getAllowedTools() const;
+		void setAllowedTools(const QStringList& allowedTools);
+		bool& allowAllTools();
+		bool allowAllTools() const;
+		void setAllowAllTools(bool allowAllTools);
+		bool& canSpawnSubagents();
+		bool canSpawnSubagents() const;
+		void setCanSpawnSubagents(bool canSpawnSubagents);
+		qint32& getMaxSteps();
+		qint32 getMaxSteps() const;
+		void setMaxSteps(qint32 maxSteps);
+		qint32& getMaxToolCalls();
+		qint32 getMaxToolCalls() const;
+		void setMaxToolCalls(qint32 maxToolCalls);
+		qint64& getMaxTokens();
+		qint64 getMaxTokens() const;
+		void setMaxTokens(qint64 maxTokens);
+		qint32& getMaxSubagentDepth();
+		qint32 getMaxSubagentDepth() const;
+		void setMaxSubagentDepth(qint32 maxSubagentDepth);
+	public:
+		RunBudget toBudget() const;
+		bool allowsTool(const QString& toolId) const;
+		QJsonObject toJson() const;
+		static AgentProfile fromJson(const QJsonObject& object);
+	private:
+		AgentProfilePrivate* d;
 	};
 
-	struct TaskState {
-		QString goal;
-		QStringList plan;
-		QStringList decisions;
-		QStringList modifiedFiles;
-		QString verification;
-		QStringList openIssues;
-		QString notes;
-
-		QString toPromptText() const {
-			QStringList lines;
-			if (!goal.isEmpty()) {
-				lines.append(QStringLiteral("Goal: ") + goal);
-			}
-			if (!plan.isEmpty()) {
-				lines.append(QStringLiteral("Plan:"));
-				for (const QString& item : plan) {
-					lines.append(QStringLiteral("- ") + item);
-				}
-			}
-			if (!decisions.isEmpty()) {
-				lines.append(QStringLiteral("Decisions:"));
-				for (const QString& item : decisions) {
-					lines.append(QStringLiteral("- ") + item);
-				}
-			}
-			if (!modifiedFiles.isEmpty()) {
-				lines.append(QStringLiteral("Modified files: ") + modifiedFiles.join(QStringLiteral(", ")));
-			}
-			if (!verification.isEmpty()) {
-				lines.append(QStringLiteral("Verification: ") + verification);
-			}
-			if (!openIssues.isEmpty()) {
-				lines.append(QStringLiteral("Open issues:"));
-				for (const QString& item : openIssues) {
-					lines.append(QStringLiteral("- ") + item);
-				}
-			}
-			if (!notes.isEmpty()) {
-				lines.append(QStringLiteral("Notes: ") + notes);
-			}
-			return lines.join(QLatin1Char('\n'));
-		}
-
-		QJsonObject toJson() const {
-			QJsonObject object;
-			object.insert(QStringLiteral("goal"), goal);
-			object.insert(QStringLiteral("plan"), QJsonArray::fromStringList(plan));
-			object.insert(QStringLiteral("decisions"), QJsonArray::fromStringList(decisions));
-			object.insert(QStringLiteral("modifiedFiles"), QJsonArray::fromStringList(modifiedFiles));
-			object.insert(QStringLiteral("verification"), verification);
-			object.insert(QStringLiteral("openIssues"), QJsonArray::fromStringList(openIssues));
-			object.insert(QStringLiteral("notes"), notes);
-			return object;
-		}
+	class YSSCoreAPI TaskState {
+	public:
+		TaskState();
+		VICopyable(TaskState);
+		VIMoveable(TaskState);
+		~TaskState();
+	public:
+		QString& getGoal();
+		const QString& getGoal() const;
+		void setGoal(const QString& goal);
+		QStringList& getPlan();
+		const QStringList& getPlan() const;
+		void setPlan(const QStringList& plan);
+		QStringList& getDecisions();
+		const QStringList& getDecisions() const;
+		void setDecisions(const QStringList& decisions);
+		QStringList& getModifiedFiles();
+		const QStringList& getModifiedFiles() const;
+		void setModifiedFiles(const QStringList& modifiedFiles);
+		QString& getVerification();
+		const QString& getVerification() const;
+		void setVerification(const QString& verification);
+		QStringList& getOpenIssues();
+		const QStringList& getOpenIssues() const;
+		void setOpenIssues(const QStringList& openIssues);
+		QString& getNotes();
+		const QString& getNotes() const;
+		void setNotes(const QString& notes);
+	public:
+		QString toPromptText() const;
+		QJsonObject toJson() const;
+	private:
+		TaskStatePrivate* d;
 	};
 
-	struct ContextBudget {
-		qint32 maxInputTokens = 24000;
-		qint32 reservedOutputTokens = 4096;
-		qint32 rollingContextTokens = 0;
+	class YSSCoreAPI ContextBudget {
+	public:
+		ContextBudget();
+		VICopyable(ContextBudget);
+		VIMoveable(ContextBudget);
+		~ContextBudget();
+	public:
+		qint32& getMaxInputTokens();
+		qint32 getMaxInputTokens() const;
+		void setMaxInputTokens(qint32 maxInputTokens);
+		qint32& getReservedOutputTokens();
+		qint32 getReservedOutputTokens() const;
+		void setReservedOutputTokens(qint32 reservedOutputTokens);
+		qint32& getRollingContextTokens();
+		qint32 getRollingContextTokens() const;
+		void setRollingContextTokens(qint32 rollingContextTokens);
+	private:
+		ContextBudgetPrivate* d;
 	};
 
-	struct ContextSnapshot {
-		QList<ChatMessage> messages;
-		QString historySummary;
-		TaskState taskState;
-		PersonaProfile persona;
-		UserProfile userProfile;
-		QString workspaceInstructions;
-		QList<SkillDefinition> skills;
-		QStringList lorebookTexts;
-		QList<MemoryEntry> memories;
-		QString authorNote;
-		QString harnessContract;
-		ContextBudget budget;
+	class YSSCoreAPI ContextSnapshot {
+	public:
+		ContextSnapshot();
+		VICopyable(ContextSnapshot);
+		VIMoveable(ContextSnapshot);
+		~ContextSnapshot();
+	public:
+		QList<ChatMessage>& getMessages();
+		const QList<ChatMessage>& getMessages() const;
+		void setMessages(const QList<ChatMessage>& messages);
+		QString& getHistorySummary();
+		const QString& getHistorySummary() const;
+		void setHistorySummary(const QString& historySummary);
+		TaskState& getTaskState();
+		const TaskState& getTaskState() const;
+		void setTaskState(const TaskState& taskState);
+		PersonaProfile& getPersona();
+		const PersonaProfile& getPersona() const;
+		void setPersona(const PersonaProfile& persona);
+		UserProfile& getUserProfile();
+		const UserProfile& getUserProfile() const;
+		void setUserProfile(const UserProfile& userProfile);
+		QString& getWorkspaceInstructions();
+		const QString& getWorkspaceInstructions() const;
+		void setWorkspaceInstructions(const QString& workspaceInstructions);
+		QList<SkillDefinition>& getSkills();
+		const QList<SkillDefinition>& getSkills() const;
+		void setSkills(const QList<SkillDefinition>& skills);
+		QStringList& getLorebookTexts();
+		const QStringList& getLorebookTexts() const;
+		void setLorebookTexts(const QStringList& lorebookTexts);
+		QList<MemoryEntry>& getMemories();
+		const QList<MemoryEntry>& getMemories() const;
+		void setMemories(const QList<MemoryEntry>& memories);
+		QString& getAuthorNote();
+		const QString& getAuthorNote() const;
+		void setAuthorNote(const QString& authorNote);
+		QString& getHarnessContract();
+		const QString& getHarnessContract() const;
+		void setHarnessContract(const QString& harnessContract);
+		ContextBudget& getBudget();
+		const ContextBudget& getBudget() const;
+		void setBudget(const ContextBudget& budget);
+	private:
+		ContextSnapshotPrivate* d;
 	};
 
-	struct ContextPlan {
-		QString systemPrompt;
-		QList<ChatMessage> messages;
-		qint32 estimatedInputTokens = 0;
-		QStringList includedSections;
-		QStringList droppedSections;
-		QString summaryUsed;
+	class YSSCoreAPI ContextPlan {
+	public:
+		ContextPlan();
+		VICopyable(ContextPlan);
+		VIMoveable(ContextPlan);
+		~ContextPlan();
+	public:
+		QString& getSystemPrompt();
+		const QString& getSystemPrompt() const;
+		void setSystemPrompt(const QString& systemPrompt);
+		QList<ChatMessage>& getMessages();
+		const QList<ChatMessage>& getMessages() const;
+		void setMessages(const QList<ChatMessage>& messages);
+		qint32& getEstimatedInputTokens();
+		qint32 getEstimatedInputTokens() const;
+		void setEstimatedInputTokens(qint32 estimatedInputTokens);
+		QStringList& getIncludedSections();
+		const QStringList& getIncludedSections() const;
+		void setIncludedSections(const QStringList& includedSections);
+		QStringList& getDroppedSections();
+		const QStringList& getDroppedSections() const;
+		void setDroppedSections(const QStringList& droppedSections);
+		QString& getSummaryUsed();
+		const QString& getSummaryUsed() const;
+		void setSummaryUsed(const QString& summaryUsed);
+	private:
+		ContextPlanPrivate* d;
 	};
 
 	class YSSCoreAPI TokenEstimator {
@@ -402,20 +468,56 @@ namespace YSSCore::YSSAgent {
 		virtual qint32 estimateMessages(const QList<ChatMessage>& messages) const;
 	};
 
-	struct CompactionInput {
-		QList<ChatMessage> messages;
-		QString existingSummary;
-		TaskState taskState;
-		ContextBudget budget;
-		qint32 keepRecentMessages = 8;
-		qint32 maxToolResultChars = 4000;
+	class YSSCoreAPI CompactionInput {
+	public:
+		CompactionInput();
+		VICopyable(CompactionInput);
+		VIMoveable(CompactionInput);
+		~CompactionInput();
+	public:
+		QList<ChatMessage>& getMessages();
+		const QList<ChatMessage>& getMessages() const;
+		void setMessages(const QList<ChatMessage>& messages);
+		QString& getExistingSummary();
+		const QString& getExistingSummary() const;
+		void setExistingSummary(const QString& existingSummary);
+		TaskState& getTaskState();
+		const TaskState& getTaskState() const;
+		void setTaskState(const TaskState& taskState);
+		ContextBudget& getBudget();
+		const ContextBudget& getBudget() const;
+		void setBudget(const ContextBudget& budget);
+		qint32& getKeepRecentMessages();
+		qint32 getKeepRecentMessages() const;
+		void setKeepRecentMessages(qint32 keepRecentMessages);
+		qint32& getMaxToolResultChars();
+		qint32 getMaxToolResultChars() const;
+		void setMaxToolResultChars(qint32 maxToolResultChars);
+	private:
+		CompactionInputPrivate* d;
 	};
 
-	struct CompactionResult {
-		QList<ChatMessage> messages;
-		QString summary;
-		qint32 droppedCount = 0;
-		qint32 estimatedTokens = 0;
+	class YSSCoreAPI CompactionResult {
+	public:
+		CompactionResult();
+		VICopyable(CompactionResult);
+		VIMoveable(CompactionResult);
+		~CompactionResult();
+	public:
+		QList<ChatMessage>& getMessages();
+		const QList<ChatMessage>& getMessages() const;
+		void setMessages(const QList<ChatMessage>& messages);
+		QString& getSummary();
+		const QString& getSummary() const;
+		void setSummary(const QString& summary);
+		qint32& getDroppedCount();
+		qint32 getDroppedCount() const;
+		void setDroppedCount(qint32 droppedCount);
+		qint32& getEstimatedTokens();
+		qint32 getEstimatedTokens() const;
+		void setEstimatedTokens(qint32 estimatedTokens);
+	private:
+		CompactionResultPrivate* d;
 	};
 
 	class YSSCoreAPI CompactionPolicy {

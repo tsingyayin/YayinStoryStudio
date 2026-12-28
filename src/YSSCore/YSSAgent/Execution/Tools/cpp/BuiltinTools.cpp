@@ -10,7 +10,7 @@
 	   generations; it only guarantees that the corresponding program
 	   features remain basically stable.
 */
-#include "YSSAgent/Runtime/Tools/BuiltinTools.h"
+#include "YSSAgent/Execution/Tools/BuiltinTools.h"
 #include "YSSAgent/Execution/Workspace/CommandRunner.h"
 #include "YSSAgent/Execution/Workspace/Workspace.h"
 #include <Network/HttpCenter.h>
@@ -30,55 +30,36 @@
 #include <memory>
 
 namespace YSSCore::YSSAgent {
-	QJsonObject makeStringProperty(const QString& description) {
-		QJsonObject property;
-		property.insert(QStringLiteral("type"), QStringLiteral("string"));
-		property.insert(QStringLiteral("description"), description);
-		return property;
-	}
+	/*!
+		\class YSSCore::YSSAgent::LambdaTool
+		\inheaderfile YSSAgent/Execution/Tools/BuiltinTools.h
+		\since YSS 0.19.0
+		\inmodule YSSCore
+		\brief 通过 Lambda 回调实现工具行为的通用工具适配器。
+	*/
+	/*!
+		\since YSS 0.19.0
 
-	QJsonObject makeIntegerProperty(const QString& description) {
-		QJsonObject property;
-		property.insert(QStringLiteral("type"), QStringLiteral("integer"));
-		property.insert(QStringLiteral("description"), description);
-		return property;
-	}
-
-	QJsonObject makeBooleanProperty(const QString& description) {
-		QJsonObject property;
-		property.insert(QStringLiteral("type"), QStringLiteral("boolean"));
-		property.insert(QStringLiteral("description"), description);
-		return property;
-	}
-
-	QJsonObject makeStringArrayProperty(const QString& description) {
-		QJsonObject item;
-		item.insert(QStringLiteral("type"), QStringLiteral("string"));
-		QJsonObject property;
-		property.insert(QStringLiteral("type"), QStringLiteral("array"));
-		property.insert(QStringLiteral("items"), item);
-		property.insert(QStringLiteral("description"), description);
-		return property;
-	}
-
-	QJsonObject makeObjectSchema(const QJsonObject& properties, const QStringList& required) {
-		QJsonObject schema;
-		schema.insert(QStringLiteral("type"), QStringLiteral("object"));
-		schema.insert(QStringLiteral("properties"), properties);
-		if (!required.isEmpty()) {
-			schema.insert(QStringLiteral("required"), QJsonArray::fromStringList(required));
-		}
-		return schema;
-	}
-
+		基于 \a descriptor 与 \a handler 构造通用工具适配器。
+	*/
 	LambdaTool::LambdaTool(const ToolDescriptor& descriptor, Handler handler)
 		: Descriptor(descriptor), HandlerFunction(std::move(handler)) {
 	}
 
+	/*!
+		\since YSS 0.19.0
+
+		返回工具的名称、参数 Schema 与副作用描述。
+	*/
 	ToolDescriptor LambdaTool::descriptor() const {
 		return Descriptor;
 	}
 
+	/*!
+		\since YSS 0.19.0
+
+		根据参数执行对应操作并通过回调返回结果。
+	*/
 	void LambdaTool::invoke(const QJsonObject& arguments, ToolContext& context,
 		std::function<void(ToolResult)> callback) {
 		HandlerFunction(arguments, context, std::move(callback));
@@ -86,7 +67,7 @@ namespace YSSCore::YSSAgent {
 
 	namespace {
 		bool ensureWorkspace(const ToolContext& context, std::function<void(ToolResult)> callback) {
-			if (context.workspace == nullptr) {
+			if (context.getWorkspace() == nullptr) {
 				callback(ToolResult::failure(QStringLiteral("no_workspace"), QStringLiteral("No workspace is attached to this run")));
 				return false;
 			}
@@ -109,41 +90,58 @@ namespace YSSCore::YSSAgent {
 		}
 	}
 
+	/*!
+		\class YSSCore::YSSAgent::ReadFileTool
+		\inheaderfile YSSAgent/Execution/Tools/BuiltinTools.h
+		\since YSS 0.19.0
+		\inmodule YSSCore
+		\brief 读取工作区文件内容的只读工具。
+	*/
+	/*!
+		\since YSS 0.19.0
+
+		返回读取工作区文件工具的元数据。
+	*/
 	ToolDescriptor ReadFileTool::descriptor() const {
 		ToolDescriptor descriptor;
-		descriptor.id = QStringLiteral("read_file");
-		descriptor.name = QStringLiteral("Read File");
-		descriptor.description = QStringLiteral("Read a UTF-8 text file from the workspace. Paths are relative to the workspace root.");
+		descriptor.getId() = QStringLiteral("read_file");
+		descriptor.getName() = QStringLiteral("Read File");
+		descriptor.getDescription() = QStringLiteral("Read a UTF-8 text file from the workspace. Paths are relative to the workspace root.");
 		QJsonObject properties;
-		properties.insert(QStringLiteral("path"), makeStringProperty(QStringLiteral("Workspace-relative file path")));
-		properties.insert(QStringLiteral("offset"), makeIntegerProperty(QStringLiteral("Optional 1-based starting line")));
-		properties.insert(QStringLiteral("limit"), makeIntegerProperty(QStringLiteral("Optional maximum number of lines")));
-		descriptor.parametersSchema = makeObjectSchema(properties, { QStringLiteral("path") });
-		descriptor.sideEffects = ToolSideEffect::ReadOnly;
+		properties.insert(QStringLiteral("path"), ToolDescriptor::makeStringProperty(QStringLiteral("Workspace-relative file path")));
+		properties.insert(QStringLiteral("offset"), ToolDescriptor::makeIntegerProperty(QStringLiteral("Optional 1-based starting line")));
+		properties.insert(QStringLiteral("limit"), ToolDescriptor::makeIntegerProperty(QStringLiteral("Optional maximum number of lines")));
+		descriptor.getParametersSchema() = ToolDescriptor::makeObjectSchema(properties, { QStringLiteral("path") });
+		descriptor.getSideEffects() = ToolDescriptor::SideEffect::ReadOnly;
 		return descriptor;
 	}
 
+	/*!
+		\since YSS 0.19.0
+
+		根据参数执行对应操作并通过回调返回结果。
+	*/
 	void ReadFileTool::invoke(const QJsonObject& arguments, ToolContext& context,
 		std::function<void(ToolResult)> callback) {
 		if (!ensureWorkspace(context, callback)) {
 			return;
 		}
-		const QString path = normalizeRelativePath(arguments.value(QStringLiteral("path")).toString());
-		if (!isSafeRelativePath(path)) {
+		const QString path = Workspace::normalizeRelativePath(arguments.value(QStringLiteral("path")).toString());
+		if (!Workspace::isSafeRelativePath(path)) {
 			callback(ToolResult::failure(QStringLiteral("invalid_path"), QStringLiteral("Invalid or unsafe path: ") + path));
 			return;
 		}
 		const qint32 offset = qMax<qint32>(1, arguments.value(QStringLiteral("offset")).toInt(1));
 		const qint32 limit = arguments.value(QStringLiteral("limit")).toInt(0);
-		context.workspace->readFile(path, [path, offset, limit, callback](bool ok, const QByteArray& data, const AgentError& error) {
+		context.getWorkspace()->readFile(path, [path, offset, limit, callback](bool ok, const QByteArray& data, const AgentError& error) {
 			if (!ok) {
-				callback(ToolResult::failure(error.code.isEmpty() ? QStringLiteral("read_failed") : error.code,
-					error.message.isEmpty() ? QStringLiteral("Failed to read file") : error.message, error.detail));
+				callback(ToolResult::failure(error.getCode().isEmpty() ? QStringLiteral("read_failed") : error.getCode(),
+					error.getMessage().isEmpty() ? QStringLiteral("Failed to read file") : error.getMessage(), error.getDetail()));
 				return;
 			}
-			const bool binary = !isProbablyText(data);
+			const bool binary = !Workspace::isProbablyText(data);
 			if (binary) {
-				QJsonObject object = fileData(path, data, digestBytes(data));
+				QJsonObject object = fileData(path, data, Workspace::digestBytes(data));
 				object.insert(QStringLiteral("binary"), true);
 				callback(ToolResult::success(object, QStringLiteral("[binary file: %1 bytes]").arg(data.size())));
 				return;
@@ -161,7 +159,7 @@ namespace YSSCore::YSSAgent {
 				}
 				numbered.append(QStringLiteral("%1: %2").arg(i + 1).arg(line));
 			}
-			QJsonObject object = fileData(path, data, digestBytes(data));
+			QJsonObject object = fileData(path, data, Workspace::digestBytes(data));
 			object.insert(QStringLiteral("binary"), false);
 			object.insert(QStringLiteral("totalLines"), totalLines);
 			object.insert(QStringLiteral("startLine"), startIndex + 1);
@@ -172,36 +170,53 @@ namespace YSSCore::YSSAgent {
 		});
 	}
 
+	/*!
+		\class YSSCore::YSSAgent::ListFilesTool
+		\inheaderfile YSSAgent/Execution/Tools/BuiltinTools.h
+		\since YSS 0.19.0
+		\inmodule YSSCore
+		\brief 列出工作区目录内容的只读工具。
+	*/
+	/*!
+		\since YSS 0.19.0
+
+		返回列出工作区目录工具的元数据。
+	*/
 	ToolDescriptor ListFilesTool::descriptor() const {
 		ToolDescriptor descriptor;
-		descriptor.id = QStringLiteral("list_files");
-		descriptor.name = QStringLiteral("List Files");
-		descriptor.description = QStringLiteral("List files in a workspace directory, recursively by default. Ignored build/VCS directories are skipped.");
+		descriptor.getId() = QStringLiteral("list_files");
+		descriptor.getName() = QStringLiteral("List Files");
+		descriptor.getDescription() = QStringLiteral("List files in a workspace directory, recursively by default. Ignored build/VCS directories are skipped.");
 		QJsonObject properties;
-		properties.insert(QStringLiteral("path"), makeStringProperty(QStringLiteral("Workspace-relative directory, empty for root")));
-		properties.insert(QStringLiteral("recursive"), makeBooleanProperty(QStringLiteral("Whether to descend into subdirectories (default true)")));
-		properties.insert(QStringLiteral("pattern"), makeStringProperty(QStringLiteral("Optional wildcard pattern matched against relative paths")));
-		descriptor.parametersSchema = makeObjectSchema(properties);
-		descriptor.sideEffects = ToolSideEffect::ReadOnly;
+		properties.insert(QStringLiteral("path"), ToolDescriptor::makeStringProperty(QStringLiteral("Workspace-relative directory, empty for root")));
+		properties.insert(QStringLiteral("recursive"), ToolDescriptor::makeBooleanProperty(QStringLiteral("Whether to descend into subdirectories (default true)")));
+		properties.insert(QStringLiteral("pattern"), ToolDescriptor::makeStringProperty(QStringLiteral("Optional wildcard pattern matched against relative paths")));
+		descriptor.getParametersSchema() = ToolDescriptor::makeObjectSchema(properties);
+		descriptor.getSideEffects() = ToolDescriptor::SideEffect::ReadOnly;
 		return descriptor;
 	}
 
+	/*!
+		\since YSS 0.19.0
+
+		根据参数执行对应操作并通过回调返回结果。
+	*/
 	void ListFilesTool::invoke(const QJsonObject& arguments, ToolContext& context,
 		std::function<void(ToolResult)> callback) {
 		if (!ensureWorkspace(context, callback)) {
 			return;
 		}
-		const QString path = normalizeRelativePath(arguments.value(QStringLiteral("path")).toString());
-		if (!path.isEmpty() && !isSafeRelativePath(path)) {
+		const QString path = Workspace::normalizeRelativePath(arguments.value(QStringLiteral("path")).toString());
+		if (!path.isEmpty() && !Workspace::isSafeRelativePath(path)) {
 			callback(ToolResult::failure(QStringLiteral("invalid_path"), QStringLiteral("Invalid or unsafe path: ") + path));
 			return;
 		}
 		const bool recursive = arguments.value(QStringLiteral("recursive")).toBool(true);
 		const QString pattern = arguments.value(QStringLiteral("pattern")).toString();
-		context.workspace->collectFiles(path, recursive, [pattern, callback](const QList<WorkspaceFile>& files, const AgentError& error) {
+		context.getWorkspace()->collectFiles(path, recursive, [pattern, callback](const QList<WorkspaceFile>& files, const AgentError& error) {
 			if (error.isError()) {
-				callback(ToolResult::failure(error.code.isEmpty() ? QStringLiteral("list_failed") : error.code,
-					error.message, error.detail));
+				callback(ToolResult::failure(error.getCode().isEmpty() ? QStringLiteral("list_failed") : error.getCode(),
+					error.getMessage(), error.getDetail()));
 				return;
 			}
 			QRegularExpression expression;
@@ -213,15 +228,15 @@ namespace YSSCore::YSSAgent {
 			QJsonArray array;
 			for (const WorkspaceFile& file : files) {
 				if (expression.isValid() && !expression.pattern().isEmpty()
-					&& !expression.match(file.path).hasMatch()
-					&& !expression.match(QFileInfo(file.path).fileName()).hasMatch()) {
+					&& !expression.match(file.getPath()).hasMatch()
+					&& !expression.match(QFileInfo(file.getPath()).fileName()).hasMatch()) {
 					continue;
 				}
 				if (paths.size() >= 2000) {
 					break;
 				}
-				paths.append(file.path);
-				array.append(file.path);
+				paths.append(file.getPath());
+				array.append(file.getPath());
 			}
 			QJsonObject data;
 			data.insert(QStringLiteral("files"), array);
@@ -231,23 +246,40 @@ namespace YSSCore::YSSAgent {
 		});
 	}
 
+	/*!
+		\class YSSCore::YSSAgent::SearchFilesTool
+		\inheaderfile YSSAgent/Execution/Tools/BuiltinTools.h
+		\since YSS 0.19.0
+		\inmodule YSSCore
+		\brief 在工作区文件中按文本或正则搜索的只读工具。
+	*/
+	/*!
+		\since YSS 0.19.0
+
+		返回搜索工作区文件工具的元数据。
+	*/
 	ToolDescriptor SearchFilesTool::descriptor() const {
 		ToolDescriptor descriptor;
-		descriptor.id = QStringLiteral("search_files");
-		descriptor.name = QStringLiteral("Search Files");
-		descriptor.description = QStringLiteral("Search text files in the workspace for a literal or regular expression query. Returns matching paths and lines.");
+		descriptor.getId() = QStringLiteral("search_files");
+		descriptor.getName() = QStringLiteral("Search Files");
+		descriptor.getDescription() = QStringLiteral("Search text files in the workspace for a literal or regular expression query. Returns matching paths and lines.");
 		QJsonObject properties;
-		properties.insert(QStringLiteral("query"), makeStringProperty(QStringLiteral("Search text")));
-		properties.insert(QStringLiteral("path"), makeStringProperty(QStringLiteral("Workspace-relative file or directory to search, empty for workspace root")));
-		properties.insert(QStringLiteral("pattern"), makeStringProperty(QStringLiteral("Optional wildcard filter for file paths")));
-		properties.insert(QStringLiteral("regex"), makeBooleanProperty(QStringLiteral("Treat query as a regular expression (default false)")));
-		properties.insert(QStringLiteral("case_sensitive"), makeBooleanProperty(QStringLiteral("Case-sensitive search (default false)")));
-		properties.insert(QStringLiteral("max_results"), makeIntegerProperty(QStringLiteral("Maximum matches (default 50)")));
-		descriptor.parametersSchema = makeObjectSchema(properties, { QStringLiteral("query") });
-		descriptor.sideEffects = ToolSideEffect::ReadOnly;
+		properties.insert(QStringLiteral("query"), ToolDescriptor::makeStringProperty(QStringLiteral("Search text")));
+		properties.insert(QStringLiteral("path"), ToolDescriptor::makeStringProperty(QStringLiteral("Workspace-relative file or directory to search, empty for workspace root")));
+		properties.insert(QStringLiteral("pattern"), ToolDescriptor::makeStringProperty(QStringLiteral("Optional wildcard filter for file paths")));
+		properties.insert(QStringLiteral("regex"), ToolDescriptor::makeBooleanProperty(QStringLiteral("Treat query as a regular expression (default false)")));
+		properties.insert(QStringLiteral("case_sensitive"), ToolDescriptor::makeBooleanProperty(QStringLiteral("Case-sensitive search (default false)")));
+		properties.insert(QStringLiteral("max_results"), ToolDescriptor::makeIntegerProperty(QStringLiteral("Maximum matches (default 50)")));
+		descriptor.getParametersSchema() = ToolDescriptor::makeObjectSchema(properties, { QStringLiteral("query") });
+		descriptor.getSideEffects() = ToolDescriptor::SideEffect::ReadOnly;
 		return descriptor;
 	}
 
+	/*!
+		\since YSS 0.19.0
+
+		根据参数执行对应操作并通过回调返回结果。
+	*/
 	void SearchFilesTool::invoke(const QJsonObject& arguments, ToolContext& context,
 		std::function<void(ToolResult)> callback) {
 		if (!ensureWorkspace(context, callback)) {
@@ -258,8 +290,8 @@ namespace YSSCore::YSSAgent {
 			callback(ToolResult::failure(QStringLiteral("invalid_arguments"), QStringLiteral("query must not be empty")));
 			return;
 		}
-		const QString path = normalizeRelativePath(arguments.value(QStringLiteral("path")).toString());
-		if (!path.isEmpty() && !isSafeRelativePath(path)) {
+		const QString path = Workspace::normalizeRelativePath(arguments.value(QStringLiteral("path")).toString());
+		if (!path.isEmpty() && !Workspace::isSafeRelativePath(path)) {
 			callback(ToolResult::failure(QStringLiteral("invalid_path"), QStringLiteral("Invalid or unsafe path: ") + path));
 			return;
 		}
@@ -284,8 +316,8 @@ namespace YSSCore::YSSAgent {
 		auto searchFiles = [context, callback, query, useRegex, caseSensitive, maxResults,
 			globExpression, queryExpression](const QList<WorkspaceFile>& files, const AgentError& error) mutable {
 			if (error.isError()) {
-				callback(ToolResult::failure(error.code.isEmpty() ? QStringLiteral("search_failed") : error.code,
-					error.message, error.detail));
+				callback(ToolResult::failure(error.getCode().isEmpty() ? QStringLiteral("search_failed") : error.getCode(),
+					error.getMessage(), error.getDetail()));
 				return;
 			}
 			auto state = std::make_shared<QJsonArray>();
@@ -295,7 +327,7 @@ namespace YSSCore::YSSAgent {
 			auto step = std::make_shared<std::function<void()>>();
 			*step = [context, callback, files, query, useRegex, caseSensitive, maxResults, globExpression,
 				queryExpression, state, index, matched, resultLines, step]() mutable {
-				if (context.cancellation.isCancelled()) {
+				if (context.getCancellation().isCancelled()) {
 					callback(ToolResult::failure(QStringLiteral("cancelled"), QStringLiteral("Search cancelled")));
 					return;
 				}
@@ -309,18 +341,18 @@ namespace YSSCore::YSSAgent {
 				}
 				const WorkspaceFile file = files.at(*index);
 				++(*index);
-				if (!globExpression.pattern().isEmpty() && !globExpression.match(file.path).hasMatch()
-					&& !globExpression.match(QFileInfo(file.path).fileName()).hasMatch()) {
+				if (!globExpression.pattern().isEmpty() && !globExpression.match(file.getPath()).hasMatch()
+					&& !globExpression.match(QFileInfo(file.getPath()).fileName()).hasMatch()) {
 					(*step)();
 					return;
 				}
-				if (file.size > 1024 * 1024) {
+				if (file.getSize() > 1024 * 1024) {
 					(*step)();
 					return;
 				}
-				context.workspace->readFile(file.path, [callback, query, useRegex, caseSensitive, maxResults, queryExpression,
+				context.getWorkspace()->readFile(file.getPath(), [callback, query, useRegex, caseSensitive, maxResults, queryExpression,
 					state, matched, resultLines, step, file](bool ok, const QByteArray& data, const AgentError&) {
-					if (!ok || !isProbablyText(data)) {
+					if (!ok || !Workspace::isProbablyText(data)) {
 						(*step)();
 						return;
 					}
@@ -334,12 +366,12 @@ namespace YSSCore::YSSAgent {
 					for (qint32 lineIndex = 0; lineIndex < lines.size() && *matched < maxResults; ++lineIndex) {
 						if (expression.match(lines.at(lineIndex)).hasMatch()) {
 							QJsonObject match;
-							match.insert(QStringLiteral("path"), file.path);
+							match.insert(QStringLiteral("path"), file.getPath());
 							match.insert(QStringLiteral("line"), lineIndex + 1);
 							match.insert(QStringLiteral("text"), lines.at(lineIndex).left(400));
 							state->append(match);
 							++(*matched);
-							resultLines->append(QStringLiteral("%1:%2: %3").arg(file.path).arg(lineIndex + 1).arg(lines.at(lineIndex).left(400)));
+							resultLines->append(QStringLiteral("%1:%2: %3").arg(file.getPath()).arg(lineIndex + 1).arg(lines.at(lineIndex).left(400)));
 						}
 					}
 					(*step)();
@@ -348,11 +380,11 @@ namespace YSSCore::YSSAgent {
 			(*step)();
 		};
 		if (!path.isEmpty()) {
-			context.workspace->statFile(path, [context, callback, searchFiles, path](bool exists, bool isDirectory,
+			context.getWorkspace()->statFile(path, [context, callback, searchFiles, path](bool exists, bool isDirectory,
 				qint64 size, qint64 modifiedMs, const AgentError& error) mutable {
 				if (error.isError()) {
-					callback(ToolResult::failure(error.code.isEmpty() ? QStringLiteral("search_failed") : error.code,
-						error.message, error.detail));
+					callback(ToolResult::failure(error.getCode().isEmpty() ? QStringLiteral("search_failed") : error.getCode(),
+						error.getMessage(), error.getDetail()));
 					return;
 				}
 				if (!exists) {
@@ -361,46 +393,63 @@ namespace YSSCore::YSSAgent {
 				}
 				if (!isDirectory) {
 					WorkspaceFile file;
-					file.path = path;
-					file.size = size;
-					file.modifiedMs = modifiedMs;
+					file.getPath() = path;
+					file.getSize() = size;
+					file.getModifiedMs() = modifiedMs;
 					searchFiles(QList<WorkspaceFile>{ file }, AgentError::none());
 					return;
 				}
-				context.workspace->collectFiles(path, true, searchFiles);
+				context.getWorkspace()->collectFiles(path, true, searchFiles);
 			});
 			return;
 		}
-		context.workspace->collectFiles(path, true, searchFiles);
+		context.getWorkspace()->collectFiles(path, true, searchFiles);
 	}
 
+	/*!
+		\class YSSCore::YSSAgent::EditFileTool
+		\inheaderfile YSSAgent/Execution/Tools/BuiltinTools.h
+		\since YSS 0.19.0
+		\inmodule YSSCore
+		\brief 按精确匹配替换工作区文件内容的编辑工具。
+	*/
+	/*!
+		\since YSS 0.19.0
+
+		返回编辑工作区文件工具的元数据。
+	*/
 	ToolDescriptor EditFileTool::descriptor() const {
 		ToolDescriptor descriptor;
-		descriptor.id = QStringLiteral("edit_file");
-		descriptor.name = QStringLiteral("Edit File");
-		descriptor.description = QStringLiteral("Replace an exact text fragment in a workspace file. Fails if old_text is missing, preventing blind overwrites.");
+		descriptor.getId() = QStringLiteral("edit_file");
+		descriptor.getName() = QStringLiteral("Edit File");
+		descriptor.getDescription() = QStringLiteral("Replace an exact text fragment in a workspace file. Fails if old_text is missing, preventing blind overwrites.");
 		QJsonObject properties;
-		properties.insert(QStringLiteral("path"), makeStringProperty(QStringLiteral("Workspace-relative file path")));
-		properties.insert(QStringLiteral("old_text"), makeStringProperty(QStringLiteral("Exact text to replace")));
-		properties.insert(QStringLiteral("new_text"), makeStringProperty(QStringLiteral("Replacement text")));
-		properties.insert(QStringLiteral("replace_all"), makeBooleanProperty(QStringLiteral("Replace every occurrence (default false)")));
-		descriptor.parametersSchema = makeObjectSchema(properties,
+		properties.insert(QStringLiteral("path"), ToolDescriptor::makeStringProperty(QStringLiteral("Workspace-relative file path")));
+		properties.insert(QStringLiteral("old_text"), ToolDescriptor::makeStringProperty(QStringLiteral("Exact text to replace")));
+		properties.insert(QStringLiteral("new_text"), ToolDescriptor::makeStringProperty(QStringLiteral("Replacement text")));
+		properties.insert(QStringLiteral("replace_all"), ToolDescriptor::makeBooleanProperty(QStringLiteral("Replace every occurrence (default false)")));
+		descriptor.getParametersSchema() = ToolDescriptor::makeObjectSchema(properties,
 			{ QStringLiteral("path"), QStringLiteral("old_text"), QStringLiteral("new_text") });
-		descriptor.sideEffects = ToolSideEffect::MutatesWorkspace;
-		descriptor.requiresApproval = false;
+		descriptor.getSideEffects() = ToolDescriptor::SideEffect::MutatesWorkspace;
+		descriptor.isRequiresApproval() = false;
 		return descriptor;
 	}
 
+	/*!
+		\since YSS 0.19.0
+
+		根据参数执行对应操作并通过回调返回结果。
+	*/
 	void EditFileTool::invoke(const QJsonObject& arguments, ToolContext& context,
 		std::function<void(ToolResult)> callback) {
 		if (!ensureWorkspace(context, callback)) {
 			return;
 		}
-		const QString path = normalizeRelativePath(arguments.value(QStringLiteral("path")).toString());
+		const QString path = Workspace::normalizeRelativePath(arguments.value(QStringLiteral("path")).toString());
 		const QString oldText = arguments.value(QStringLiteral("old_text")).toString();
 		const QString newText = arguments.value(QStringLiteral("new_text")).toString();
 		const bool replaceAll = arguments.value(QStringLiteral("replace_all")).toBool(false);
-		if (!isSafeRelativePath(path)) {
+		if (!Workspace::isSafeRelativePath(path)) {
 			callback(ToolResult::failure(QStringLiteral("invalid_path"), QStringLiteral("Invalid or unsafe path: ") + path));
 			return;
 		}
@@ -413,14 +462,14 @@ namespace YSSCore::YSSAgent {
 			callback(ToolResult::failure(QStringLiteral("no_change"), QStringLiteral("old_text and new_text are identical")));
 			return;
 		}
-		context.workspace->readFile(path, [context, callback, path, oldText, newText, replaceAll](bool ok, const QByteArray& data,
+		context.getWorkspace()->readFile(path, [context, callback, path, oldText, newText, replaceAll](bool ok, const QByteArray& data,
 			const AgentError& error) mutable {
 			if (!ok) {
-				callback(ToolResult::failure(error.code.isEmpty() ? QStringLiteral("read_failed") : error.code,
-					error.message, error.detail));
+				callback(ToolResult::failure(error.getCode().isEmpty() ? QStringLiteral("read_failed") : error.getCode(),
+					error.getMessage(), error.getDetail()));
 				return;
 			}
-			if (!isProbablyText(data)) {
+			if (!Workspace::isProbablyText(data)) {
 				callback(ToolResult::failure(QStringLiteral("binary_file"), QStringLiteral("Refusing to text-edit a binary file")));
 				return;
 			}
@@ -443,11 +492,11 @@ namespace YSSCore::YSSAgent {
 				const qsizetype position = text.indexOf(oldText);
 				text.replace(position, oldText.size(), newText);
 			}
-			context.workspace->writeFile(path, text.toUtf8(), [callback, path, before, text, occurrences, replaceAll](bool writeOk,
+			context.getWorkspace()->writeFile(path, text.toUtf8(), [callback, path, before, text, occurrences, replaceAll](bool writeOk,
 				const AgentError& writeError) {
 				if (!writeOk) {
-					callback(ToolResult::failure(writeError.code.isEmpty() ? QStringLiteral("write_failed") : writeError.code,
-						writeError.message, writeError.detail));
+					callback(ToolResult::failure(writeError.getCode().isEmpty() ? QStringLiteral("write_failed") : writeError.getCode(),
+						writeError.getMessage(), writeError.getDetail()));
 					return;
 				}
 				QJsonObject object;
@@ -462,70 +511,104 @@ namespace YSSCore::YSSAgent {
 		});
 	}
 
+	/*!
+		\class YSSCore::YSSAgent::WriteFileTool
+		\inheaderfile YSSAgent/Execution/Tools/BuiltinTools.h
+		\since YSS 0.19.0
+		\inmodule YSSCore
+		\brief 创建或覆盖工作区文件的写入工具。
+	*/
+	/*!
+		\since YSS 0.19.0
+
+		返回写入工作区文件工具的元数据。
+	*/
 	ToolDescriptor WriteFileTool::descriptor() const {
 		ToolDescriptor descriptor;
-		descriptor.id = QStringLiteral("write_file");
-		descriptor.name = QStringLiteral("Write File");
-		descriptor.description = QStringLiteral("Create or overwrite a workspace file with the complete given content.");
+		descriptor.getId() = QStringLiteral("write_file");
+		descriptor.getName() = QStringLiteral("Write File");
+		descriptor.getDescription() = QStringLiteral("Create or overwrite a workspace file with the complete given content.");
 		QJsonObject properties;
-		properties.insert(QStringLiteral("path"), makeStringProperty(QStringLiteral("Workspace-relative file path")));
-		properties.insert(QStringLiteral("content"), makeStringProperty(QStringLiteral("Complete file content")));
-		descriptor.parametersSchema = makeObjectSchema(properties, { QStringLiteral("path"), QStringLiteral("content") });
-		descriptor.sideEffects = ToolSideEffect::MutatesWorkspace;
+		properties.insert(QStringLiteral("path"), ToolDescriptor::makeStringProperty(QStringLiteral("Workspace-relative file path")));
+		properties.insert(QStringLiteral("content"), ToolDescriptor::makeStringProperty(QStringLiteral("Complete file content")));
+		descriptor.getParametersSchema() = ToolDescriptor::makeObjectSchema(properties, { QStringLiteral("path"), QStringLiteral("content") });
+		descriptor.getSideEffects() = ToolDescriptor::SideEffect::MutatesWorkspace;
 		return descriptor;
 	}
 
+	/*!
+		\since YSS 0.19.0
+
+		根据参数执行对应操作并通过回调返回结果。
+	*/
 	void WriteFileTool::invoke(const QJsonObject& arguments, ToolContext& context,
 		std::function<void(ToolResult)> callback) {
 		if (!ensureWorkspace(context, callback)) {
 			return;
 		}
-		const QString path = normalizeRelativePath(arguments.value(QStringLiteral("path")).toString());
-		if (!isSafeRelativePath(path)) {
+		const QString path = Workspace::normalizeRelativePath(arguments.value(QStringLiteral("path")).toString());
+		if (!Workspace::isSafeRelativePath(path)) {
 			callback(ToolResult::failure(QStringLiteral("invalid_path"), QStringLiteral("Invalid or unsafe path: ") + path));
 			return;
 		}
 		const QByteArray data = arguments.value(QStringLiteral("content")).toString().toUtf8();
-		context.workspace->writeFile(path, data, [callback, path, data](bool ok, const AgentError& error) {
+		context.getWorkspace()->writeFile(path, data, [callback, path, data](bool ok, const AgentError& error) {
 			if (!ok) {
-				callback(ToolResult::failure(error.code.isEmpty() ? QStringLiteral("write_failed") : error.code,
-					error.message, error.detail));
+				callback(ToolResult::failure(error.getCode().isEmpty() ? QStringLiteral("write_failed") : error.getCode(),
+					error.getMessage(), error.getDetail()));
 				return;
 			}
-			QJsonObject object = fileData(path, data, digestBytes(data));
+			QJsonObject object = fileData(path, data, Workspace::digestBytes(data));
 			callback(ToolResult::success(object, QStringLiteral("Wrote %1 (%2 bytes).").arg(path).arg(data.size()),
 				QStringLiteral("wrote %1").arg(path)));
 		});
 	}
 
+	/*!
+		\class YSSCore::YSSAgent::DeleteFileTool
+		\inheaderfile YSSAgent/Execution/Tools/BuiltinTools.h
+		\since YSS 0.19.0
+		\inmodule YSSCore
+		\brief 删除工作区文件或目录的工具。
+	*/
+	/*!
+		\since YSS 0.19.0
+
+		返回删除工作区文件工具的元数据。
+	*/
 	ToolDescriptor DeleteFileTool::descriptor() const {
 		ToolDescriptor descriptor;
-		descriptor.id = QStringLiteral("delete_file");
-		descriptor.name = QStringLiteral("Delete File");
-		descriptor.description = QStringLiteral("Delete a workspace file or directory (directories require recursive=true).");
+		descriptor.getId() = QStringLiteral("delete_file");
+		descriptor.getName() = QStringLiteral("Delete File");
+		descriptor.getDescription() = QStringLiteral("Delete a workspace file or directory (directories require recursive=true).");
 		QJsonObject properties;
-		properties.insert(QStringLiteral("path"), makeStringProperty(QStringLiteral("Workspace-relative path")));
-		properties.insert(QStringLiteral("recursive"), makeBooleanProperty(QStringLiteral("Delete a directory recursively")));
-		descriptor.parametersSchema = makeObjectSchema(properties, { QStringLiteral("path") });
-		descriptor.sideEffects = ToolSideEffect::MutatesWorkspace;
+		properties.insert(QStringLiteral("path"), ToolDescriptor::makeStringProperty(QStringLiteral("Workspace-relative path")));
+		properties.insert(QStringLiteral("recursive"), ToolDescriptor::makeBooleanProperty(QStringLiteral("Delete a directory recursively")));
+		descriptor.getParametersSchema() = ToolDescriptor::makeObjectSchema(properties, { QStringLiteral("path") });
+		descriptor.getSideEffects() = ToolDescriptor::SideEffect::MutatesWorkspace;
 		return descriptor;
 	}
 
+	/*!
+		\since YSS 0.19.0
+
+		根据参数执行对应操作并通过回调返回结果。
+	*/
 	void DeleteFileTool::invoke(const QJsonObject& arguments, ToolContext& context,
 		std::function<void(ToolResult)> callback) {
 		if (!ensureWorkspace(context, callback)) {
 			return;
 		}
-		const QString path = normalizeRelativePath(arguments.value(QStringLiteral("path")).toString());
-		if (!isSafeRelativePath(path)) {
+		const QString path = Workspace::normalizeRelativePath(arguments.value(QStringLiteral("path")).toString());
+		if (!Workspace::isSafeRelativePath(path)) {
 			callback(ToolResult::failure(QStringLiteral("invalid_path"), QStringLiteral("Invalid or unsafe path: ") + path));
 			return;
 		}
 		const bool recursive = arguments.value(QStringLiteral("recursive")).toBool(false);
-		context.workspace->deleteFile(path, recursive, [callback, path](bool ok, const AgentError& error) {
+		context.getWorkspace()->deleteFile(path, recursive, [callback, path](bool ok, const AgentError& error) {
 			if (!ok) {
-				callback(ToolResult::failure(error.code.isEmpty() ? QStringLiteral("delete_failed") : error.code,
-					error.message, error.detail));
+				callback(ToolResult::failure(error.getCode().isEmpty() ? QStringLiteral("delete_failed") : error.getCode(),
+					error.getMessage(), error.getDetail()));
 				return;
 			}
 			QJsonObject object;
@@ -535,32 +618,54 @@ namespace YSSCore::YSSAgent {
 		});
 	}
 
+	/*!
+		\class YSSCore::YSSAgent::RunCommandTool
+		\inheaderfile YSSAgent/Execution/Tools/BuiltinTools.h
+		\since YSS 0.19.0
+		\inmodule YSSCore
+		\brief 在工作区中执行命令的工具。
+	*/
+	/*!
+		\since YSS 0.19.0
+
+		基于 \a runner 构造命令执行工具。
+	*/
 	RunCommandTool::RunCommandTool(std::shared_ptr<CommandRunner> runner) : Runner(std::move(runner)) {
 	}
 
+	/*!
+		\since YSS 0.19.0
+
+		返回工具的名称、参数 Schema 与副作用描述。
+	*/
 	ToolDescriptor RunCommandTool::descriptor() const {
 		ToolDescriptor descriptor;
-		descriptor.id = QStringLiteral("run_command");
-		descriptor.name = QStringLiteral("Run Command");
+		descriptor.getId() = QStringLiteral("run_command");
+		descriptor.getName() = QStringLiteral("Run Command");
 #ifdef Q_OS_WIN
-		descriptor.description = QStringLiteral("Execute a shell command in the local workspace. Use this for builds, tests, formatting, and scripts. This machine runs Windows: the default shell is Windows PowerShell (powershell.exe), so commands must use PowerShell syntax and cmdlets instead of Unix shell commands. Use shell='cmd' only with cmd.exe syntax. bash/sh are available only if installed and in PATH. All resulting workspace changes are detected by the change ledger.");
+		descriptor.getDescription() = QStringLiteral("Execute a shell command in the local workspace. Use this for builds, tests, formatting, and scripts. This machine runs Windows: the default shell is Windows PowerShell (powershell.exe), so commands must use PowerShell syntax and cmdlets instead of Unix shell commands. Use shell='cmd' only with cmd.exe syntax. bash/sh are available only if installed and in PATH. All resulting workspace changes are detected by the change ledger.");
 		QJsonObject properties;
-		properties.insert(QStringLiteral("command"), makeStringProperty(QStringLiteral("Command line in the selected shell's syntax. With the default Windows PowerShell shell use PowerShell cmdlets, e.g. Get-ChildItem, Get-Content, Select-Object -First 20; do not use Unix-only commands such as 'ls -la' or 'head' unless running bash/sh.")));
-		properties.insert(QStringLiteral("shell"), makeStringProperty(QStringLiteral("Shell: powershell (default on Windows), cmd, bash, or sh. Use cmd only with cmd.exe syntax; use bash/sh only when that shell is installed.")));
+		properties.insert(QStringLiteral("command"), ToolDescriptor::makeStringProperty(QStringLiteral("Command line in the selected shell's syntax. With the default Windows PowerShell shell use PowerShell cmdlets, e.g. Get-ChildItem, Get-Content, Select-Object -First 20; do not use Unix-only commands such as 'ls -la' or 'head' unless running bash/sh.")));
+		properties.insert(QStringLiteral("shell"), ToolDescriptor::makeStringProperty(QStringLiteral("Shell: powershell (default on Windows), cmd, bash, or sh. Use cmd only with cmd.exe syntax; use bash/sh only when that shell is installed.")));
 #else
-		descriptor.description = QStringLiteral("Execute a shell command in the local workspace. Use this for builds, tests, formatting, and scripts. The default shell is sh; bash is also supported. All resulting workspace changes are detected by the change ledger.");
+		descriptor.getDescription() = QStringLiteral("Execute a shell command in the local workspace. Use this for builds, tests, formatting, and scripts. The default shell is sh; bash is also supported. All resulting workspace changes are detected by the change ledger.");
 		QJsonObject properties;
-		properties.insert(QStringLiteral("command"), makeStringProperty(QStringLiteral("Command line in the selected shell's syntax")));
-		properties.insert(QStringLiteral("shell"), makeStringProperty(QStringLiteral("Shell: sh (default), bash, or powershell when available")));
+		properties.insert(QStringLiteral("command"), ToolDescriptor::makeStringProperty(QStringLiteral("Command line in the selected shell's syntax")));
+		properties.insert(QStringLiteral("shell"), ToolDescriptor::makeStringProperty(QStringLiteral("Shell: sh (default), bash, or powershell when available")));
 #endif
-		properties.insert(QStringLiteral("working_directory"), makeStringProperty(QStringLiteral("Optional workspace-relative working directory")));
-		properties.insert(QStringLiteral("timeout_ms"), makeIntegerProperty(QStringLiteral("Timeout in milliseconds (default 60000)")));
-		descriptor.parametersSchema = makeObjectSchema(properties, { QStringLiteral("command") });
-		descriptor.sideEffects = ToolSideEffect::ExecutesCommand | ToolSideEffect::MutatesWorkspace;
-		descriptor.canRunInParallel = false;
+		properties.insert(QStringLiteral("working_directory"), ToolDescriptor::makeStringProperty(QStringLiteral("Optional workspace-relative working directory")));
+		properties.insert(QStringLiteral("timeout_ms"), ToolDescriptor::makeIntegerProperty(QStringLiteral("Timeout in milliseconds (default 60000)")));
+		descriptor.getParametersSchema() = ToolDescriptor::makeObjectSchema(properties, { QStringLiteral("command") });
+		descriptor.getSideEffects() = ToolDescriptor::SideEffect::ExecutesCommand | ToolDescriptor::SideEffect::MutatesWorkspace;
+		descriptor.canRunInParallel() = false;
 		return descriptor;
 	}
 
+	/*!
+		\since YSS 0.19.0
+
+		根据参数执行对应操作并通过回调返回结果。
+	*/
 	void RunCommandTool::invoke(const QJsonObject& arguments, ToolContext& context,
 		std::function<void(ToolResult)> callback) {
 		if (!ensureWorkspace(context, callback)) {
@@ -571,15 +676,15 @@ namespace YSSCore::YSSAgent {
 			callback(ToolResult::failure(QStringLiteral("invalid_arguments"), QStringLiteral("command must not be empty")));
 			return;
 		}
-		if (!context.workspace->supportsLocalCommands()) {
+		if (!context.getWorkspace()->supportsLocalCommands()) {
 			callback(ToolResult::failure(QStringLiteral("unsupported"),
 				QStringLiteral("Command execution is currently supported only for local workspaces; remote command runner is not available")));
 			return;
 		}
-		QString workingDirectory = context.workspace->localRootPath();
-		const QString relativeDir = normalizeRelativePath(arguments.value(QStringLiteral("working_directory")).toString());
+		QString workingDirectory = context.getWorkspace()->getLocalRootPath();
+		const QString relativeDir = Workspace::normalizeRelativePath(arguments.value(QStringLiteral("working_directory")).toString());
 		if (!relativeDir.isEmpty()) {
-			if (!isSafeRelativePath(relativeDir)) {
+			if (!Workspace::isSafeRelativePath(relativeDir)) {
 				callback(ToolResult::failure(QStringLiteral("invalid_path"), QStringLiteral("Invalid working directory")));
 				return;
 			}
@@ -592,13 +697,13 @@ namespace YSSCore::YSSAgent {
 			return;
 		}
 		const ToolContext progressContext = context;
-		Runner->run(command, shell, workingDirectory, timeoutMs, context.cancellation,
+		Runner->run(command, shell, workingDirectory, timeoutMs, context.getCancellation(),
 			[progressContext](const CommandOutputChunk& chunk) {
-				if (progressContext.reportProgress) {
+				if (progressContext.getReportProgress()) {
 					QJsonObject progress;
-					progress.insert(QStringLiteral("stream"), chunk.isError ? QStringLiteral("stderr") : QStringLiteral("stdout"));
-					progress.insert(QStringLiteral("text"), chunk.text.left(2000));
-					progressContext.reportProgress(QStringLiteral("command_output"), progress);
+					progress.insert(QStringLiteral("stream"), chunk.isError() ? QStringLiteral("stderr") : QStringLiteral("stdout"));
+					progress.insert(QStringLiteral("text"), chunk.getText().left(2000));
+					progressContext.getReportProgress()(QStringLiteral("command_output"), progress);
 				}
 			},
 			[callback, command](const CommandResult& result) {
@@ -608,51 +713,63 @@ namespace YSSCore::YSSAgent {
 				}
 				QJsonObject data;
 				data.insert(QStringLiteral("command"), command);
-				data.insert(QStringLiteral("exitCode"), result.exitCode);
-				data.insert(QStringLiteral("stdout"), clipped(result.stdoutText, 64000));
-				data.insert(QStringLiteral("stderr"), clipped(result.stderrText, 64000));
-				data.insert(QStringLiteral("durationMs"), result.durationMs);
-				data.insert(QStringLiteral("timedOut"), result.timedOut);
-				data.insert(QStringLiteral("cancelled"), result.cancelled);
-				QString text = QStringLiteral("exit_code=%1 duration_ms=%2").arg(result.exitCode).arg(result.durationMs);
-				if (!result.stdoutText.trimmed().isEmpty()) {
-					text += QStringLiteral("\n--- stdout ---\n") + clipped(result.stdoutText, 64000);
+				data.insert(QStringLiteral("exitCode"), result.getExitCode());
+				data.insert(QStringLiteral("stdout"), clipped(result.getStdoutText(), 64000));
+				data.insert(QStringLiteral("stderr"), clipped(result.getStderrText(), 64000));
+				data.insert(QStringLiteral("durationMs"), result.getDurationMs());
+				data.insert(QStringLiteral("timedOut"), result.isTimedOut());
+				data.insert(QStringLiteral("cancelled"), result.cancelled());
+				QString text = QStringLiteral("exit_code=%1 duration_ms=%2").arg(result.getExitCode()).arg(result.getDurationMs());
+				if (!result.getStdoutText().trimmed().isEmpty()) {
+					text += QStringLiteral("\n--- stdout ---\n") + clipped(result.getStdoutText(), 64000);
 				}
-				if (!result.stderrText.trimmed().isEmpty()) {
-					text += QStringLiteral("\n--- stderr ---\n") + clipped(result.stderrText, 64000);
+				if (!result.getStderrText().trimmed().isEmpty()) {
+					text += QStringLiteral("\n--- stderr ---\n") + clipped(result.getStderrText(), 64000);
 				}
-				if (!result.ok) {
+				if (!result.isOk()) {
 					ToolResult failure;
-					failure.ok = false;
-					failure.data = data;
-					failure.text = text;
-					failure.error = result.error.isError() ? result.error
+					failure.isOk() = false;
+					failure.getData() = data;
+					failure.getText() = text;
+					failure.getError() = result.getError().isError() ? result.getError()
 						: AgentError::make(QStringLiteral("command_failed"), QStringLiteral("Command failed"));
-					if (failure.error.detail.isEmpty()) {
-						failure.error.detail = clipped(text, 4000);
+					if (failure.getError().getDetail().isEmpty()) {
+						failure.getError().getDetail() = clipped(text, 4000);
 					}
-					QString summary = QStringLiteral("$ %1 \u2014 %2").arg(commandSummary, failure.error.message);
-					const QString firstErrorLine = result.stderrText.trimmed().section(QLatin1Char('\n'), 0, 0).trimmed();
+					QString summary = QStringLiteral("$ %1 \u2014 %2").arg(commandSummary, failure.getError().getMessage());
+					const QString firstErrorLine = result.getStderrText().trimmed().section(QLatin1Char('\n'), 0, 0).trimmed();
 					if (!firstErrorLine.isEmpty()) {
 						summary += QStringLiteral(": ") + firstErrorLine.left(160);
 					}
-					failure.summary = summary;
+					failure.getSummary() = summary;
 					callback(failure);
 					return;
 				}
 				callback(ToolResult::success(data, text,
-					QStringLiteral("$ %1  (exit %2)").arg(commandSummary).arg(result.exitCode)));
+					QStringLiteral("$ %1  (exit %2)").arg(commandSummary).arg(result.getExitCode())));
 			});
 	}
 
+	/*!
+		\class YSSCore::YSSAgent::AskUserTool
+		\inheaderfile YSSAgent/Execution/Tools/BuiltinTools.h
+		\since YSS 0.19.0
+		\inmodule YSSCore
+		\brief 向用户发起提问并等待回答的工具。
+	*/
+	/*!
+		\since YSS 0.19.0
+
+		返回向用户提问工具的元数据。
+	*/
 	ToolDescriptor AskUserTool::descriptor() const {
 		ToolDescriptor descriptor;
-		descriptor.id = QStringLiteral("ask_user");
-		descriptor.name = QStringLiteral("Ask User");
-		descriptor.description = QStringLiteral("Ask the user a clarifying question when a decision, preference, or missing information genuinely blocks progress, then wait for their answer. Prefer asking once with clear options; do not use it for trivial confirmations or for information you can obtain from the workspace.");
+		descriptor.getId() = QStringLiteral("ask_user");
+		descriptor.getName() = QStringLiteral("Ask User");
+		descriptor.getDescription() = QStringLiteral("Ask the user a clarifying question when a decision, preference, or missing information genuinely blocks progress, then wait for their answer. Prefer asking once with clear options; do not use it for trivial confirmations or for information you can obtain from the workspace.");
 		QJsonObject properties;
-		properties.insert(QStringLiteral("question"), makeStringProperty(QStringLiteral("The question to show the user")));
-		properties.insert(QStringLiteral("header"), makeStringProperty(QStringLiteral("Optional short title shown above the question")));
+		properties.insert(QStringLiteral("question"), ToolDescriptor::makeStringProperty(QStringLiteral("The question to show the user")));
+		properties.insert(QStringLiteral("header"), ToolDescriptor::makeStringProperty(QStringLiteral("Optional short title shown above the question")));
 		QJsonObject optionSchema;
 		optionSchema.insert(QStringLiteral("type"), QStringLiteral("string"));
 		optionSchema.insert(QStringLiteral("description"), QStringLiteral("A selectable answer option"));
@@ -661,14 +778,19 @@ namespace YSSCore::YSSAgent {
 		optionsProperty.insert(QStringLiteral("description"), QStringLiteral("Optional list of suggested answers the user can pick from"));
 		optionsProperty.insert(QStringLiteral("items"), optionSchema);
 		properties.insert(QStringLiteral("options"), optionsProperty);
-		properties.insert(QStringLiteral("allow_multiple"), makeBooleanProperty(QStringLiteral("Whether the user may select several options (default false)")));
-		descriptor.parametersSchema = makeObjectSchema(properties, { QStringLiteral("question") });
-		descriptor.sideEffects = ToolSideEffect::ReadOnly;
-		descriptor.canRunInParallel = false;
-		descriptor.requiresWorkspace = false;
+		properties.insert(QStringLiteral("allow_multiple"), ToolDescriptor::makeBooleanProperty(QStringLiteral("Whether the user may select several options (default false)")));
+		descriptor.getParametersSchema() = ToolDescriptor::makeObjectSchema(properties, { QStringLiteral("question") });
+		descriptor.getSideEffects() = ToolDescriptor::SideEffect::ReadOnly;
+		descriptor.canRunInParallel() = false;
+		descriptor.isRequiresWorkspace() = false;
 		return descriptor;
 	}
 
+	/*!
+		\since YSS 0.19.0
+
+		根据参数执行对应操作并通过回调返回结果。
+	*/
 	void AskUserTool::invoke(const QJsonObject& arguments, ToolContext& context,
 		std::function<void(ToolResult)> callback) {
 		const QString question = arguments.value(QStringLiteral("question")).toString().trimmed();
@@ -676,36 +798,36 @@ namespace YSSCore::YSSAgent {
 			callback(ToolResult::failure(QStringLiteral("invalid_arguments"), QStringLiteral("question must not be empty")));
 			return;
 		}
-		if (!context.askUser) {
+		if (!context.getAskUser()) {
 			callback(ToolResult::failure(QStringLiteral("unsupported"),
 				QStringLiteral("The current host does not support asking the user for input")));
 			return;
 		}
 		UserQuestionRequest request;
-		request.runId = context.runId;
-		request.parentRunId = context.parentRunId;
-		request.sessionId = context.sessionId;
-		request.toolCallId = context.toolCallId;
-		request.header = arguments.value(QStringLiteral("header")).toString().trimmed();
-		request.question = question;
-		request.allowMultiple = arguments.value(QStringLiteral("allow_multiple")).toBool(false);
-		request.allowFreeText = true;
+		request.getRunId() = context.getRunId();
+		request.getParentRunId() = context.getParentRunId();
+		request.getSessionId() = context.getSessionId();
+		request.getToolCallId() = context.getToolCallId();
+		request.getHeader() = arguments.value(QStringLiteral("header")).toString().trimmed();
+		request.getQuestion() = question;
+		request.allowMultiple() = arguments.value(QStringLiteral("allow_multiple")).toBool(false);
+		request.allowFreeText() = true;
 		for (const QJsonValue& optionValue : arguments.value(QStringLiteral("options")).toArray()) {
 			UserQuestionOption option;
 			if (optionValue.isString()) {
-				option.label = optionValue.toString().trimmed();
+				option.getLabel() = optionValue.toString().trimmed();
 			}
 			else {
 				const QJsonObject optionObject = optionValue.toObject();
-				option.label = optionObject.value(QStringLiteral("label")).toString().trimmed();
-				option.description = optionObject.value(QStringLiteral("description")).toString().trimmed();
+				option.getLabel() = optionObject.value(QStringLiteral("label")).toString().trimmed();
+				option.getDescription() = optionObject.value(QStringLiteral("description")).toString().trimmed();
 			}
-			if (!option.label.isEmpty()) {
-				request.options.append(option);
+			if (!option.getLabel().isEmpty()) {
+				request.getOptions().append(option);
 			}
 		}
-		context.askUser(request, [callback, context, question](const QString& answer, bool cancelled) {
-			if (cancelled || context.cancellation.isCancelled()) {
+		context.getAskUser()(request, [callback, context, question](const QString& answer, bool cancelled) {
+			if (cancelled || context.getCancellation().isCancelled()) {
 				callback(ToolResult::failure(QStringLiteral("cancelled"),
 					QStringLiteral("The user did not answer the question")));
 				return;
@@ -718,11 +840,23 @@ namespace YSSCore::YSSAgent {
 		});
 	}
 
+	/*!
+		\class YSSCore::YSSAgent::UpdatePlanTool
+		\inheaderfile YSSAgent/Execution/Tools/BuiltinTools.h
+		\since YSS 0.19.0
+		\inmodule YSSCore
+		\brief 更新当前任务计划的工具。
+	*/
+	/*!
+		\since YSS 0.19.0
+
+		返回更新任务计划工具的元数据。
+	*/
 	ToolDescriptor UpdatePlanTool::descriptor() const {
 		ToolDescriptor descriptor;
-		descriptor.id = QStringLiteral("update_plan");
-		descriptor.name = QStringLiteral("Update Plan");
-		descriptor.description = QStringLiteral("Replace the current task plan with an ordered list of steps and optional notes. Use it to track multi-step work; mark the current step with [>], completed steps with [x], and pending steps with [ ].");
+		descriptor.getId() = QStringLiteral("update_plan");
+		descriptor.getName() = QStringLiteral("Update Plan");
+		descriptor.getDescription() = QStringLiteral("Replace the current task plan with an ordered list of steps and optional notes. Use it to track multi-step work; mark the current step with [>], completed steps with [x], and pending steps with [ ].");
 		QJsonObject properties;
 		QJsonObject itemSchema;
 		itemSchema.insert(QStringLiteral("type"), QStringLiteral("string"));
@@ -731,14 +865,19 @@ namespace YSSCore::YSSAgent {
 		planProperty.insert(QStringLiteral("description"), QStringLiteral("Ordered plan steps, for example '[x] Inspect code', '[>] Implement change', '[ ] Run tests'"));
 		planProperty.insert(QStringLiteral("items"), itemSchema);
 		properties.insert(QStringLiteral("plan"), planProperty);
-		properties.insert(QStringLiteral("notes"), makeStringProperty(QStringLiteral("Optional notes or verification details to remember")));
-		descriptor.parametersSchema = makeObjectSchema(properties, { QStringLiteral("plan") });
-		descriptor.sideEffects = ToolSideEffect::ReadOnly;
-		descriptor.canRunInParallel = false;
-		descriptor.requiresWorkspace = false;
+		properties.insert(QStringLiteral("notes"), ToolDescriptor::makeStringProperty(QStringLiteral("Optional notes or verification details to remember")));
+		descriptor.getParametersSchema() = ToolDescriptor::makeObjectSchema(properties, { QStringLiteral("plan") });
+		descriptor.getSideEffects() = ToolDescriptor::SideEffect::ReadOnly;
+		descriptor.canRunInParallel() = false;
+		descriptor.isRequiresWorkspace() = false;
 		return descriptor;
 	}
 
+	/*!
+		\since YSS 0.19.0
+
+		根据参数执行对应操作并通过回调返回结果。
+	*/
 	void UpdatePlanTool::invoke(const QJsonObject& arguments, ToolContext& context,
 		std::function<void(ToolResult)> callback) {
 		QStringList plan;
@@ -753,8 +892,8 @@ namespace YSSCore::YSSAgent {
 			callback(ToolResult::failure(QStringLiteral("invalid_arguments"), QStringLiteral("plan must contain at least one step")));
 			return;
 		}
-		if (context.updatePlan) {
-			context.updatePlan(plan, notes);
+		if (context.getUpdatePlan()) {
+			context.getUpdatePlan()(plan, notes);
 		}
 		QJsonObject data;
 		data.insert(QStringLiteral("plan"), QJsonArray::fromStringList(plan));
@@ -765,19 +904,31 @@ namespace YSSCore::YSSAgent {
 			QStringLiteral("plan updated (%1 steps)").arg(plan.size())));
 	}
 
+	/*!
+		\class YSSCore::YSSAgent::FetchUrlTool
+		\inheaderfile YSSAgent/Execution/Tools/BuiltinTools.h
+		\since YSS 0.19.0
+		\inmodule YSSCore
+		\brief 获取指定 URL 文本内容的工具。
+	*/
+	/*!
+		\since YSS 0.19.0
+
+		返回抓取 URL 内容工具的元数据。
+	*/
 	ToolDescriptor FetchUrlTool::descriptor() const {
 		ToolDescriptor descriptor;
-		descriptor.id = QStringLiteral("fetch_url");
-		descriptor.name = QStringLiteral("Fetch URL");
-		descriptor.description = QStringLiteral("Fetch an http/https URL and return its textual content (HTML is converted to readable text and discovered image URLs are included). Use for documentation, issues, API references, or finding direct image URLs; then use fetch_image to download a web image as a reference for generate_image. Network access requires approval.");
+		descriptor.getId() = QStringLiteral("fetch_url");
+		descriptor.getName() = QStringLiteral("Fetch URL");
+		descriptor.getDescription() = QStringLiteral("Fetch an http/https URL and return its textual content (HTML is converted to readable text and discovered image URLs are included). Use for documentation, issues, API references, or finding direct image URLs; then use fetch_image to download a web image as a reference for generate_image. Network access requires approval.");
 		QJsonObject properties;
-		properties.insert(QStringLiteral("url"), makeStringProperty(QStringLiteral("The http or https URL to fetch")));
-		properties.insert(QStringLiteral("max_chars"), makeIntegerProperty(QStringLiteral("Maximum characters to return (default 20000, max 200000)")));
-		descriptor.parametersSchema = makeObjectSchema(properties, { QStringLiteral("url") });
-		descriptor.sideEffects = ToolSideEffect::Network;
-		descriptor.requiresApproval = true;
-		descriptor.canRunInParallel = true;
-		descriptor.requiresWorkspace = false;
+		properties.insert(QStringLiteral("url"), ToolDescriptor::makeStringProperty(QStringLiteral("The http or https URL to fetch")));
+		properties.insert(QStringLiteral("max_chars"), ToolDescriptor::makeIntegerProperty(QStringLiteral("Maximum characters to return (default 20000, max 200000)")));
+		descriptor.getParametersSchema() = ToolDescriptor::makeObjectSchema(properties, { QStringLiteral("url") });
+		descriptor.getSideEffects() = ToolDescriptor::SideEffect::Network;
+		descriptor.isRequiresApproval() = true;
+		descriptor.canRunInParallel() = true;
+		descriptor.isRequiresWorkspace() = false;
 		return descriptor;
 	}
 
@@ -884,6 +1035,11 @@ namespace YSSCore::YSSAgent {
 		}
 	}
 
+	/*!
+		\since YSS 0.19.0
+
+		根据参数执行对应操作并通过回调返回结果。
+	*/
 	void FetchUrlTool::invoke(const QJsonObject& arguments, ToolContext& context,
 		std::function<void(ToolResult)> callback) {
 		const QString rawUrl = arguments.value(QStringLiteral("url")).toString().trimmed();
@@ -914,7 +1070,7 @@ namespace YSSCore::YSSAgent {
 		}
 		QObject::connect(reply, &Visindigo::Network::HttpReply::succeeded, reply,
 			[callback, maxChars, url, context](const Visindigo::Network::HttpResponse& response) {
-				if (context.cancellation.isCancelled()) {
+				if (context.getCancellation().isCancelled()) {
 					callback(ToolResult::failure(QStringLiteral("cancelled"), QStringLiteral("Fetch cancelled")));
 					return;
 				}
@@ -979,21 +1135,38 @@ namespace YSSCore::YSSAgent {
 			});
 	}
 
+	/*!
+		\class YSSCore::YSSAgent::FetchImageTool
+		\inheaderfile YSSAgent/Execution/Tools/BuiltinTools.h
+		\since YSS 0.19.0
+		\inmodule YSSCore
+		\brief 获取指定 URL 图像内容的工具。
+	*/
+	/*!
+		\since YSS 0.19.0
+
+		返回获取图片工具的元数据。
+	*/
 	ToolDescriptor FetchImageTool::descriptor() const {
 		ToolDescriptor descriptor;
-		descriptor.id = QStringLiteral("fetch_image");
-		descriptor.name = QStringLiteral("Fetch Image");
-		descriptor.description = QStringLiteral("Download an http/https image from a direct image URL into the workspace as a reusable reference image and display it. Returns the saved path, which can be passed to generate_image.reference_images for image-to-image editing. Use fetch_url first to discover direct image URLs. Network access requires approval.");
+		descriptor.getId() = QStringLiteral("fetch_image");
+		descriptor.getName() = QStringLiteral("Fetch Image");
+		descriptor.getDescription() = QStringLiteral("Download an http/https image from a direct image URL into the workspace as a reusable reference image and display it. Returns the saved path, which can be passed to generate_image.reference_images for image-to-image editing. Use fetch_url first to discover direct image URLs. Network access requires approval.");
 		QJsonObject properties;
-		properties.insert(QStringLiteral("url"), makeStringProperty(QStringLiteral("Direct http or https image URL (PNG/JPEG/WebP/GIF/SVG)")));
-		descriptor.parametersSchema = makeObjectSchema(properties, { QStringLiteral("url") });
-		descriptor.sideEffects = ToolSideEffect::Network;
-		descriptor.requiresApproval = true;
-		descriptor.canRunInParallel = true;
-		descriptor.requiresWorkspace = false;
+		properties.insert(QStringLiteral("url"), ToolDescriptor::makeStringProperty(QStringLiteral("Direct http or https image URL (PNG/JPEG/WebP/GIF/SVG)")));
+		descriptor.getParametersSchema() = ToolDescriptor::makeObjectSchema(properties, { QStringLiteral("url") });
+		descriptor.getSideEffects() = ToolDescriptor::SideEffect::Network;
+		descriptor.isRequiresApproval() = true;
+		descriptor.canRunInParallel() = true;
+		descriptor.isRequiresWorkspace() = false;
 		return descriptor;
 	}
 
+	/*!
+		\since YSS 0.19.0
+
+		根据参数执行对应操作并通过回调返回结果。
+	*/
 	void FetchImageTool::invoke(const QJsonObject& arguments, ToolContext& context,
 		std::function<void(ToolResult)> callback) {
 		const QString rawUrl = arguments.value(QStringLiteral("url")).toString().trimmed();
@@ -1023,7 +1196,7 @@ namespace YSSCore::YSSAgent {
 		}
 		QObject::connect(reply, &Visindigo::Network::HttpReply::succeeded, reply,
 			[callback, url, context](const Visindigo::Network::HttpResponse& response) {
-				if (context.cancellation.isCancelled()) {
+				if (context.getCancellation().isCancelled()) {
 					callback(ToolResult::failure(QStringLiteral("cancelled"), QStringLiteral("Image download cancelled")));
 					return;
 				}
@@ -1045,7 +1218,7 @@ namespace YSSCore::YSSAgent {
 						QStringLiteral("The URL did not return a supported image (Content-Type: %1)").arg(contentType.isEmpty() ? QStringLiteral("unknown") : contentType)));
 					return;
 				}
-				const QString localRoot = context.workspace ? context.workspace->localRootPath() : QString();
+				const QString localRoot = context.getWorkspace() ? context.getWorkspace()->getLocalRootPath() : QString();
 				const bool inWorkspace = !localRoot.isEmpty();
 				const QString baseDir = inWorkspace
 					? QDir(localRoot).filePath(QStringLiteral(".yss-agent/references"))
@@ -1074,16 +1247,16 @@ namespace YSSCore::YSSAgent {
 				data.insert(QStringLiteral("mimeType"), mime);
 				data.insert(QStringLiteral("bytes"), bytes.size());
 				ContentAttachment attachment;
-				attachment.kind = ContentAttachmentKind::Image;
-				attachment.mimeType = mime;
-				attachment.dataBase64 = QString::fromLatin1(bytes.toBase64());
-				attachment.fileName = fileName;
-				attachment.path = fullPath;
+				attachment.getKind() = ContentAttachment::Kind::Image;
+				attachment.getMimeType() = mime;
+				attachment.getDataBase64() = QString::fromLatin1(bytes.toBase64());
+				attachment.getFileName() = fileName;
+				attachment.getPath() = fullPath;
 				ToolResult result = ToolResult::success(data,
 					QStringLiteral("Image downloaded (%1 bytes, %2) and saved to %3. Pass this path in generate_image.reference_images to use it as a visual reference.")
 						.arg(bytes.size()).arg(mime).arg(savedPath),
 					QStringLiteral("image downloaded (%1 KB)").arg((bytes.size() + 1023) / 1024));
-				result.attachments.append(attachment);
+				result.getAttachments().append(attachment);
 				callback(result);
 			});
 		QObject::connect(reply, &Visindigo::Network::HttpReply::failed, reply,
@@ -1094,23 +1267,40 @@ namespace YSSCore::YSSAgent {
 			});
 	}
 
+	/*!
+		\class YSSCore::YSSAgent::GenerateImageTool
+		\inheaderfile YSSAgent/Execution/Tools/BuiltinTools.h
+		\since YSS 0.19.0
+		\inmodule YSSCore
+		\brief 调用图像生成模型生成图像的工具。
+	*/
+	/*!
+		\since YSS 0.19.0
+
+		返回生成图片工具的元数据。
+	*/
 	ToolDescriptor GenerateImageTool::descriptor() const {
 		ToolDescriptor descriptor;
-		descriptor.id = QStringLiteral("generate_image");
-		descriptor.name = QStringLiteral("Generate Image");
-		descriptor.description = QStringLiteral("Generate or edit a raster image (PNG/JPEG/WebP) from a text prompt using the configured dedicated image generation model or the active model's image-generation capability. For image-to-image editing, pass reference_images or omit the field to automatically use image attachments from the current user message. To use a web image as reference, first download it with fetch_image and pass the returned local path in reference_images. The generated image is saved to the workspace artifacts folder and displayed to the user.");
+		descriptor.getId() = QStringLiteral("generate_image");
+		descriptor.getName() = QStringLiteral("Generate Image");
+		descriptor.getDescription() = QStringLiteral("Generate or edit a raster image (PNG/JPEG/WebP) from a text prompt using the configured dedicated image generation model or the active model's image-generation capability. For image-to-image editing, pass reference_images or omit the field to automatically use image attachments from the current user message. To use a web image as reference, first download it with fetch_image and pass the returned local path in reference_images. The generated image is saved to the workspace artifacts folder and displayed to the user.");
 		QJsonObject properties;
-		properties.insert(QStringLiteral("prompt"), makeStringProperty(QStringLiteral("Detailed description of the image to generate or the edit to apply to the reference image(s)")));
-		properties.insert(QStringLiteral("size"), makeStringProperty(QStringLiteral("Optional image size such as 1024x1024, 1024x1536, or 1536x1024")));
-		properties.insert(QStringLiteral("reference_images"), makeStringArrayProperty(QStringLiteral("Optional reference image identifiers for image-to-image editing: workspace-relative or absolute local file paths (for web images, download with fetch_image first and pass the returned path), attachment file names, or \"last\" for the most recent image in the conversation. Omit this field to automatically use image attachments from the current user message; pass an empty array to force text-to-image.")));
-		descriptor.parametersSchema = makeObjectSchema(properties, { QStringLiteral("prompt") });
-		descriptor.sideEffects = ToolSideEffect::Network;
-		descriptor.requiresApproval = true;
-		descriptor.canRunInParallel = false;
-		descriptor.requiresWorkspace = false;
+		properties.insert(QStringLiteral("prompt"), ToolDescriptor::makeStringProperty(QStringLiteral("Detailed description of the image to generate or the edit to apply to the reference image(s)")));
+		properties.insert(QStringLiteral("size"), ToolDescriptor::makeStringProperty(QStringLiteral("Optional image size such as 1024x1024, 1024x1536, or 1536x1024")));
+		properties.insert(QStringLiteral("reference_images"), ToolDescriptor::makeStringArrayProperty(QStringLiteral("Optional reference image identifiers for image-to-image editing: workspace-relative or absolute local file paths (for web images, download with fetch_image first and pass the returned path), attachment file names, or \"last\" for the most recent image in the conversation. Omit this field to automatically use image attachments from the current user message; pass an empty array to force text-to-image.")));
+		descriptor.getParametersSchema() = ToolDescriptor::makeObjectSchema(properties, { QStringLiteral("prompt") });
+		descriptor.getSideEffects() = ToolDescriptor::SideEffect::Network;
+		descriptor.isRequiresApproval() = true;
+		descriptor.canRunInParallel() = false;
+		descriptor.isRequiresWorkspace() = false;
 		return descriptor;
 	}
 
+	/*!
+		\since YSS 0.19.0
+
+		根据参数执行对应操作并通过回调返回结果。
+	*/
 	void GenerateImageTool::invoke(const QJsonObject& arguments, ToolContext& context,
 		std::function<void(ToolResult)> callback) {
 		const QString prompt = arguments.value(QStringLiteral("prompt")).toString().trimmed();
@@ -1118,7 +1308,7 @@ namespace YSSCore::YSSAgent {
 			callback(ToolResult::failure(QStringLiteral("invalid_arguments"), QStringLiteral("prompt must not be empty")));
 			return;
 		}
-		if (!context.generateImage) {
+		if (!context.getGenerateImage()) {
 			callback(ToolResult::failure(QStringLiteral("unsupported"),
 				QStringLiteral("The current host does not support image generation")));
 			return;
@@ -1141,9 +1331,9 @@ namespace YSSCore::YSSAgent {
 			}
 		}
 		const bool autoUseUserAttachments = !referenceFieldPresent;
-		context.generateImage(prompt, size, referenceImages, autoUseUserAttachments,
+		context.getGenerateImage()(prompt, size, referenceImages, autoUseUserAttachments,
 			[callback, context, prompt, size, referenceImages](bool ok, const QByteArray& bytes, const QString& mimeType, const QString& error) {
-				if (context.cancellation.isCancelled()) {
+				if (context.getCancellation().isCancelled()) {
 					callback(ToolResult::failure(QStringLiteral("cancelled"), QStringLiteral("Image generation cancelled")));
 					return;
 				}
@@ -1153,22 +1343,22 @@ namespace YSSCore::YSSAgent {
 					return;
 				}
 				ContentAttachment attachment;
-				attachment.kind = ContentAttachmentKind::Image;
-				attachment.mimeType = mimeType.isEmpty() ? QStringLiteral("image/png") : mimeType;
-				attachment.dataBase64 = QString::fromLatin1(bytes.toBase64());
-				const QString lower = attachment.mimeType.toLower();
+				attachment.getKind() = ContentAttachment::Kind::Image;
+				attachment.getMimeType() = mimeType.isEmpty() ? QStringLiteral("image/png") : mimeType;
+				attachment.getDataBase64() = QString::fromLatin1(bytes.toBase64());
+				const QString lower = attachment.getMimeType().toLower();
 				const QString ext = lower.contains(QStringLiteral("svg")) ? QStringLiteral("svg")
 					: (lower.contains(QStringLiteral("jpeg")) || lower.contains(QStringLiteral("jpg"))) ? QStringLiteral("jpg")
 					: lower.contains(QStringLiteral("webp")) ? QStringLiteral("webp")
 					: lower.contains(QStringLiteral("gif")) ? QStringLiteral("gif")
 					: QStringLiteral("png");
-				attachment.fileName = QStringLiteral("generated_image.") + ext;
+				attachment.getFileName() = QStringLiteral("generated_image.") + ext;
 				QJsonObject data;
 				data.insert(QStringLiteral("prompt"), prompt);
 				if (!size.isEmpty()) {
 					data.insert(QStringLiteral("size"), size);
 				}
-				data.insert(QStringLiteral("mimeType"), attachment.mimeType);
+				data.insert(QStringLiteral("mimeType"), attachment.getMimeType());
 				data.insert(QStringLiteral("bytes"), bytes.size());
 				if (!referenceImages.isEmpty()) {
 					data.insert(QStringLiteral("referenceCount"), referenceImages.size());
@@ -1176,9 +1366,9 @@ namespace YSSCore::YSSAgent {
 				const QString action = referenceImages.isEmpty() ? QStringLiteral("generated") : QStringLiteral("edited");
 				ToolResult result = ToolResult::success(data,
 					QStringLiteral("Image %1 (%2 bytes, %3). It has been saved to the workspace artifacts folder and displayed to the user.")
-						.arg(action).arg(bytes.size()).arg(attachment.mimeType),
+						.arg(action).arg(bytes.size()).arg(attachment.getMimeType()),
 					QStringLiteral("image %1 (%2 KB)").arg(action).arg((bytes.size() + 1023) / 1024));
-				result.attachments.append(attachment);
+				result.getAttachments().append(attachment);
 				callback(result);
 			});
 	}

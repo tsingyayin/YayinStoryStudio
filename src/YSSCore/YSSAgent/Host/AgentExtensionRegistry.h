@@ -20,28 +20,29 @@
 #include <QtCore/qobject.h>
 #include <QtCore/qstring.h>
 #include <memory>
-
+// Forward declarations
+namespace YSSCore::YSSAgent {
+	class AgentExtensionRegistryPrivate;
+}
+// Main
 namespace YSSCore::YSSAgent {
 	class YSSCoreAPI AgentExtensionRegistry : public QObject {
 		Q_OBJECT;
 	public:
-		static AgentExtensionRegistry& instance();
-
+		static AgentExtensionRegistry* getInstance();
+	public:
 		void registerTool(const QString& ownerId, std::shared_ptr<Tool> tool);
 		void unregisterTools(const QString& ownerId);
 		void registerSkill(const QString& ownerId, const SkillDefinition& skill);
 		void unregisterSkills(const QString& ownerId);
 		void unregisterOwner(const QString& ownerId);
-		QList<std::shared_ptr<Tool>> tools() const;
-		QList<SkillDefinition> skills() const;
-
+		QList<std::shared_ptr<Tool>> getTools() const;
+		QList<SkillDefinition> getSkills() const;
 	signals:
 		void extensionsChanged();
-
 	private:
 		explicit AgentExtensionRegistry(QObject* parent = nullptr);
-		QMap<QString, QMap<QString, std::shared_ptr<Tool>>> ToolsByOwner;
-		QMap<QString, QMap<QString, SkillDefinition>> SkillsByOwner;
+		AgentExtensionRegistryPrivate* d;
 	};
 }
 #endif // YSSCore_YSSAgent_Host_AgentExtensionRegistry_h

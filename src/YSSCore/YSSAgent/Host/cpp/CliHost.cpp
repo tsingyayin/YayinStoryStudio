@@ -22,7 +22,165 @@
 #include <string>
 
 namespace YSSCore::YSSAgent {
-	struct CliHost::Private {
+
+	class CliHostOptionsPrivate {
+		friend class CliHostOptions;
+	protected:
+		bool JsonEvents = false;
+		bool ShowReasoning = false;
+		bool AutoApprove = false;
+		bool Interactive = true;
+		bool Echo = true;
+	};
+
+	/*!
+		\class YSSCore::YSSAgent::CliHostOptions
+		\inheaderfile YSSAgent/Host/CliHost.h
+		\since YSS 0.19.0
+		\inmodule YSSCore
+		\brief 命令行宿主的行为选项。
+	*/
+
+	/*!
+		\fn YSSCore::YSSAgent::CliHostOptions::CliHostOptions(const YSSCore::YSSAgent::CliHostOptions& other)
+		\since YSS 0.19.0
+
+		复制构造函数，基于 \a other 创建一份独立副本。
+	*/
+	/*!
+		\fn YSSCore::YSSAgent::CliHostOptions::CliHostOptions(YSSCore::YSSAgent::CliHostOptions&& other) noexcept
+		\since YSS 0.19.0
+
+		移动构造函数，接管 \a other 的资源并将其置为空状态。
+	*/
+	/*!
+		\fn YSSCore::YSSAgent::CliHostOptions& YSSCore::YSSAgent::CliHostOptions::operator=(const YSSCore::YSSAgent::CliHostOptions& other)
+		\since YSS 0.19.0
+
+		复制赋值运算符。
+	*/
+	/*!
+		\fn YSSCore::YSSAgent::CliHostOptions& YSSCore::YSSAgent::CliHostOptions::operator=(YSSCore::YSSAgent::CliHostOptions&& other) noexcept
+		\since YSS 0.19.0
+
+		移动赋值运算符。
+	*/
+	/*!
+		\since YSS 0.19.0
+
+		构造一个默认的命令行宿主选项对象。
+	*/
+	CliHostOptions::CliHostOptions() : d(new CliHostOptionsPrivate()) {
+	}
+
+	/*!
+		\since YSS 0.19.0
+
+		析构函数。
+	*/
+	CliHostOptions::~CliHostOptions() {
+		delete d;
+		d = nullptr;
+	}
+
+	VICopyable_Impl(CliHostOptions);
+	VIMoveable_Impl(CliHostOptions);
+
+	/*!
+		\since YSS 0.19.0
+
+		获取是否以 JSON 行输出事件。
+	*/
+	bool& CliHostOptions::isJsonEvents() { return d->JsonEvents; }
+	/*!
+		\since YSS 0.19.0
+
+		获取是否以 JSON 行输出事件。
+	*/
+	bool CliHostOptions::isJsonEvents() const { return d->JsonEvents; }
+	/*!
+		\since YSS 0.19.0
+
+		设置是否以 JSON 行输出事件。
+	*/
+	void CliHostOptions::setJsonEvents(bool jsonEvents) { d->JsonEvents = jsonEvents; }
+	/*!
+		\since YSS 0.19.0
+
+		获取是否显示推理内容。
+	*/
+	bool& CliHostOptions::isShowReasoning() { return d->ShowReasoning; }
+	/*!
+		\since YSS 0.19.0
+
+		获取是否显示推理内容。
+	*/
+	bool CliHostOptions::isShowReasoning() const { return d->ShowReasoning; }
+	/*!
+		\since YSS 0.19.0
+
+		设置是否显示推理内容。
+	*/
+	void CliHostOptions::setShowReasoning(bool showReasoning) { d->ShowReasoning = showReasoning; }
+	/*!
+		\since YSS 0.19.0
+
+		获取是否自动批准工具调用。
+	*/
+	bool& CliHostOptions::isAutoApprove() { return d->AutoApprove; }
+	/*!
+		\since YSS 0.19.0
+
+		获取是否自动批准工具调用。
+	*/
+	bool CliHostOptions::isAutoApprove() const { return d->AutoApprove; }
+	/*!
+		\since YSS 0.19.0
+
+		设置是否自动批准工具调用。
+	*/
+	void CliHostOptions::setAutoApprove(bool autoApprove) { d->AutoApprove = autoApprove; }
+	/*!
+		\since YSS 0.19.0
+
+		获取是否启用交互模式。
+	*/
+	bool& CliHostOptions::isInteractive() { return d->Interactive; }
+	/*!
+		\since YSS 0.19.0
+
+		获取是否启用交互模式。
+	*/
+	bool CliHostOptions::isInteractive() const { return d->Interactive; }
+	/*!
+		\since YSS 0.19.0
+
+		设置是否启用交互模式。
+	*/
+	void CliHostOptions::setInteractive(bool interactive) { d->Interactive = interactive; }
+	/*!
+		\since YSS 0.19.0
+
+		获取是否回显输出。
+	*/
+	bool& CliHostOptions::isEcho() { return d->Echo; }
+	/*!
+		\since YSS 0.19.0
+
+		获取是否回显输出。
+	*/
+	bool CliHostOptions::isEcho() const { return d->Echo; }
+	/*!
+		\since YSS 0.19.0
+
+		设置是否回显输出。
+	*/
+	void CliHostOptions::setEcho(bool echo) { d->Echo = echo; }
+
+
+	class CliHostPrivate {
+		friend class CliHost;
+	protected:
 		QObject Context;
 		AgentRuntime* Runtime = nullptr;
 		CliHostOptions Options;
@@ -39,7 +197,7 @@ namespace YSSCore::YSSAgent {
 				return;
 			}
 			Output += text;
-			if (Options.echo) {
+			if (Options.isEcho()) {
 				const QByteArray bytes = text.toLocal8Bit();
 				std::fwrite(bytes.constData(), 1, static_cast<size_t>(bytes.size()), stdout);
 				std::fflush(stdout);
@@ -60,161 +218,161 @@ namespace YSSCore::YSSAgent {
 
 		QString eventToJson(const RunEvent& event) const {
 			QJsonObject object;
-			object.insert(QStringLiteral("type"), runEventTypeName(event.type));
-			object.insert(QStringLiteral("runId"), event.runId);
-			object.insert(QStringLiteral("parentRunId"), event.parentRunId);
-			object.insert(QStringLiteral("sessionId"), event.sessionId);
-			object.insert(QStringLiteral("seq"), static_cast<double>(event.seq));
-			if (!event.text.isEmpty()) {
-				object.insert(QStringLiteral("text"), event.text);
+			object.insert(QStringLiteral("type"), RunEvent::typeName(event.getType()));
+			object.insert(QStringLiteral("runId"), event.getRunId());
+			object.insert(QStringLiteral("parentRunId"), event.getParentRunId());
+			object.insert(QStringLiteral("sessionId"), event.getSessionId());
+			object.insert(QStringLiteral("seq"), static_cast<double>(event.getSeq()));
+			if (!event.getText().isEmpty()) {
+				object.insert(QStringLiteral("text"), event.getText());
 			}
-			if (!event.toolName.isEmpty()) {
-				object.insert(QStringLiteral("toolName"), event.toolName);
+			if (!event.getToolName().isEmpty()) {
+				object.insert(QStringLiteral("toolName"), event.getToolName());
 			}
-			if (!event.toolCallId.isEmpty()) {
-				object.insert(QStringLiteral("toolCallId"), event.toolCallId);
+			if (!event.getToolCallId().isEmpty()) {
+				object.insert(QStringLiteral("toolCallId"), event.getToolCallId());
 			}
-			if (!event.toolArguments.isEmpty()) {
-				object.insert(QStringLiteral("toolArguments"), event.toolArguments);
+			if (!event.getToolArguments().isEmpty()) {
+				object.insert(QStringLiteral("toolArguments"), event.getToolArguments());
 			}
-			if (event.type == RunEventType::ToolCallFinished) {
-				object.insert(QStringLiteral("ok"), event.toolResult.ok);
-				object.insert(QStringLiteral("summary"), event.toolResult.summary);
+			if (event.getType() == RunEvent::Type::ToolCallFinished) {
+				object.insert(QStringLiteral("ok"), event.getToolResult().isOk());
+				object.insert(QStringLiteral("summary"), event.getToolResult().getSummary());
 			}
-			if (event.type == RunEventType::RunFinished) {
+			if (event.getType() == RunEvent::Type::RunFinished) {
 				QJsonObject result;
-				result.insert(QStringLiteral("status"), runStatusName(event.result.status));
-				result.insert(QStringLiteral("finalText"), event.result.finalText);
-				result.insert(QStringLiteral("steps"), event.result.steps);
-				result.insert(QStringLiteral("toolCalls"), event.result.toolCalls);
-				if (event.result.error.isError()) {
-					result.insert(QStringLiteral("error"), event.result.error.toString());
+				result.insert(QStringLiteral("status"), RunResult::statusName(event.getResult().getStatus()));
+				result.insert(QStringLiteral("finalText"), event.getResult().getFinalText());
+				result.insert(QStringLiteral("steps"), event.getResult().getSteps());
+				result.insert(QStringLiteral("toolCalls"), event.getResult().getToolCalls());
+				if (event.getResult().getError().isError()) {
+					result.insert(QStringLiteral("error"), event.getResult().getError().toString());
 				}
 				object.insert(QStringLiteral("result"), result);
 			}
-			if (event.type == RunEventType::Error) {
-				object.insert(QStringLiteral("error"), event.error.toString());
+			if (event.getType() == RunEvent::Type::Error) {
+				object.insert(QStringLiteral("error"), event.getError().toString());
 			}
-			if (event.type == RunEventType::WorkspaceChanged) {
-				object.insert(QStringLiteral("summary"), event.changes.summary());
+			if (event.getType() == RunEvent::Type::WorkspaceChanged) {
+				object.insert(QStringLiteral("summary"), event.getChanges().getSummary());
 			}
-			if (!event.personaId.isEmpty()) {
-				object.insert(QStringLiteral("personaId"), event.personaId);
+			if (!event.getPersonaId().isEmpty()) {
+				object.insert(QStringLiteral("personaId"), event.getPersonaId());
 			}
 			return QString::fromUtf8(QJsonDocument(object).toJson(QJsonDocument::Compact));
 		}
 
 		void onEvent(const RunEvent& event) {
-			if (Options.jsonEvents) {
+			if (Options.isJsonEvents()) {
 				EventLines.append(eventToJson(event));
 			}
-			switch (event.type) {
-			case RunEventType::RunStarted:
-				if (!Options.jsonEvents) {
-					appendLine(QStringLiteral("[run started] ") + event.runId + QStringLiteral(" profile=") + event.profileId
-						+ QStringLiteral(" model=") + event.modelBindingId
-						+ (event.parentRunId.isEmpty() ? QString() : QStringLiteral(" parent=") + event.parentRunId));
+			switch (event.getType()) {
+			case RunEvent::Type::RunStarted:
+				if (!Options.isJsonEvents()) {
+					appendLine(QStringLiteral("[run started] ") + event.getRunId() + QStringLiteral(" profile=") + event.getProfileId()
+						+ QStringLiteral(" model=") + event.getModelBindingId()
+						+ (event.getParentRunId().isEmpty() ? QString() : QStringLiteral(" parent=") + event.getParentRunId()));
 				}
 				break;
-			case RunEventType::StepStarted:
-				if (!Options.jsonEvents) {
-					appendLine(QStringLiteral("[step %1] model=%2").arg(event.stepNumber).arg(event.modelBindingId));
+			case RunEvent::Type::StepStarted:
+				if (!Options.isJsonEvents()) {
+					appendLine(QStringLiteral("[step %1] model=%2").arg(event.getStepNumber()).arg(event.getModelBindingId()));
 				}
 				break;
-			case RunEventType::TextDelta:
-				if (!Options.jsonEvents) {
-					appendText(event.text);
+			case RunEvent::Type::TextDelta:
+				if (!Options.isJsonEvents()) {
+					appendText(event.getText());
 				}
 				break;
-			case RunEventType::ReasoningDelta:
-				if (!Options.jsonEvents && Options.showReasoning) {
-					appendText(QStringLiteral("[reasoning] ") + event.text);
+			case RunEvent::Type::ReasoningDelta:
+				if (!Options.isJsonEvents() && Options.isShowReasoning()) {
+					appendText(QStringLiteral("[reasoning] ") + event.getText());
 				}
 				break;
-			case RunEventType::ToolCallRequested:
-				if (!Options.jsonEvents) {
-					appendLine(QStringLiteral("[tool call] %1(%2)").arg(event.toolName,
-						QString::fromUtf8(QJsonDocument(event.toolArguments).toJson(QJsonDocument::Compact))));
+			case RunEvent::Type::ToolCallRequested:
+				if (!Options.isJsonEvents()) {
+					appendLine(QStringLiteral("[tool call] %1(%2)").arg(event.getToolName(),
+						QString::fromUtf8(QJsonDocument(event.getToolArguments()).toJson(QJsonDocument::Compact))));
 				}
 				break;
-			case RunEventType::ToolCallApprovalRequested:
-				PendingApprovals.append(event.approvalId);
-				if (!Options.jsonEvents) {
-					appendLine(QStringLiteral("[approval required] %1: %2").arg(event.approvalRequest.toolName,
-						event.approvalRequest.description));
+			case RunEvent::Type::ToolCallApprovalRequested:
+				PendingApprovals.append(event.getApprovalId());
+				if (!Options.isJsonEvents()) {
+					appendLine(QStringLiteral("[approval required] %1: %2").arg(event.getApprovalRequest().getToolName(),
+						event.getApprovalRequest().getDescription()));
 				}
-				if (Options.autoApprove) {
+				if (Options.isAutoApprove()) {
 					if (Runtime) {
-						Runtime->resolveApproval(event.approvalId, ApprovalDecision::AllowOnce);
+						Runtime->resolveApproval(event.getApprovalId(), ApprovalService::Decision::AllowOnce);
 					}
 				}
-				else if (Options.interactive) {
+				else if (Options.isInteractive()) {
 					std::fputs("Approve this tool call? [y/N]: ", stdout);
 					std::fflush(stdout);
 					std::string answer;
 					std::getline(std::cin, answer);
 					const bool approved = !answer.empty() && (answer[0] == 'y' || answer[0] == 'Y');
-					resolveApproval(event.approvalId, approved ? ApprovalDecision::AllowOnce : ApprovalDecision::Deny);
+					resolveApproval(event.getApprovalId(), approved ? ApprovalService::Decision::AllowOnce : ApprovalService::Decision::Deny);
 				}
 				break;
-			case RunEventType::ToolCallStarted:
-				if (!Options.jsonEvents) {
-					appendLine(QStringLiteral("[tool started] ") + event.toolName);
+			case RunEvent::Type::ToolCallStarted:
+				if (!Options.isJsonEvents()) {
+					appendLine(QStringLiteral("[tool started] ") + event.getToolName());
 				}
 				break;
-			case RunEventType::ToolCallProgress:
-				if (!Options.jsonEvents && Options.showReasoning) {
-					appendLine(QStringLiteral("[tool progress] ") + event.text);
+			case RunEvent::Type::ToolCallProgress:
+				if (!Options.isJsonEvents() && Options.isShowReasoning()) {
+					appendLine(QStringLiteral("[tool progress] ") + event.getText());
 				}
 				break;
-			case RunEventType::ToolCallFinished:
-				PendingApprovals.removeAll(event.approvalId);
-				if (!Options.jsonEvents) {
-					appendLine(QStringLiteral("[tool finished] %1: %2").arg(event.toolName,
-						event.toolResult.ok ? event.toolResult.summary : QStringLiteral("failed: ") + event.toolResult.error.message));
+			case RunEvent::Type::ToolCallFinished:
+				PendingApprovals.removeAll(event.getApprovalId());
+				if (!Options.isJsonEvents()) {
+					appendLine(QStringLiteral("[tool finished] %1: %2").arg(event.getToolName(),
+						event.getToolResult().isOk() ? event.getToolResult().getSummary() : QStringLiteral("failed: ") + event.getToolResult().getError().getMessage()));
 				}
 				break;
-			case RunEventType::WorkspaceChanged:
-				if (!Options.jsonEvents) {
-					appendLine(QStringLiteral("[workspace changed] ") + event.changes.summary());
+			case RunEvent::Type::WorkspaceChanged:
+				if (!Options.isJsonEvents()) {
+					appendLine(QStringLiteral("[workspace changed] ") + event.getChanges().getSummary());
 				}
 				break;
-			case RunEventType::UsageUpdated:
+			case RunEvent::Type::UsageUpdated:
 				break;
-			case RunEventType::StepFinished:
-				if (!Options.jsonEvents) {
-					appendLine(QStringLiteral("[step %1 finished] reason=%2").arg(event.stepNumber).arg(finishReasonName(event.finishReason)));
+			case RunEvent::Type::StepFinished:
+				if (!Options.isJsonEvents()) {
+					appendLine(QStringLiteral("[step %1 finished] reason=%2").arg(event.getStepNumber()).arg(ModelStreamEvent::finishReasonName(event.getFinishReason())));
 				}
 				break;
-			case RunEventType::RunFinished:
-				if (!Options.jsonEvents) {
+			case RunEvent::Type::RunFinished:
+				if (!Options.isJsonEvents()) {
 					appendLine(QStringLiteral("[run finished] status=%1 steps=%2 toolCalls=%3")
-						.arg(runStatusName(event.result.status)).arg(event.result.steps).arg(event.result.toolCalls));
-					if (!event.result.finalText.isEmpty()) {
-						appendLine(QStringLiteral("[final] ") + event.result.finalText);
+						.arg(RunResult::statusName(event.getResult().getStatus())).arg(event.getResult().getSteps()).arg(event.getResult().getToolCalls()));
+					if (!event.getResult().getFinalText().isEmpty()) {
+						appendLine(QStringLiteral("[final] ") + event.getResult().getFinalText());
 					}
-					if (event.result.error.isError()) {
-						appendLine(QStringLiteral("[error] ") + event.result.error.toString());
+					if (event.getResult().getError().isError()) {
+						appendLine(QStringLiteral("[error] ") + event.getResult().getError().toString());
 					}
-					if (!event.result.changes.isEmpty()) {
-						appendLine(QStringLiteral("[changes] ") + event.result.changes.summary());
+					if (!event.getResult().getChanges().isEmpty()) {
+						appendLine(QStringLiteral("[changes] ") + event.getResult().getChanges().getSummary());
 					}
 				}
-				if (event.runId == WaitingRunId) {
+				if (event.getRunId() == WaitingRunId) {
 					WaitingFinished = true;
 					if (Loop) {
 						Loop->quit();
 					}
 				}
 				break;
-			case RunEventType::Error:
-				if (!Options.jsonEvents) {
-					appendLine(QStringLiteral("[error] ") + event.error.toString());
+			case RunEvent::Type::Error:
+				if (!Options.isJsonEvents()) {
+					appendLine(QStringLiteral("[error] ") + event.getError().toString());
 				}
 				break;
-			case RunEventType::PersonaChanged:
-				if (!Options.jsonEvents) {
-					appendLine(QStringLiteral("[persona changed] ") + event.personaId);
+			case RunEvent::Type::PersonaChanged:
+				if (!Options.isJsonEvents()) {
+					appendLine(QStringLiteral("[persona changed] ") + event.getPersonaId());
 				}
 				break;
 			default:
@@ -222,7 +380,7 @@ namespace YSSCore::YSSAgent {
 			}
 		}
 
-		void resolveApproval(const QString& approvalId, ApprovalDecision decision) {
+		void resolveApproval(const QString& approvalId, ApprovalService::Decision decision) {
 			PendingApprovals.removeAll(approvalId);
 			if (Runtime) {
 				Runtime->resolveApproval(approvalId, decision);
@@ -230,7 +388,21 @@ namespace YSSCore::YSSAgent {
 		}
 	};
 
-	CliHost::CliHost(AgentRuntime* runtime) : d(std::make_unique<Private>()) {
+	/*!
+		\class YSSCore::YSSAgent::CliHost
+		\inheaderfile YSSAgent/Host/CliHost.h
+		\since YSS 0.19.0
+		\inmodule YSSCore
+		\brief 将智能体运行事件输出到命令行的非图形化宿主。
+
+		负责把运行事件格式化输出、处理审批与用户输入，并支持以阻塞方式完成任务。
+	*/
+	/*!
+		\since YSS 0.19.0
+
+		基于 \a runtime 构造命令行宿主。
+	*/
+	CliHost::CliHost(AgentRuntime* runtime) : d(new CliHostPrivate()) {
 		d->Runtime = runtime;
 		if (runtime != nullptr) {
 			QObject::connect(runtime, &AgentRuntime::eventEmitted, &d->Context, [this](const RunEvent& event) {
@@ -239,12 +411,24 @@ namespace YSSCore::YSSAgent {
 		}
 	}
 
+	/*!
+		\since YSS 0.19.0
+
+		析构函数。
+	*/
 	CliHost::~CliHost() {
 		if (d->Loop != nullptr) {
 			d->Loop->quit();
 		}
+		delete d;
+		d = nullptr;
 	}
 
+	/*!
+		\since YSS 0.19.0
+
+		绑定或切换要监听的智能体运行时。
+	*/
 	void CliHost::attach(AgentRuntime* runtime) {
 		d->Runtime = runtime;
 		if (runtime != nullptr) {
@@ -254,18 +438,38 @@ namespace YSSCore::YSSAgent {
 		}
 	}
 
-	AgentRuntime* CliHost::runtime() const {
+	/*!
+		\since YSS 0.19.0
+
+		返回当前绑定的智能体运行时。
+	*/
+	AgentRuntime* CliHost::getRuntime() const {
 		return d->Runtime;
 	}
 
+	/*!
+		\since YSS 0.19.0
+
+		设置命令行宿主的行为选项。
+	*/
 	void CliHost::setOptions(const CliHostOptions& options) {
 		d->Options = options;
 	}
 
-	CliHostOptions CliHost::options() const {
+	/*!
+		\since YSS 0.19.0
+
+		返回当前命令行宿主的行为选项。
+	*/
+	CliHostOptions CliHost::getOptions() const {
 		return d->Options;
 	}
 
+	/*!
+		\since YSS 0.19.0
+
+		在指定会话中异步提交一次任务并返回运行 ID。
+	*/
 	RunId CliHost::submitTask(const SessionId& sessionId, const QString& goal) {
 		if (d->Runtime == nullptr) {
 			return QString();
@@ -273,6 +477,11 @@ namespace YSSCore::YSSAgent {
 		return d->Runtime->startRun(sessionId, goal);
 	}
 
+	/*!
+		\since YSS 0.19.0
+
+		提交任务并阻塞等待其结束；\a timeoutMs 小于零表示不限制等待时间。
+	*/
 	bool CliHost::runTask(const SessionId& sessionId, const QString& goal, qint32 timeoutMs) {
 		if (d->Runtime == nullptr) {
 			return false;
@@ -286,7 +495,7 @@ namespace YSSCore::YSSAgent {
 		if (!d->Runtime->isRunActive(runId)) {
 			d->WaitingFinished = true;
 			d->WaitingRunId.clear();
-			return d->Runtime->runStatus(runId) == RunStatus::Completed;
+			return d->Runtime->getRunStatus(runId) == RunResult::Status::Completed;
 		}
 		{
 			QEventLoop loop;
@@ -301,42 +510,82 @@ namespace YSSCore::YSSAgent {
 			d->Loop = nullptr;
 		}
 		d->WaitingRunId.clear();
-		return d->Runtime->runStatus(runId) == RunStatus::Completed;
+		return d->Runtime->getRunStatus(runId) == RunResult::Status::Completed;
 	}
 
+	/*!
+		\since YSS 0.19.0
+
+		取消指定运行。
+	*/
 	void CliHost::cancelRun(const RunId& runId) {
 		if (d->Runtime != nullptr) {
 			d->Runtime->cancelRun(runId);
 		}
 	}
 
+	/*!
+		\since YSS 0.19.0
+
+		向进行中的运行追加一条引导消息。
+	*/
 	void CliHost::steerRun(const RunId& runId, const QString& text) {
 		if (d->Runtime != nullptr) {
 			d->Runtime->steerRun(runId, text);
 		}
 	}
 
-	void CliHost::resolveApproval(const QString& approvalId, ApprovalDecision decision) {
+	/*!
+		\since YSS 0.19.0
+
+		替用户对指定审批请求作出决定。
+	*/
+	void CliHost::resolveApproval(const QString& approvalId, ApprovalService::Decision decision) {
 		d->resolveApproval(approvalId, decision);
 	}
 
-	QStringList CliHost::pendingApprovalIds() const {
+	/*!
+		\since YSS 0.19.0
+
+		返回当前仍在等待处理的审批请求 ID 列表。
+	*/
+	QStringList CliHost::getPendingApprovalIds() const {
 		return d->PendingApprovals;
 	}
 
-	QString CliHost::lastOutput() const {
+	/*!
+		\since YSS 0.19.0
+
+		返回命令行宿主最近一次输出的文本。
+	*/
+	QString CliHost::getLastOutput() const {
 		return d->Output;
 	}
 
-	QStringList CliHost::eventLines() const {
+	/*!
+		\since YSS 0.19.0
+
+		返回已输出的事件行列表。
+	*/
+	QStringList CliHost::getEventLines() const {
 		return d->EventLines;
 	}
 
+	/*!
+		\since YSS 0.19.0
+
+		清空已记录的输出文本与事件行。
+	*/
 	void CliHost::clearOutput() {
 		d->Output.clear();
 		d->EventLines.clear();
 	}
 
+	/*!
+		\since YSS 0.19.0
+
+		设置输出文本时的附加回调。
+	*/
 	void CliHost::setOutputCallback(std::function<void(const QString&)> callback) {
 		d->OutputCallback = std::move(callback);
 	}

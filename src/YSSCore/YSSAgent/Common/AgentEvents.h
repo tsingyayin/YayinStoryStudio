@@ -16,91 +16,140 @@
 #include "YSSAgent/Common/AgentTypes.h"
 #include "YSSAgent/Common/ModelTypes.h"
 #include "YSSAgent/Common/ToolTypes.h"
+#include <VIMacro.h>
 #include <QtCore/qjsonobject.h>
 #include <QtCore/qmetatype.h>
 #include <QtCore/qstring.h>
-
+// Forward declarations
 namespace YSSCore::YSSAgent {
-	enum class RunEventType {
-		RunStarted,
-		RouteDecided,
-		StepStarted,
-		TextDelta,
-		ReasoningDelta,
-		TextReplaced,
-		MediaOutput,
-		ToolCallRequested,
-		ToolCallApprovalRequested,
-		UserQuestionRequested,
-		ToolCallStarted,
-		ToolCallProgress,
-		ToolCallFinished,
-		WorkspaceChanged,
-		UsageUpdated,
-		StepFinished,
-		RunFinished,
-		Error,
-		PersonaChanged,
-		SessionChanged
-	};
-
-	inline QString runEventTypeName(RunEventType type) {
-		switch (type) {
-		case RunEventType::RunStarted: return QStringLiteral("run_started");
-		case RunEventType::RouteDecided: return QStringLiteral("route_decided");
-		case RunEventType::StepStarted: return QStringLiteral("step_started");
-		case RunEventType::TextDelta: return QStringLiteral("text_delta");
-		case RunEventType::ReasoningDelta: return QStringLiteral("reasoning_delta");
-		case RunEventType::TextReplaced: return QStringLiteral("text_replaced");
-		case RunEventType::MediaOutput: return QStringLiteral("media_output");
-		case RunEventType::ToolCallRequested: return QStringLiteral("tool_call_requested");
-		case RunEventType::ToolCallApprovalRequested: return QStringLiteral("tool_call_approval_requested");
-		case RunEventType::UserQuestionRequested: return QStringLiteral("user_question_requested");
-		case RunEventType::ToolCallStarted: return QStringLiteral("tool_call_started");
-		case RunEventType::ToolCallProgress: return QStringLiteral("tool_call_progress");
-		case RunEventType::ToolCallFinished: return QStringLiteral("tool_call_finished");
-		case RunEventType::WorkspaceChanged: return QStringLiteral("workspace_changed");
-		case RunEventType::UsageUpdated: return QStringLiteral("usage_updated");
-		case RunEventType::StepFinished: return QStringLiteral("step_finished");
-		case RunEventType::RunFinished: return QStringLiteral("run_finished");
-		case RunEventType::Error: return QStringLiteral("error");
-		case RunEventType::PersonaChanged: return QStringLiteral("persona_changed");
-		case RunEventType::SessionChanged: return QStringLiteral("session_changed");
-		}
-		return QStringLiteral("unknown");
-	}
-
-	struct RunEvent {
-		RunEventType type = RunEventType::SessionChanged;
-		RunId runId;
-		RunId parentRunId;
-		SessionId sessionId;
-		StepId stepId;
-		quint64 seq = 0;
-		qint32 depth = 0;
-		QString text;
-		QString toolCallId;
-		QString toolName;
-		QJsonObject toolArguments;
-		ToolResult toolResult;
-		QString approvalId;
-		PermissionRequest approvalRequest;
-		ChangeSet changes;
-		TokenUsage usage;
-		RunResult result;
-		AgentError error;
-		QString personaId;
-		QString profileId;
-		QString modelBindingId;
-		QString compositeModelId;
-		QString routerModelId;
-		QString selectedModelId;
-		QString routeReason;
-		bool routeFallback = false;
-		UserQuestionRequest question;
-		ContentAttachment attachment;
-		qint32 stepNumber = 0;
-		FinishReason finishReason = FinishReason::Unknown;
+	class RunEventPrivate;
+}
+// Main
+namespace YSSCore::YSSAgent {
+	class YSSCoreAPI RunEvent {
+	public:
+		enum class Type {
+			Unknown = 0,
+			RunStarted,
+			RouteDecided,
+			StepStarted,
+			TextDelta,
+			ReasoningDelta,
+			TextReplaced,
+			MediaOutput,
+			ToolCallRequested,
+			ToolCallApprovalRequested,
+			UserQuestionRequested,
+			ToolCallStarted,
+			ToolCallProgress,
+			ToolCallFinished,
+			WorkspaceChanged,
+			UsageUpdated,
+			StepFinished,
+			RunFinished,
+			Error,
+			PersonaChanged,
+			SessionChanged
+		};
+	public:
+		RunEvent();
+		VICopyable(RunEvent);
+		VIMoveable(RunEvent);
+		~RunEvent();
+	public:
+		Type& getType();
+		Type getType() const;
+		void setType(Type type);
+		RunId& getRunId();
+		RunId getRunId() const;
+		void setRunId(RunId runId);
+		RunId& getParentRunId();
+		RunId getParentRunId() const;
+		void setParentRunId(RunId parentRunId);
+		SessionId& getSessionId();
+		SessionId getSessionId() const;
+		void setSessionId(SessionId sessionId);
+		StepId& getStepId();
+		StepId getStepId() const;
+		void setStepId(StepId stepId);
+		quint64& getSeq();
+		quint64 getSeq() const;
+		void setSeq(quint64 seq);
+		qint32& getDepth();
+		qint32 getDepth() const;
+		void setDepth(qint32 depth);
+		QString& getText();
+		const QString& getText() const;
+		void setText(const QString& text);
+		QString& getToolCallId();
+		const QString& getToolCallId() const;
+		void setToolCallId(const QString& toolCallId);
+		QString& getToolName();
+		const QString& getToolName() const;
+		void setToolName(const QString& toolName);
+		QJsonObject& getToolArguments();
+		const QJsonObject& getToolArguments() const;
+		void setToolArguments(const QJsonObject& toolArguments);
+		ToolResult& getToolResult();
+		const ToolResult& getToolResult() const;
+		void setToolResult(const ToolResult& toolResult);
+		QString& getApprovalId();
+		const QString& getApprovalId() const;
+		void setApprovalId(const QString& approvalId);
+		PermissionRequest& getApprovalRequest();
+		const PermissionRequest& getApprovalRequest() const;
+		void setApprovalRequest(const PermissionRequest& approvalRequest);
+		ChangeSet& getChanges();
+		const ChangeSet& getChanges() const;
+		void setChanges(const ChangeSet& changes);
+		TokenUsage& getUsage();
+		const TokenUsage& getUsage() const;
+		void setUsage(const TokenUsage& usage);
+		RunResult& getResult();
+		const RunResult& getResult() const;
+		void setResult(const RunResult& result);
+		AgentError& getError();
+		const AgentError& getError() const;
+		void setError(const AgentError& error);
+		QString& getPersonaId();
+		const QString& getPersonaId() const;
+		void setPersonaId(const QString& personaId);
+		QString& getProfileId();
+		const QString& getProfileId() const;
+		void setProfileId(const QString& profileId);
+		QString& getModelBindingId();
+		const QString& getModelBindingId() const;
+		void setModelBindingId(const QString& modelBindingId);
+		QString& getCompositeModelId();
+		const QString& getCompositeModelId() const;
+		void setCompositeModelId(const QString& compositeModelId);
+		QString& getRouterModelId();
+		const QString& getRouterModelId() const;
+		void setRouterModelId(const QString& routerModelId);
+		QString& getSelectedModelId();
+		const QString& getSelectedModelId() const;
+		void setSelectedModelId(const QString& selectedModelId);
+		QString& getRouteReason();
+		const QString& getRouteReason() const;
+		void setRouteReason(const QString& routeReason);
+		bool& isRouteFallback();
+		bool isRouteFallback() const;
+		void setRouteFallback(bool routeFallback);
+		UserQuestionRequest& getQuestion();
+		const UserQuestionRequest& getQuestion() const;
+		void setQuestion(const UserQuestionRequest& question);
+		ContentAttachment& getAttachment();
+		const ContentAttachment& getAttachment() const;
+		void setAttachment(const ContentAttachment& attachment);
+		qint32& getStepNumber();
+		qint32 getStepNumber() const;
+		void setStepNumber(qint32 stepNumber);
+		ModelStreamEvent::FinishReason& getFinishReason();
+		ModelStreamEvent::FinishReason getFinishReason() const;
+		void setFinishReason(ModelStreamEvent::FinishReason finishReason);
+		static QString typeName(Type type);
+	private:
+		RunEventPrivate* d;
 	};
 }
 Q_DECLARE_METATYPE(YSSCore::YSSAgent::RunEvent)

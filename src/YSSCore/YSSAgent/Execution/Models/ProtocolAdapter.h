@@ -15,37 +15,61 @@
 #include "YSSCoreCompileMacro.h"
 #include "YSSAgent/Common/AgentTypes.h"
 #include "YSSAgent/Common/ModelTypes.h"
+#include <VIMacro.h>
 #include <QtCore/qbytearray.h>
+#include <QtCore/qjsonobject.h>
 #include <QtCore/qlist.h>
 #include <QtCore/qmap.h>
 #include <QtCore/qstring.h>
 #include <QtCore/qurl.h>
 #include <memory>
-
+// Forward declarations
 namespace YSSCore::YSSAgent {
-	struct PreparedHttpRequest {
-		QUrl url;
-		QByteArray method = QByteArrayLiteral("POST");
-		QMap<QString, QString> headers;
-		QByteArray body;
-		QString accept = QStringLiteral("text/event-stream");
+	class PreparedHttpRequestPrivate;
+}
+// Main
+namespace YSSCore::YSSAgent {
+	class YSSCoreAPI PreparedHttpRequest {
+	public:
+		PreparedHttpRequest();
+		VICopyable(PreparedHttpRequest);
+		VIMoveable(PreparedHttpRequest);
+		~PreparedHttpRequest();
+	public:
+		QUrl& getUrl();
+		const QUrl& getUrl() const;
+		void setUrl(const QUrl& url);
+		QByteArray& getMethod();
+		const QByteArray& getMethod() const;
+		void setMethod(const QByteArray& method);
+		QMap<QString, QString>& getHeaders();
+		const QMap<QString, QString>& getHeaders() const;
+		void setHeaders(const QMap<QString, QString>& headers);
+		QByteArray& getBody();
+		const QByteArray& getBody() const;
+		void setBody(const QByteArray& body);
+		QString& getAccept();
+		const QString& getAccept() const;
+		void setAccept(const QString& accept);
+	private:
+		PreparedHttpRequestPrivate* d;
 	};
 
 	class YSSCoreAPI ProtocolAdapter {
 	public:
 		virtual ~ProtocolAdapter() = default;
-		virtual ModelProtocol protocol() const = 0;
+		virtual ModelBinding::Protocol getProtocol() const = 0;
 		virtual PreparedHttpRequest buildRequest(const ModelRequest& request) const = 0;
 		virtual void reset() = 0;
 		virtual QList<ModelStreamEvent> consumeEvent(const QString& eventName, const QByteArray& data) = 0;
 		virtual QList<ModelStreamEvent> finishStream() = 0;
 		virtual AgentError parseHttpError(qint32 statusCode, const QByteArray& responseBody) const = 0;
+	public:
+		static std::unique_ptr<ProtocolAdapter> create(ModelBinding::Protocol protocol);
+		static QString joinEndpointUrl(const QString& baseUrl, const QString& suffix, const QMap<QString, QString>& query);
+		static QJsonObject parseToolArguments(const QString& argumentsJson);
+		static QString compactJson(const QJsonObject& object);
 	};
 
-	YSSCoreAPI std::unique_ptr<ProtocolAdapter> createProtocolAdapter(ModelProtocol protocol);
-
-	YSSCoreAPI QString joinEndpointUrl(const QString& baseUrl, const QString& suffix, const QMap<QString, QString>& query);
-	YSSCoreAPI QJsonObject parseToolArguments(const QString& argumentsJson);
-	YSSCoreAPI QString compactJson(const QJsonObject& object);
 }
 #endif // YSSCore_YSSAgent_Execution_Models_ProtocolAdapter_h

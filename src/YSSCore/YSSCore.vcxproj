@@ -1,4 +1,4 @@
-﻿<?xml version="1.0" encoding="utf-8"?>
+<?xml version="1.0" encoding="utf-8"?>
 <Project DefaultTargets="Build" ToolsVersion="17.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <ItemGroup Label="ProjectConfigurations">
     <ProjectConfiguration Include="Debug|x64">
@@ -168,13 +168,18 @@
     <ClCompile Include="General\cpp\YSSUnifiedFileSystemSsh.cpp" />
     <ClCompile Include="main.cpp" />
     <ClCompile Include="Mystery.cpp" />
-    <ClCompile Include="YSSAgent\Execution\Models\cpp\ProtocolAdapters.cpp" />
+    <ClCompile Include="YSSAgent\Execution\Models\cpp\ProtocolAdapter.cpp" />
+    <ClCompile Include="YSSAgent\Common\cpp\AgentTypes.cpp" />
+    <ClCompile Include="YSSAgent\Common\cpp\ModelTypes.cpp" />
+    <ClCompile Include="YSSAgent\Common\cpp\ContextTypes.cpp" />
+    <ClCompile Include="YSSAgent\Common\cpp\ToolTypes.cpp" />
+    <ClCompile Include="YSSAgent\Common\cpp\AgentEvents.cpp" />
     <ClCompile Include="YSSAgent\Execution\Models\cpp\ModelClient.cpp" />
     <ClCompile Include="YSSAgent\Execution\Workspace\cpp\Workspace.cpp" />
     <ClCompile Include="YSSAgent\Execution\Workspace\cpp\CommandRunner.cpp" />
     <ClCompile Include="YSSAgent\Execution\Mcp\cpp\McpClient.cpp" />
     <ClCompile Include="YSSAgent\Runtime\Context\cpp\ContextPolicies.cpp" />
-    <ClCompile Include="YSSAgent\Runtime\Tools\cpp\BuiltinTools.cpp" />
+    <ClCompile Include="YSSAgent\Execution\Tools\cpp\BuiltinTools.cpp" />
     <ClCompile Include="YSSAgent\Runtime\cpp\AgentRuntime.cpp" />
     <ClCompile Include="YSSAgent\Host\cpp\CliHost.cpp" />
     <ClCompile Include="YSSAgent\Host\cpp\UiHost.cpp" />
@@ -264,7 +269,7 @@
     <ClInclude Include="YSSAgent\Execution\Workspace\CommandRunner.h" />
     <ClInclude Include="YSSAgent\Execution\Mcp\McpClient.h" />
     <ClInclude Include="YSSAgent\Runtime\Context\ContextPolicies.h" />
-    <ClInclude Include="YSSAgent\Runtime\Tools\BuiltinTools.h" />
+    <ClInclude Include="YSSAgent\Execution\Tools\BuiltinTools.h" />
     <ClInclude Include="YSSAgent\Host\CliHost.h" />
     <ClInclude Include="Widgets\MarkdownView.h" />
     <QtMoc Include="YSSAgent\Runtime\AgentRuntime.h" />

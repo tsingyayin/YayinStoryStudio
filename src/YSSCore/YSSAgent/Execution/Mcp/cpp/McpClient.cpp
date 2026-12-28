@@ -18,11 +18,395 @@
 #include <memory>
 
 namespace YSSCore::YSSAgent {
-	class McpStdioClient::Private {
-	public:
+	/*!
+		\class YSSCore::YSSAgent::McpClient
+		\inheaderfile YSSAgent/Execution/Mcp/McpClient.h
+		\since YSS 0.19.0
+		\inmodule YSSCore
+		\brief 与 MCP 服务器通信的客户端抽象接口。
+	*/
+
+	/*!
+		\fn YSSCore::YSSAgent::McpClient::~McpClient()
+		\since YSS 0.19.0
+
+		析构函数。
+	*/
+
+	/*!
+		\fn QString YSSCore::YSSAgent::McpClient::getName() const
+		\since YSS 0.19.0
+
+		返回 MCP 服务器的名称。
+	*/
+
+	/*!
+		\fn void YSSCore::YSSAgent::McpClient::start(std::function<void(bool ok, const YSSCore::YSSAgent::AgentError& error)> callback)
+		\since YSS 0.19.0
+
+		启动客户端并完成初始化，结果通过回调报告。
+	*/
+
+	/*!
+		\fn void YSSCore::YSSAgent::McpClient::stop()
+		\since YSS 0.19.0
+
+		停止客户端并释放其占用的资源。
+	*/
+
+	/*!
+		\fn void YSSCore::YSSAgent::McpClient::listTools(std::function<void(const QList<YSSCore::YSSAgent::McpToolInfo>& tools, const YSSCore::YSSAgent::AgentError& error)> callback)
+		\since YSS 0.19.0
+
+		列出服务器提供的工具，并通过回调返回。
+	*/
+
+	/*!
+		\fn void YSSCore::YSSAgent::McpClient::callTool(const QString& toolName, const QJsonObject& arguments, std::function<void(const YSSCore::YSSAgent::ToolResult& result)> callback)
+		\since YSS 0.19.0
+
+		调用指定工具并返回执行结果。
+	*/
+
+
+	class McpToolInfoPrivate {
+		friend class McpToolInfo;
+	protected:
+		QString Name;
+		QString Description;
+		QJsonObject InputSchema;
+	};
+
+	/*!
+		\class YSSCore::YSSAgent::McpToolInfo
+		\inheaderfile YSSAgent/Execution/Mcp/McpClient.h
+		\since YSS 0.19.0
+		\inmodule YSSCore
+		\brief MCP 服务器提供的一项工具信息。
+	*/
+
+	/*!
+		\fn YSSCore::YSSAgent::McpToolInfo::McpToolInfo(const YSSCore::YSSAgent::McpToolInfo& other)
+		\since YSS 0.19.0
+
+		复制构造函数，基于 \a other 创建一份独立副本。
+	*/
+	/*!
+		\fn YSSCore::YSSAgent::McpToolInfo::McpToolInfo(YSSCore::YSSAgent::McpToolInfo&& other) noexcept
+		\since YSS 0.19.0
+
+		移动构造函数，接管 \a other 的资源并将其置为空状态。
+	*/
+	/*!
+		\fn YSSCore::YSSAgent::McpToolInfo& YSSCore::YSSAgent::McpToolInfo::operator=(const YSSCore::YSSAgent::McpToolInfo& other)
+		\since YSS 0.19.0
+
+		复制赋值运算符。
+	*/
+	/*!
+		\fn YSSCore::YSSAgent::McpToolInfo& YSSCore::YSSAgent::McpToolInfo::operator=(YSSCore::YSSAgent::McpToolInfo&& other) noexcept
+		\since YSS 0.19.0
+
+		移动赋值运算符。
+	*/
+	/*!
+		\since YSS 0.19.0
+
+		构造一个默认的MCP 工具信息对象。
+	*/
+	McpToolInfo::McpToolInfo() : d(new McpToolInfoPrivate()) {
+	}
+
+	/*!
+		\since YSS 0.19.0
+
+		析构函数。
+	*/
+	McpToolInfo::~McpToolInfo() {
+		delete d;
+		d = nullptr;
+	}
+
+	VICopyable_Impl(McpToolInfo);
+	VIMoveable_Impl(McpToolInfo);
+
+	/*!
+		\since YSS 0.19.0
+
+		获取工具名称。
+	*/
+	QString& McpToolInfo::getName() { return d->Name; }
+	/*!
+		\since YSS 0.19.0
+
+		获取工具名称。
+	*/
+	const QString& McpToolInfo::getName() const { return d->Name; }
+	/*!
+		\since YSS 0.19.0
+
+		设置工具名称。
+	*/
+	void McpToolInfo::setName(const QString& name) { d->Name = name; }
+	/*!
+		\since YSS 0.19.0
+
+		获取工具描述。
+	*/
+	QString& McpToolInfo::getDescription() { return d->Description; }
+	/*!
+		\since YSS 0.19.0
+
+		获取工具描述。
+	*/
+	const QString& McpToolInfo::getDescription() const { return d->Description; }
+	/*!
+		\since YSS 0.19.0
+
+		设置工具描述。
+	*/
+	void McpToolInfo::setDescription(const QString& description) { d->Description = description; }
+	/*!
+		\since YSS 0.19.0
+
+		获取输入参数的 JSON Schema。
+	*/
+	QJsonObject& McpToolInfo::getInputSchema() { return d->InputSchema; }
+	/*!
+		\since YSS 0.19.0
+
+		获取输入参数的 JSON Schema。
+	*/
+	const QJsonObject& McpToolInfo::getInputSchema() const { return d->InputSchema; }
+	/*!
+		\since YSS 0.19.0
+
+		设置输入参数的 JSON Schema。
+	*/
+	void McpToolInfo::setInputSchema(const QJsonObject& inputSchema) { d->InputSchema = inputSchema; }
+
+	class McpServerConfigPrivate {
+		friend class McpServerConfig;
+	protected:
+		QString Name;
+		QString Command;
+		QStringList Arguments;
+		QMap<QString, QString> Environment;
+		qint32 TimeoutMs = 15000;
+		bool Enabled = true;
+	};
+
+	/*!
+		\class YSSCore::YSSAgent::McpServerConfig
+		\inheaderfile YSSAgent/Execution/Mcp/McpClient.h
+		\since YSS 0.19.0
+		\inmodule YSSCore
+		\brief 启动一个 MCP 服务器进程所需的配置。
+	*/
+
+	/*!
+		\fn YSSCore::YSSAgent::McpServerConfig::McpServerConfig(const YSSCore::YSSAgent::McpServerConfig& other)
+		\since YSS 0.19.0
+
+		复制构造函数，基于 \a other 创建一份独立副本。
+	*/
+	/*!
+		\fn YSSCore::YSSAgent::McpServerConfig::McpServerConfig(YSSCore::YSSAgent::McpServerConfig&& other) noexcept
+		\since YSS 0.19.0
+
+		移动构造函数，接管 \a other 的资源并将其置为空状态。
+	*/
+	/*!
+		\fn YSSCore::YSSAgent::McpServerConfig& YSSCore::YSSAgent::McpServerConfig::operator=(const YSSCore::YSSAgent::McpServerConfig& other)
+		\since YSS 0.19.0
+
+		复制赋值运算符。
+	*/
+	/*!
+		\fn YSSCore::YSSAgent::McpServerConfig& YSSCore::YSSAgent::McpServerConfig::operator=(YSSCore::YSSAgent::McpServerConfig&& other) noexcept
+		\since YSS 0.19.0
+
+		移动赋值运算符。
+	*/
+
+	/*!
+		\since YSS 0.19.0
+
+		构造一个默认的MCP 服务器配置对象。
+	*/
+	McpServerConfig::McpServerConfig() : d(new McpServerConfigPrivate()) {
+	}
+
+	/*!
+		\since YSS 0.19.0
+
+		析构函数。
+	*/
+	McpServerConfig::~McpServerConfig() {
+		delete d;
+		d = nullptr;
+	}
+
+	VICopyable_Impl(McpServerConfig);
+	VIMoveable_Impl(McpServerConfig);
+
+	/*!
+		\since YSS 0.19.0
+
+		获取服务器名称。
+	*/
+	QString& McpServerConfig::getName() { return d->Name; }
+	/*!
+		\since YSS 0.19.0
+
+		获取服务器名称。
+	*/
+	const QString& McpServerConfig::getName() const { return d->Name; }
+	/*!
+		\since YSS 0.19.0
+
+		设置服务器名称。
+	*/
+	void McpServerConfig::setName(const QString& name) { d->Name = name; }
+	/*!
+		\since YSS 0.19.0
+
+		获取启动命令。
+	*/
+	QString& McpServerConfig::getCommand() { return d->Command; }
+	/*!
+		\since YSS 0.19.0
+
+		获取启动命令。
+	*/
+	const QString& McpServerConfig::getCommand() const { return d->Command; }
+	/*!
+		\since YSS 0.19.0
+
+		设置启动命令。
+	*/
+	void McpServerConfig::setCommand(const QString& command) { d->Command = command; }
+	/*!
+		\since YSS 0.19.0
+
+		获取启动参数列表。
+	*/
+	QStringList& McpServerConfig::getArguments() { return d->Arguments; }
+	/*!
+		\since YSS 0.19.0
+
+		获取启动参数列表。
+	*/
+	const QStringList& McpServerConfig::getArguments() const { return d->Arguments; }
+	/*!
+		\since YSS 0.19.0
+
+		设置启动参数列表。
+	*/
+	void McpServerConfig::setArguments(const QStringList& arguments) { d->Arguments = arguments; }
+	/*!
+		\since YSS 0.19.0
+
+		获取附加环境变量。
+	*/
+	QMap<QString, QString>& McpServerConfig::getEnvironment() { return d->Environment; }
+	/*!
+		\since YSS 0.19.0
+
+		获取附加环境变量。
+	*/
+	const QMap<QString, QString>& McpServerConfig::getEnvironment() const { return d->Environment; }
+	/*!
+		\since YSS 0.19.0
+
+		设置附加环境变量。
+	*/
+	void McpServerConfig::setEnvironment(const QMap<QString, QString>& environment) { d->Environment = environment; }
+	/*!
+		\since YSS 0.19.0
+
+		获取调用超时（毫秒）。
+	*/
+	qint32& McpServerConfig::getTimeoutMs() { return d->TimeoutMs; }
+	/*!
+		\since YSS 0.19.0
+
+		获取调用超时（毫秒）。
+	*/
+	qint32 McpServerConfig::getTimeoutMs() const { return d->TimeoutMs; }
+	/*!
+		\since YSS 0.19.0
+
+		设置调用超时（毫秒）。
+	*/
+	void McpServerConfig::setTimeoutMs(qint32 timeoutMs) { d->TimeoutMs = timeoutMs; }
+	/*!
+		\since YSS 0.19.0
+
+		获取是否启用。
+	*/
+	bool& McpServerConfig::isEnabled() { return d->Enabled; }
+	/*!
+		\since YSS 0.19.0
+
+		获取是否启用。
+	*/
+	bool McpServerConfig::isEnabled() const { return d->Enabled; }
+	/*!
+		\since YSS 0.19.0
+
+		设置是否启用。
+	*/
+	void McpServerConfig::setEnabled(bool enabled) { d->Enabled = enabled; }
+
+	/*!
+		\since YSS 0.19.0
+
+		将 MCP 服务器配置序列化为 JSON。
+	*/
+	QJsonObject McpServerConfig::toJson() const {
+		QJsonObject object;
+		object.insert(QStringLiteral("name"), d->Name);
+		object.insert(QStringLiteral("command"), d->Command);
+		object.insert(QStringLiteral("arguments"), QJsonArray::fromStringList(d->Arguments));
+		QJsonObject env;
+		for (auto it = d->Environment.constBegin(); it != d->Environment.constEnd(); ++it) {
+			env.insert(it.key(), it.value());
+		}
+		object.insert(QStringLiteral("environment"), env);
+		object.insert(QStringLiteral("timeoutMs"), d->TimeoutMs);
+		object.insert(QStringLiteral("enabled"), d->Enabled);
+		return object;
+	}
+
+	/*!
+		\since YSS 0.19.0
+
+		从 JSON 恢复 MCP 服务器配置。
+	*/
+	McpServerConfig McpServerConfig::fromJson(const QJsonObject& object) {
+		McpServerConfig config;
+		config.d->Name = object.value(QStringLiteral("name")).toString();
+		config.d->Command = object.value(QStringLiteral("command")).toString();
+		for (const QJsonValue& value : object.value(QStringLiteral("arguments")).toArray()) {
+			config.d->Arguments.append(value.toString());
+		}
+		const QJsonObject env = object.value(QStringLiteral("environment")).toObject();
+		for (auto it = env.constBegin(); it != env.constEnd(); ++it) {
+			config.d->Environment.insert(it.key(), it.value().toString());
+		}
+		config.d->TimeoutMs = object.value(QStringLiteral("timeoutMs")).toInt(15000);
+		config.d->Enabled = object.value(QStringLiteral("enabled")).toBool(true);
+		return config;
+	}
+
+
+	class McpStdioClientPrivate {
+		friend class McpStdioClient;
+	protected:
 		struct PendingRequest {
-			QString method;
-			std::function<void(const QJsonObject& result, const AgentError& error)> callback;
+			QString Method;
+			std::function<void(const QJsonObject& result, const AgentError& error)> Callback;
 		};
 
 		McpServerConfig Config;
@@ -37,8 +421,8 @@ namespace YSSCore::YSSAgent {
 			const auto pending = Pending;
 			Pending.clear();
 			for (const PendingRequest& request : pending) {
-				if (request.callback) {
-					request.callback(QJsonObject(), error);
+				if (request.Callback) {
+					request.Callback(QJsonObject(), error);
 				}
 			}
 			if (StartCallback) {
@@ -104,31 +488,60 @@ namespace YSSCore::YSSAgent {
 						? QStringLiteral("mcp_error") : errorObject.value(QStringLiteral("code")).toVariant().toString(),
 					errorObject.value(QStringLiteral("message")).toString(QStringLiteral("MCP request failed")),
 					QString::fromUtf8(QJsonDocument(errorObject).toJson(QJsonDocument::Compact)));
-				if (request.callback) {
-					request.callback(QJsonObject(), error);
+				if (request.Callback) {
+					request.Callback(QJsonObject(), error);
 				}
 				return;
 			}
-			if (request.callback) {
-				request.callback(message.value(QStringLiteral("result")).toObject(), AgentError::none());
+			if (request.Callback) {
+				request.Callback(message.value(QStringLiteral("result")).toObject(), AgentError::none());
 			}
 		}
 	};
 
-	McpStdioClient::McpStdioClient(const McpServerConfig& config) : d(new Private()) {
+	/*!
+		\class YSSCore::YSSAgent::McpStdioClient
+		\inheaderfile YSSAgent/Execution/Mcp/McpClient.h
+		\since YSS 0.19.0
+		\inmodule YSSCore
+		\brief 通过标准输入输出与本地 MCP 服务器通信的客户端。
+
+		启动子进程后使用 JSON-RPC 2.0 协议完成初始化、工具枚举与工具调用。
+	*/
+	/*!
+		\since YSS 0.19.0
+
+		使用 \a config 构造 MCP 标准输入输出客户端。
+	*/
+	McpStdioClient::McpStdioClient(const McpServerConfig& config) : d(new McpStdioClientPrivate()) {
 		d->Config = config;
 	}
 
+	/*!
+		\since YSS 0.19.0
+
+		析构函数。
+	*/
 	McpStdioClient::~McpStdioClient() {
 		stop();
 		delete d;
 		d = nullptr;
 	}
 
-	QString McpStdioClient::name() const {
-		return d->Config.name;
+	/*!
+		\since YSS 0.19.0
+
+		返回 MCP 服务器配置的名称。
+	*/
+	QString McpStdioClient::getName() const {
+		return d->Config.getName();
 	}
 
+	/*!
+		\since YSS 0.19.0
+
+		启动或重启服务器进程并完成初始化握手，完成后通过回调报告结果。
+	*/
 	void McpStdioClient::start(std::function<void(bool, const AgentError&)> callback) {
 		if (d->Process != nullptr && d->Process->state() == QProcess::Running && d->Ready) {
 			if (callback) {
@@ -136,7 +549,7 @@ namespace YSSCore::YSSAgent {
 			}
 			return;
 		}
-		if (d->Config.command.trimmed().isEmpty()) {
+		if (d->Config.getCommand().trimmed().isEmpty()) {
 			if (callback) {
 				callback(false, AgentError::make(QStringLiteral("mcp_no_command"), QStringLiteral("MCP server command is empty")));
 			}
@@ -152,7 +565,7 @@ namespace YSSCore::YSSAgent {
 		d->StartCallback = std::move(callback);
 		d->Process = new QProcess();
 		QProcessEnvironment environment = QProcessEnvironment::systemEnvironment();
-		for (auto it = d->Config.environment.constBegin(); it != d->Config.environment.constEnd(); ++it) {
+		for (auto it = d->Config.getEnvironment().constBegin(); it != d->Config.getEnvironment().constEnd(); ++it) {
 			environment.insert(it.key(), it.value());
 		}
 		d->Process->setProcessEnvironment(environment);
@@ -174,7 +587,7 @@ namespace YSSCore::YSSAgent {
 		QObject::connect(d->Process, &QProcess::errorOccurred, d->Process, [this](QProcess::ProcessError error) {
 			if (error == QProcess::FailedToStart) {
 				d->failAll(AgentError::make(QStringLiteral("mcp_start_failed"),
-					QStringLiteral("Failed to start MCP server: ") + d->Config.command));
+					QStringLiteral("Failed to start MCP server: ") + d->Config.getCommand()));
 			}
 		});
 		QObject::connect(d->Process, &QProcess::finished, d->Process, [this](int exitCode, QProcess::ExitStatus) {
@@ -203,9 +616,14 @@ namespace YSSCore::YSSAgent {
 				}
 			});
 		});
-		d->Process->start(d->Config.command, d->Config.arguments);
+		d->Process->start(d->Config.getCommand(), d->Config.getArguments());
 	}
 
+	/*!
+		\since YSS 0.19.0
+
+		终止服务器进程并让所有待处理请求以已停止错误结束。
+	*/
 	void McpStdioClient::stop() {
 		if (d->Process == nullptr) {
 			return;
@@ -224,6 +642,11 @@ namespace YSSCore::YSSAgent {
 		delete process;
 	}
 
+	/*!
+		\since YSS 0.19.0
+
+		向服务器请求可用工具列表。
+	*/
 	void McpStdioClient::listTools(std::function<void(const QList<McpToolInfo>&, const AgentError&)> callback) {
 		d->sendRequest(QStringLiteral("tools/list"), QJsonObject(),
 			[callback](const QJsonObject& result, const AgentError& error) {
@@ -237,10 +660,10 @@ namespace YSSCore::YSSAgent {
 				for (const QJsonValue& value : result.value(QStringLiteral("tools")).toArray()) {
 					const QJsonObject object = value.toObject();
 					McpToolInfo info;
-					info.name = object.value(QStringLiteral("name")).toString();
-					info.description = object.value(QStringLiteral("description")).toString();
-					info.inputSchema = object.value(QStringLiteral("inputSchema")).toObject();
-					if (!info.name.isEmpty()) {
+					info.getName() = object.value(QStringLiteral("name")).toString();
+					info.getDescription() = object.value(QStringLiteral("description")).toString();
+					info.getInputSchema() = object.value(QStringLiteral("inputSchema")).toObject();
+					if (!info.getName().isEmpty()) {
 						tools.append(info);
 					}
 				}
@@ -250,6 +673,11 @@ namespace YSSCore::YSSAgent {
 			});
 	}
 
+	/*!
+		\since YSS 0.19.0
+
+		调用指定的 MCP 工具并将服务器返回的内容转换为 ToolResult。
+	*/
 	void McpStdioClient::callTool(const QString& toolName, const QJsonObject& arguments,
 		std::function<void(const ToolResult&)> callback) {
 		QJsonObject params;
@@ -259,7 +687,7 @@ namespace YSSCore::YSSAgent {
 			[callback, toolName](const QJsonObject& result, const AgentError& error) {
 				if (error.isError()) {
 					if (callback) {
-						callback(ToolResult::failure(error.code, error.message, error.detail));
+						callback(ToolResult::failure(error.getCode(), error.getMessage(), error.getDetail()));
 					}
 					return;
 				}
@@ -274,7 +702,7 @@ namespace YSSCore::YSSAgent {
 				if (result.value(QStringLiteral("isError")).toBool(false)) {
 					ToolResult failure = ToolResult::failure(QStringLiteral("mcp_tool_error"),
 						text.isEmpty() ? QStringLiteral("MCP tool reported an error") : text);
-					failure.data = result;
+					failure.getData() = result;
 					callback(failure);
 					return;
 				}
@@ -282,6 +710,11 @@ namespace YSSCore::YSSAgent {
 			});
 	}
 
+	/*!
+		\since YSS 0.19.0
+
+		根据服务器名称与工具名称生成稳定且合法的工具 ID。
+	*/
 	QString McpTool::toolIdFor(const QString& serverName, const QString& toolName) {
 		QString combined = QStringLiteral("mcp_") + serverName + QLatin1Char('_') + toolName;
 		combined.replace(QRegularExpression(QStringLiteral("[^a-zA-Z0-9_-]")), QStringLiteral("_"));
@@ -291,30 +724,52 @@ namespace YSSCore::YSSAgent {
 		return combined;
 	}
 
+	/*!
+		\class YSSCore::YSSAgent::McpTool
+		\inheaderfile YSSAgent/Execution/Mcp/McpClient.h
+		\since YSS 0.19.0
+		\inmodule YSSCore
+		\brief 将 MCP 服务器上的工具适配为智能体 Tool 的包装器。
+	*/
+	/*!
+		\since YSS 0.19.0
+
+		基于 \a client、\a info 与 \a serverName 构造 MCP 工具包装器。
+	*/
 	McpTool::McpTool(std::shared_ptr<McpClient> client, const McpToolInfo& info, const QString& serverName)
 		: Client(std::move(client)), Info(info), ServerName(serverName) {
-		Descriptor.id = toolIdFor(ServerName, Info.name);
-		Descriptor.name = Info.name;
-		Descriptor.description = Info.description.isEmpty()
-			? QStringLiteral("MCP tool %1 from server %2").arg(Info.name, ServerName) : Info.description;
-		Descriptor.parametersSchema = Info.inputSchema.isEmpty()
+		Descriptor.getId() = toolIdFor(ServerName, Info.getName());
+		Descriptor.getName() = Info.getName();
+		Descriptor.getDescription() = Info.getDescription().isEmpty()
+			? QStringLiteral("MCP tool %1 from server %2").arg(Info.getName(), ServerName) : Info.getDescription();
+		Descriptor.getParametersSchema() = Info.getInputSchema().isEmpty()
 			? QJsonObject{ { QStringLiteral("type"), QStringLiteral("object") }, { QStringLiteral("properties"), QJsonObject() } }
-			: Info.inputSchema;
-		Descriptor.sideEffects = ToolSideEffect::External;
-		Descriptor.canRunInParallel = true;
-		Descriptor.requiresApproval = true;
-		Descriptor.requiresWorkspace = false;
+			: Info.getInputSchema();
+		Descriptor.getSideEffects() = ToolDescriptor::SideEffect::External;
+		Descriptor.canRunInParallel() = true;
+		Descriptor.isRequiresApproval() = true;
+		Descriptor.isRequiresWorkspace() = false;
 	}
 
+	/*!
+		\since YSS 0.19.0
+
+		返回基于 MCP 工具信息生成的工具描述。
+	*/
 	ToolDescriptor McpTool::descriptor() const {
 		return Descriptor;
 	}
 
+	/*!
+		\since YSS 0.19.0
+
+		将调用参数转发给所属 MCP 客户端并回报结果。
+	*/
 	void McpTool::invoke(const QJsonObject& arguments, ToolContext&, std::function<void(ToolResult)> callback) {
 		if (!Client) {
 			callback(ToolResult::failure(QStringLiteral("mcp_unavailable"), QStringLiteral("MCP client is unavailable")));
 			return;
 		}
-		Client->callTool(Info.name, arguments, std::move(callback));
+		Client->callTool(Info.getName(), arguments, std::move(callback));
 	}
 }

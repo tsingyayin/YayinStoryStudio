@@ -15,16 +15,34 @@
 #include "YSSCoreCompileMacro.h"
 #include "YSSAgent/Common/AgentTypes.h"
 #include "YSSAgent/Common/ModelTypes.h"
+#include <VIMacro.h>
 #include <QtCore/qhash.h>
 #include <QtCore/qobject.h>
 #include <QtCore/qstring.h>
 #include <functional>
 #include <memory>
-
+// Forward declarations
 namespace YSSCore::YSSAgent {
-	struct ModelStreamCallbacks {
-		std::function<void(const ModelStreamEvent&)> onEvent;
-		std::function<void(const AgentError&)> onFinished;
+	class ModelStreamCallbacksPrivate;
+	class HttpModelClientPrivate;
+}
+// Main
+namespace YSSCore::YSSAgent {
+	class YSSCoreAPI ModelStreamCallbacks {
+	public:
+		ModelStreamCallbacks();
+		VICopyable(ModelStreamCallbacks);
+		VIMoveable(ModelStreamCallbacks);
+		~ModelStreamCallbacks();
+	public:
+		std::function<void(const ModelStreamEvent&)>& getOnEvent();
+		const std::function<void(const ModelStreamEvent&)>& getOnEvent() const;
+		void setOnEvent(const std::function<void(const ModelStreamEvent&)>& onEvent);
+		std::function<void(const AgentError&)>& getOnFinished();
+		const std::function<void(const AgentError&)>& getOnFinished() const;
+		void setOnFinished(const std::function<void(const AgentError&)>& onFinished);
+	private:
+		ModelStreamCallbacksPrivate* d;
 	};
 
 	class YSSCoreAPI ModelClient {
@@ -37,13 +55,13 @@ namespace YSSCore::YSSAgent {
 	class YSSCoreAPI HttpModelClient : public ModelClient {
 	public:
 		HttpModelClient();
-		~HttpModelClient() override;
-		void stream(const ModelRequest& request, const QString& requestId, ModelStreamCallbacks callbacks) override;
-		void cancel(const QString& requestId) override;
-
+		HttpModelClient(const HttpModelClient&) = delete;
+		HttpModelClient& operator=(const HttpModelClient&) = delete;
+		virtual ~HttpModelClient() override;
+		virtual void stream(const ModelRequest& request, const QString& requestId, ModelStreamCallbacks callbacks) override;
+		virtual void cancel(const QString& requestId) override;
 	private:
-		class Private;
-		std::unique_ptr<Private> d;
+		HttpModelClientPrivate* d;
 	};
 }
 #endif // YSSCore_YSSAgent_Execution_Models_ModelClient_h

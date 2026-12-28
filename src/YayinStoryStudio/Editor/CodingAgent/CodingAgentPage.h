@@ -21,7 +21,7 @@ class QComboBox;
 class QFrame;
 class QHBoxLayout;
 class QImage;
-class QLabel;
+class QLabel; 
 class QVBoxLayout;
 class QListWidget;
 class QPlainTextEdit;

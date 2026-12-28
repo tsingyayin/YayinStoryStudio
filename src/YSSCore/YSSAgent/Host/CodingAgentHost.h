@@ -19,159 +19,335 @@
 #include "YSSAgent/Common/ContextTypes.h"
 #include "YSSAgent/Common/ModelTypes.h"
 #include "YSSAgent/Runtime/AgentRuntime.h"
+#include <VIMacro.h>
 #include <QtCore/qjsonobject.h>
 #include <QtCore/qlist.h>
 #include <QtCore/qmap.h>
 #include <QtCore/qobject.h>
 #include <QtCore/qstring.h>
 #include <memory>
-
+// Forward declarations
 namespace YSSCore::YSSAgent {
+	class CodingAgentSettingsPrivate;
+	class ConversationItemPrivate;
+	class CodingAgentConversationPrivate;
 	class CodingAgentHostPrivate;
-
-	struct YSSCoreAPI CodingAgentSettings {
-		QList<ModelBinding> models;
-		QList<CompositeModel> compositeModels;
-		QString leadModelId;
-		QString workerModelId;
-		QString imageModelId;
-		QString workspacePath;
-		QString defaultPersonaId = QStringLiteral("default-coder");
-		QList<PersonaProfile> personas;
-		QList<SkillDefinition> skills;
-		QList<McpServerConfig> mcpServers;
-		QStringList disabledTools;
-		QString workspaceInstructions;
-		QString authorNote;
-		bool autoApprove = false;
-		qint32 maxSteps = 1024;
-		qint32 maxToolCalls = 1024;
-		qint32 maxSubagentDepth = 2;
-		qint32 keepRecentMessages = 8;
-		qint32 maxToolResultChars = 4000;
-
+}
+// Main
+namespace YSSCore::YSSAgent {
+	class YSSCoreAPI CodingAgentSettings {
+	public:
+		CodingAgentSettings();
+		VICopyable(CodingAgentSettings);
+		VIMoveable(CodingAgentSettings);
+		~CodingAgentSettings();
+	public:
+		QList<ModelBinding>& getModels();
+		const QList<ModelBinding>& getModels() const;
+		void setModels(const QList<ModelBinding>& models);
+		QList<CompositeModel>& getCompositeModels();
+		const QList<CompositeModel>& getCompositeModels() const;
+		void setCompositeModels(const QList<CompositeModel>& compositeModels);
+		QString& getLeadModelId();
+		const QString& getLeadModelId() const;
+		void setLeadModelId(const QString& leadModelId);
+		QString& getWorkerModelId();
+		const QString& getWorkerModelId() const;
+		void setWorkerModelId(const QString& workerModelId);
+		QString& getImageModelId();
+		const QString& getImageModelId() const;
+		void setImageModelId(const QString& imageModelId);
+		QString& getWorkspacePath();
+		const QString& getWorkspacePath() const;
+		void setWorkspacePath(const QString& workspacePath);
+		QString& getDefaultPersonaId();
+		const QString& getDefaultPersonaId() const;
+		void setDefaultPersonaId(const QString& defaultPersonaId);
+		QList<PersonaProfile>& getPersonas();
+		const QList<PersonaProfile>& getPersonas() const;
+		void setPersonas(const QList<PersonaProfile>& personas);
+		QList<SkillDefinition>& getSkills();
+		const QList<SkillDefinition>& getSkills() const;
+		void setSkills(const QList<SkillDefinition>& skills);
+		QList<McpServerConfig>& getMcpServers();
+		const QList<McpServerConfig>& getMcpServers() const;
+		void setMcpServers(const QList<McpServerConfig>& mcpServers);
+		QStringList& getDisabledTools();
+		const QStringList& getDisabledTools() const;
+		void setDisabledTools(const QStringList& disabledTools);
+		QString& getWorkspaceInstructions();
+		const QString& getWorkspaceInstructions() const;
+		void setWorkspaceInstructions(const QString& workspaceInstructions);
+		QString& getAuthorNote();
+		const QString& getAuthorNote() const;
+		void setAuthorNote(const QString& authorNote);
+		bool& isAutoApprove();
+		bool isAutoApprove() const;
+		void setAutoApprove(bool autoApprove);
+		qint32& getMaxSteps();
+		qint32 getMaxSteps() const;
+		void setMaxSteps(qint32 maxSteps);
+		qint32& getMaxToolCalls();
+		qint32 getMaxToolCalls() const;
+		void setMaxToolCalls(qint32 maxToolCalls);
+		qint32& getMaxSubagentDepth();
+		qint32 getMaxSubagentDepth() const;
+		void setMaxSubagentDepth(qint32 maxSubagentDepth);
+		qint32& getKeepRecentMessages();
+		qint32 getKeepRecentMessages() const;
+		void setKeepRecentMessages(qint32 keepRecentMessages);
+		qint32& getMaxToolResultChars();
+		qint32 getMaxToolResultChars() const;
+		void setMaxToolResultChars(qint32 maxToolResultChars);
+	public:
 		static CodingAgentSettings defaults();
 		static CodingAgentSettings fromJson(const QJsonObject& object);
 		QJsonObject toJson() const;
+	private:
+		CodingAgentSettingsPrivate* d;
 	};
 
-	enum class CodingAgentApprovalMode {
-		Manual,
-		Once,
-		AllowAll
+	class YSSCoreAPI ConversationItem {
+	public:
+		enum class Kind {
+			Unknown = 0,
+			UserMessage,
+			AssistantMessage,
+			Reasoning,
+			ToolCall,
+			Error,
+			Notice
+		};
+	public:
+		ConversationItem();
+		VICopyable(ConversationItem);
+		VIMoveable(ConversationItem);
+		~ConversationItem();
+	public:
+		QString& getId();
+		const QString& getId() const;
+		void setId(const QString& id);
+		Kind& getKind();
+		Kind getKind() const;
+		void setKind(Kind kind);
+		QString& getRunId();
+		const QString& getRunId() const;
+		void setRunId(const QString& runId);
+		QString& getParentRunId();
+		const QString& getParentRunId() const;
+		void setParentRunId(const QString& parentRunId);
+		QString& getRelatedItemId();
+		const QString& getRelatedItemId() const;
+		void setRelatedItemId(const QString& relatedItemId);
+		qint32& getDepth();
+		qint32 getDepth() const;
+		void setDepth(qint32 depth);
+		QString& getProfileId();
+		const QString& getProfileId() const;
+		void setProfileId(const QString& profileId);
+		QString& getModelDisplayName();
+		const QString& getModelDisplayName() const;
+		void setModelDisplayName(const QString& modelDisplayName);
+		QString& getContent();
+		const QString& getContent() const;
+		void setContent(const QString& content);
+		QList<ContentAttachment>& getAttachments();
+		const QList<ContentAttachment>& getAttachments() const;
+		void setAttachments(const QList<ContentAttachment>& attachments);
+		bool& isStreaming();
+		bool isStreaming() const;
+		void setStreaming(bool streaming);
+		bool& isSteer();
+		bool isSteer() const;
+		void setIsSteer(bool isSteer);
+		QString& getCode();
+		const QString& getCode() const;
+		void setCode(const QString& code);
+		QString& getToolCallId();
+		const QString& getToolCallId() const;
+		void setToolCallId(const QString& toolCallId);
+		QString& getToolName();
+		const QString& getToolName() const;
+		void setToolName(const QString& toolName);
+		QJsonObject& getArguments();
+		const QJsonObject& getArguments() const;
+		void setArguments(const QJsonObject& arguments);
+		QString& getToolStatus();
+		const QString& getToolStatus() const;
+		void setToolStatus(const QString& toolStatus);
+		QString& getToolSummary();
+		const QString& getToolSummary() const;
+		void setToolSummary(const QString& toolSummary);
+		QString& getToolDetail();
+		const QString& getToolDetail() const;
+		void setToolDetail(const QString& toolDetail);
+		QString& getToolProgress();
+		const QString& getToolProgress() const;
+		void setToolProgress(const QString& toolProgress);
+		bool& isToolOk();
+		bool isToolOk() const;
+		void setToolOk(bool toolOk);
+		QList<FileChange>& getChanges();
+		const QList<FileChange>& getChanges() const;
+		void setChanges(const QList<FileChange>& changes);
+		QString& getApprovalId();
+		const QString& getApprovalId() const;
+		void setApprovalId(const QString& approvalId);
+		QString& getApprovalDescription();
+		const QString& getApprovalDescription() const;
+		void setApprovalDescription(const QString& approvalDescription);
+		bool& isApprovalResolved();
+		bool isApprovalResolved() const;
+		void setApprovalResolved(bool approvalResolved);
+		QString& getApprovalDecision();
+		const QString& getApprovalDecision() const;
+		void setApprovalDecision(const QString& approvalDecision);
+		QString& getQuestionId();
+		const QString& getQuestionId() const;
+		void setQuestionId(const QString& questionId);
+		QString& getQuestionHeader();
+		const QString& getQuestionHeader() const;
+		void setQuestionHeader(const QString& questionHeader);
+		QString& getQuestionText();
+		const QString& getQuestionText() const;
+		void setQuestionText(const QString& questionText);
+		QList<UserQuestionOption>& getQuestionOptions();
+		const QList<UserQuestionOption>& getQuestionOptions() const;
+		void setQuestionOptions(const QList<UserQuestionOption>& questionOptions);
+		bool& isQuestionAllowMultiple();
+		bool isQuestionAllowMultiple() const;
+		void setQuestionAllowMultiple(bool questionAllowMultiple);
+		bool& isQuestionResolved();
+		bool isQuestionResolved() const;
+		void setQuestionResolved(bool questionResolved);
+		bool& isQuestionCancelled();
+		bool isQuestionCancelled() const;
+		void setQuestionCancelled(bool questionCancelled);
+		QString& getQuestionAnswer();
+		const QString& getQuestionAnswer() const;
+		void setQuestionAnswer(const QString& questionAnswer);
+		QString& getRouterModelDisplayName();
+		const QString& getRouterModelDisplayName() const;
+		void setRouterModelDisplayName(const QString& routerModelDisplayName);
+		QString& getSelectedModelDisplayName();
+		const QString& getSelectedModelDisplayName() const;
+		void setSelectedModelDisplayName(const QString& selectedModelDisplayName);
+		QString& getRouteReason();
+		const QString& getRouteReason() const;
+		void setRouteReason(const QString& routeReason);
+		bool& isRouteFallback();
+		bool isRouteFallback() const;
+		void setRouteFallback(bool routeFallback);
+	public:
+		bool isTerminalToolStatus() const;
+		static QString kindName(Kind kind);
+		static Kind kindFromName(const QString& name);
+	private:
+		ConversationItemPrivate* d;
 	};
 
-	enum class ConversationItemKind {
-		UserMessage,
-		AssistantMessage,
-		Reasoning,
-		ToolCall,
-		Error,
-		Notice
-	};
-
-	YSSCoreAPI QString conversationItemKindName(ConversationItemKind kind);
-	YSSCoreAPI ConversationItemKind conversationItemKindFromName(const QString& name);
-
-	struct YSSCoreAPI ConversationItem {
-		QString id;
-		ConversationItemKind kind = ConversationItemKind::Notice;
-		QString runId;
-		QString parentRunId;
-		QString relatedItemId;
-		qint32 depth = 0;
-		QString profileId;
-		QString modelDisplayName;
-		QString content;
-		QList<ContentAttachment> attachments;
-		bool streaming = false;
-		bool isSteer = false;
-		QString code;
-		QString toolCallId;
-		QString toolName;
-		QJsonObject arguments;
-		QString toolStatus;
-		QString toolSummary;
-		QString toolDetail;
-		QString toolProgress;
-		bool toolOk = true;
-		QList<FileChange> changes;
-		QString approvalId;
-		QString approvalDescription;
-		bool approvalResolved = false;
-		QString approvalDecision;
-		QString questionId;
-		QString questionHeader;
-		QString questionText;
-		QList<UserQuestionOption> questionOptions;
-		bool questionAllowMultiple = false;
-		bool questionResolved = false;
-		bool questionCancelled = false;
-		QString questionAnswer;
-		QString routerModelDisplayName;
-		QString selectedModelDisplayName;
-		QString routeReason;
-		bool routeFallback = false;
-
-		bool isTerminalToolStatus() const {
-			return toolStatus == QStringLiteral("ok") || toolStatus == QStringLiteral("failed")
-				|| toolStatus == QStringLiteral("denied") || toolStatus == QStringLiteral("interrupted");
-		}
-	};
-
-	struct YSSCoreAPI CodingAgentConversation {
-		QString id;
-		QString title = QStringLiteral("New Chat");
-		bool hasCustomTitle = false;
-		qint64 createdAtMs = 0;
-		qint64 updatedAtMs = 0;
-		QString personaId = QStringLiteral("default-coder");
-		QString profileId = QStringLiteral("lead");
-		QJsonObject sessionSnapshot;
-		QList<ConversationItem> items;
-		QString activeRunId;
-		QString status = QStringLiteral("idle");
-		qint32 steps = 0;
-		TokenUsage lastUsage;
-		TokenUsage totalUsage;
-		qint64 runStartedAtMs = 0;
-		qint64 lastRunDurationMs = 0;
-		double liveOutputTokens = 0.0;
+	class YSSCoreAPI CodingAgentConversation {
+	public:
+		CodingAgentConversation();
+		VICopyable(CodingAgentConversation);
+		VIMoveable(CodingAgentConversation);
+		~CodingAgentConversation();
+	public:
+		QString& getId();
+		const QString& getId() const;
+		void setId(const QString& id);
+		QString& getTitle();
+		const QString& getTitle() const;
+		void setTitle(const QString& title);
+		bool& hasCustomTitle();
+		bool hasCustomTitle() const;
+		void setHasCustomTitle(bool hasCustomTitle);
+		qint64& getCreatedAtMs();
+		qint64 getCreatedAtMs() const;
+		void setCreatedAtMs(qint64 createdAtMs);
+		qint64& getUpdatedAtMs();
+		qint64 getUpdatedAtMs() const;
+		void setUpdatedAtMs(qint64 updatedAtMs);
+		QString& getPersonaId();
+		const QString& getPersonaId() const;
+		void setPersonaId(const QString& personaId);
+		QString& getProfileId();
+		const QString& getProfileId() const;
+		void setProfileId(const QString& profileId);
+		QJsonObject& getSessionSnapshot();
+		const QJsonObject& getSessionSnapshot() const;
+		void setSessionSnapshot(const QJsonObject& sessionSnapshot);
+		QList<ConversationItem>& getItems();
+		const QList<ConversationItem>& getItems() const;
+		void setItems(const QList<ConversationItem>& items);
+		QString& getActiveRunId();
+		const QString& getActiveRunId() const;
+		void setActiveRunId(const QString& activeRunId);
+		QString& getStatus();
+		const QString& getStatus() const;
+		void setStatus(const QString& status);
+		qint32& getSteps();
+		qint32 getSteps() const;
+		void setSteps(qint32 steps);
+		TokenUsage& getLastUsage();
+		const TokenUsage& getLastUsage() const;
+		void setLastUsage(const TokenUsage& lastUsage);
+		TokenUsage& getTotalUsage();
+		const TokenUsage& getTotalUsage() const;
+		void setTotalUsage(const TokenUsage& totalUsage);
+		qint64& getRunStartedAtMs();
+		qint64 getRunStartedAtMs() const;
+		void setRunStartedAtMs(qint64 runStartedAtMs);
+		qint64& getLastRunDurationMs();
+		qint64 getLastRunDurationMs() const;
+		void setLastRunDurationMs(qint64 lastRunDurationMs);
+		double& getLiveOutputTokens();
+		double getLiveOutputTokens() const;
+		void setLiveOutputTokens(double liveOutputTokens);
+	private:
+		CodingAgentConversationPrivate* d;
 	};
 
 	class YSSCoreAPI CodingAgentHost : public QObject {
 		Q_OBJECT;
 	public:
+		enum class ApprovalMode {
+			Unknown = 0,
+			Manual,
+			Once,
+			AllowAll
+		};
+	public:
 		explicit CodingAgentHost(QObject* parent = nullptr);
-		~CodingAgentHost() override;
-
+		virtual ~CodingAgentHost() override;
+	public:
 		void initialize(const QString& dataDir, std::shared_ptr<ModelClient> modelClient = nullptr);
 		bool isInitialized() const;
-		QString dataDir() const;
-		AgentRuntime* runtime() const;
-
+		QString getDataDir() const;
+		AgentRuntime* getRuntime() const;
+	public:
 		void setProjectWorkspaceUri(const YSSCore::General::YSSURI& uri);
-		YSSCore::General::YSSURI projectWorkspaceUri() const;
-		YSSCore::General::YSSURI resolvedWorkspaceUri() const;
-		QString resolvedWorkspaceDescription() const;
-
-		const CodingAgentSettings& settings() const;
+		YSSCore::General::YSSURI getProjectWorkspaceUri() const;
+		YSSCore::General::YSSURI getResolvedWorkspaceUri() const;
+		QString getResolvedWorkspaceDescription() const;
+	public:
+		const CodingAgentSettings& getSettings() const;
 		bool updateSettings(const CodingAgentSettings& settings, QString* error = nullptr);
-		ModelBinding leadBinding() const;
-		ModelBinding workerBinding() const;
-		CompositeModel compositeModel(const QString& id) const;
+		ModelBinding getLeadBinding() const;
+		ModelBinding getWorkerBinding() const;
+		CompositeModel getCompositeModel(const QString& id) const;
 		bool isCompositeModelId(const QString& id) const;
 		bool hasValidLeadBinding() const;
 		bool hasWorkspace() const;
-		bool runtimeReady(QString* reasonCode = nullptr) const;
-		QString mcpServerStatus(const QString& name) const;
-		CodingAgentApprovalMode approvalMode() const;
-		void setApprovalMode(CodingAgentApprovalMode mode);
-
-		QList<CodingAgentConversation> conversations() const;
+		bool isRuntimeReady(QString* reasonCode = nullptr) const;
+		QString getMcpServerStatus(const QString& name) const;
+		ApprovalMode getApprovalMode() const;
+		void setApprovalMode(ApprovalMode mode);
+	public:
+		QList<CodingAgentConversation> getConversations() const;
 		const CodingAgentConversation* findConversation(const QString& conversationId) const;
 		const ConversationItem* findItem(const QString& conversationId, const QString& itemId) const;
-
+	public:
 		QString createConversation();
 		bool deleteConversation(const QString& conversationId);
 		bool renameConversation(const QString& conversationId, const QString& title);
@@ -184,19 +360,18 @@ namespace YSSCore::YSSAgent {
 			const QList<ContentAttachment>& attachments = {},
 			std::function<void(bool ok, const AgentError& error)> callback = {});
 		void cancelActiveRun(const QString& conversationId);
-		bool resolveApproval(const QString& conversationId, const QString& approvalId, ApprovalDecision decision);
+		bool resolveApproval(const QString& conversationId, const QString& approvalId, ApprovalService::Decision decision);
 		bool resolveUserQuestion(const QString& conversationId, const QString& questionId, const QString& answer,
 			bool cancelled = false);
 		bool restoreLastRunBaseline(const QString& conversationId,
 			std::function<void(bool, const AgentError&)> callback = {});
 		bool isConversationRunning(const QString& conversationId) const;
-
-		static QString defaultPersonaId();
-		static PersonaProfile defaultPersona();
-		static QList<PersonaProfile> defaultPersonas();
-		static QStringList builtinToolIds();
+	public:
+		static QString getDefaultPersonaId();
+		static PersonaProfile getDefaultPersona();
+		static QList<PersonaProfile> getDefaultPersonas();
+		static QStringList getBuiltinToolIds();
 		static QString allocateConversationIndex(const QString& conversationsDirectory, qint64 timestampMs);
-
 	signals:
 		void settingsChanged();
 		void approvalModeChanged();
@@ -204,7 +379,6 @@ namespace YSSCore::YSSAgent {
 		void conversationListChanged();
 		void conversationChanged(const QString& conversationId);
 		void runStateChanged(const QString& conversationId, bool running, const QString& status);
-
 	private:
 		friend class CodingAgentHostPrivate;
 		CodingAgentHostPrivate* d;

@@ -13,91 +13,209 @@
 #ifndef YSSCore_YSSAgent_Host_UiHost_h
 #define YSSCore_YSSAgent_Host_UiHost_h
 #include "YSSCoreCompileMacro.h"
-#include "YSSAgent/Runtime/AgentRuntime.h"
+#include "YSSAgent/Common/AgentEvents.h"
+#include "YSSAgent/Common/ContextTypes.h"
+#include "YSSAgent/Common/ModelTypes.h"
 #include "YSSAgent/Common/ToolTypes.h"
+#include "YSSAgent/Runtime/AgentRuntime.h"
+#include <VIMacro.h>
 #include <QtCore/qjsonobject.h>
+#include <QtCore/qlist.h>
 #include <QtCore/qobject.h>
 #include <QtCore/qstring.h>
 #include <QtCore/qstringlist.h>
-#include <QtCore/qlist.h>
 #include <memory>
-
+// Forward declarations
 namespace YSSCore::YSSAgent {
-	struct UiTranscriptEntry {
-		QString role;
-		QString content;
-		QString reasoning;
-		QString toolCallId;
-		QString toolName;
-		bool streaming = false;
-		qint32 step = 0;
+	class UiTranscriptEntryPrivate;
+	class UiToolViewPrivate;
+	class UiApprovalViewPrivate;
+	class UiRunViewPrivate;
+	class AgentUiHostPrivate;
+}
+// Main
+namespace YSSCore::YSSAgent {
+	class YSSCoreAPI UiTranscriptEntry {
+	public:
+		UiTranscriptEntry();
+		VICopyable(UiTranscriptEntry);
+		VIMoveable(UiTranscriptEntry);
+		~UiTranscriptEntry();
+	public:
+		QString& getRole();
+		const QString& getRole() const;
+		void setRole(const QString& role);
+		QString& getContent();
+		const QString& getContent() const;
+		void setContent(const QString& content);
+		QString& getReasoning();
+		const QString& getReasoning() const;
+		void setReasoning(const QString& reasoning);
+		QString& getToolCallId();
+		const QString& getToolCallId() const;
+		void setToolCallId(const QString& toolCallId);
+		QString& getToolName();
+		const QString& getToolName() const;
+		void setToolName(const QString& toolName);
+		bool& isStreaming();
+		bool isStreaming() const;
+		void setStreaming(bool streaming);
+		qint32& getStep();
+		qint32 getStep() const;
+		void setStep(qint32 step);
+	private:
+		UiTranscriptEntryPrivate* d;
 	};
 
-	struct UiToolView {
-		QString callId;
-		QString name;
-		QJsonObject arguments;
-		QString status = QStringLiteral("requested");
-		QString progress;
-		ToolResult result;
-		qint32 step = 0;
+	class YSSCoreAPI UiToolView {
+	public:
+		UiToolView();
+		VICopyable(UiToolView);
+		VIMoveable(UiToolView);
+		~UiToolView();
+	public:
+		QString& getCallId();
+		const QString& getCallId() const;
+		void setCallId(const QString& callId);
+		QString& getName();
+		const QString& getName() const;
+		void setName(const QString& name);
+		QJsonObject& getArguments();
+		const QJsonObject& getArguments() const;
+		void setArguments(const QJsonObject& arguments);
+		QString& getStatus();
+		const QString& getStatus() const;
+		void setStatus(const QString& status);
+		QString& getProgress();
+		const QString& getProgress() const;
+		void setProgress(const QString& progress);
+		ToolResult& getResult();
+		const ToolResult& getResult() const;
+		void setResult(const ToolResult& result);
+		qint32& getStep();
+		qint32 getStep() const;
+		void setStep(qint32 step);
+	private:
+		UiToolViewPrivate* d;
 	};
 
-	struct UiApprovalView {
-		QString approvalId;
-		RunId runId;
-		QString toolName;
-		QString description;
-		QJsonObject arguments;
-		bool resolved = false;
-		ApprovalDecision decision = ApprovalDecision::Cancelled;
+	class YSSCoreAPI UiApprovalView {
+	public:
+		UiApprovalView();
+		VICopyable(UiApprovalView);
+		VIMoveable(UiApprovalView);
+		~UiApprovalView();
+	public:
+		QString& getApprovalId();
+		const QString& getApprovalId() const;
+		void setApprovalId(const QString& approvalId);
+		RunId& getRunId();
+		RunId getRunId() const;
+		void setRunId(RunId runId);
+		QString& getToolName();
+		const QString& getToolName() const;
+		void setToolName(const QString& toolName);
+		QString& getDescription();
+		const QString& getDescription() const;
+		void setDescription(const QString& description);
+		QJsonObject& getArguments();
+		const QJsonObject& getArguments() const;
+		void setArguments(const QJsonObject& arguments);
+		bool& isResolved();
+		bool isResolved() const;
+		void setResolved(bool resolved);
+		ApprovalService::Decision& getDecision();
+		ApprovalService::Decision getDecision() const;
+		void setDecision(ApprovalService::Decision decision);
+	private:
+		UiApprovalViewPrivate* d;
 	};
 
-	struct UiRunView {
-		RunId runId;
-		SessionId sessionId;
-		RunId parentRunId;
-		qint32 depth = 0;
-		QString profileId;
-		QString modelBindingId;
-		QString personaId;
-		QString status;
-		QString finalText;
-		AgentError error;
-		TokenUsage usage;
-		qint32 steps = 0;
-		qint32 toolCalls = 0;
-		QList<UiTranscriptEntry> entries;
-		QList<UiToolView> tools;
-		QList<UiApprovalView> approvals;
-		ChangeSet changes;
+	class YSSCoreAPI UiRunView {
+	public:
+		UiRunView();
+		VICopyable(UiRunView);
+		VIMoveable(UiRunView);
+		~UiRunView();
+	public:
+		RunId& getRunId();
+		RunId getRunId() const;
+		void setRunId(RunId runId);
+		SessionId& getSessionId();
+		SessionId getSessionId() const;
+		void setSessionId(SessionId sessionId);
+		RunId& getParentRunId();
+		RunId getParentRunId() const;
+		void setParentRunId(RunId parentRunId);
+		qint32& getDepth();
+		qint32 getDepth() const;
+		void setDepth(qint32 depth);
+		QString& getProfileId();
+		const QString& getProfileId() const;
+		void setProfileId(const QString& profileId);
+		QString& getModelBindingId();
+		const QString& getModelBindingId() const;
+		void setModelBindingId(const QString& modelBindingId);
+		QString& getPersonaId();
+		const QString& getPersonaId() const;
+		void setPersonaId(const QString& personaId);
+		QString& getStatus();
+		const QString& getStatus() const;
+		void setStatus(const QString& status);
+		QString& getFinalText();
+		const QString& getFinalText() const;
+		void setFinalText(const QString& finalText);
+		AgentError& getError();
+		const AgentError& getError() const;
+		void setError(const AgentError& error);
+		TokenUsage& getUsage();
+		const TokenUsage& getUsage() const;
+		void setUsage(const TokenUsage& usage);
+		qint32& getSteps();
+		qint32 getSteps() const;
+		void setSteps(qint32 steps);
+		qint32& getToolCalls();
+		qint32 getToolCalls() const;
+		void setToolCalls(qint32 toolCalls);
+		QList<UiTranscriptEntry>& getEntries();
+		const QList<UiTranscriptEntry>& getEntries() const;
+		void setEntries(const QList<UiTranscriptEntry>& entries);
+		QList<UiToolView>& getTools();
+		const QList<UiToolView>& getTools() const;
+		void setTools(const QList<UiToolView>& tools);
+		QList<UiApprovalView>& getApprovals();
+		const QList<UiApprovalView>& getApprovals() const;
+		void setApprovals(const QList<UiApprovalView>& approvals);
+		ChangeSet& getChanges();
+		const ChangeSet& getChanges() const;
+		void setChanges(const ChangeSet& changes);
+	private:
+		UiRunViewPrivate* d;
 	};
 
 	class YSSCoreAPI AgentUiHost : public QObject {
 		Q_OBJECT;
 	public:
 		explicit AgentUiHost(AgentRuntime* runtime = nullptr, QObject* parent = nullptr);
-		~AgentUiHost() override;
+		virtual ~AgentUiHost() override;
+	public:
 		void attach(AgentRuntime* runtime);
-		AgentRuntime* runtime() const;
+		AgentRuntime* getRuntime() const;
 		RunId submitTask(const SessionId& sessionId, const QString& goal);
 		void steerRun(const RunId& runId, const QString& text);
 		void cancelRun(const RunId& runId);
-		void resolveApproval(const QString& approvalId, ApprovalDecision decision);
+		void resolveApproval(const QString& approvalId, ApprovalService::Decision decision);
 		bool setPersona(const SessionId& sessionId, const QString& personaId);
-		QList<UiRunView> runViews() const;
-		UiRunView runView(const RunId& runId) const;
-		QList<UiApprovalView> pendingApprovals() const;
+		QList<UiRunView> getRunViews() const;
+		UiRunView getRunView(const RunId& runId) const;
+		QList<UiApprovalView> getPendingApprovals() const;
 		QJsonObject toJson() const;
-
 	signals:
 		void viewChanged(const QString& runId);
 		void approvalRequested(const QString& approvalId);
 		void runFinished(const QString& runId);
-
 	private:
-		class Private;
-		Private* d;
+		AgentUiHostPrivate* d;
 	};
 }
 #endif // YSSCore_YSSAgent_Host_UiHost_h

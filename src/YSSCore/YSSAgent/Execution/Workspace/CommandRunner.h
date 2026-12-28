@@ -14,25 +14,67 @@
 #define YSSCore_YSSAgent_Execution_Workspace_CommandRunner_h
 #include "YSSCoreCompileMacro.h"
 #include "YSSAgent/Common/AgentTypes.h"
+#include <VIMacro.h>
 #include <QtCore/qstring.h>
 #include <QtCore/qstringlist.h>
 #include <functional>
-
+// Forward declarations
 namespace YSSCore::YSSAgent {
-	struct CommandOutputChunk {
-		bool isError = false;
-		QString text;
+	class CommandOutputChunkPrivate;
+	class CommandResultPrivate;
+}
+// Main
+namespace YSSCore::YSSAgent {
+	class YSSCoreAPI CommandOutputChunk {
+	public:
+		CommandOutputChunk();
+		VICopyable(CommandOutputChunk);
+		VIMoveable(CommandOutputChunk);
+		~CommandOutputChunk();
+	public:
+		bool& isError();
+		bool isError() const;
+		void setIsError(bool isError);
+		QString& getText();
+		const QString& getText() const;
+		void setText(const QString& text);
+	private:
+		CommandOutputChunkPrivate* d;
 	};
 
-	struct CommandResult {
-		bool ok = false;
-		qint32 exitCode = -1;
-		QString stdoutText;
-		QString stderrText;
-		bool timedOut = false;
-		bool cancelled = false;
-		qint64 durationMs = 0;
-		AgentError error;
+	class YSSCoreAPI CommandResult {
+	public:
+		CommandResult();
+		VICopyable(CommandResult);
+		VIMoveable(CommandResult);
+		~CommandResult();
+	public:
+		bool& isOk();
+		bool isOk() const;
+		void setOk(bool ok);
+		qint32& getExitCode();
+		qint32 getExitCode() const;
+		void setExitCode(qint32 exitCode);
+		QString& getStdoutText();
+		const QString& getStdoutText() const;
+		void setStdoutText(const QString& stdoutText);
+		QString& getStderrText();
+		const QString& getStderrText() const;
+		void setStderrText(const QString& stderrText);
+		bool& isTimedOut();
+		bool isTimedOut() const;
+		void setTimedOut(bool timedOut);
+		bool& cancelled();
+		bool cancelled() const;
+		void setCancelled(bool cancelled);
+		qint64& getDurationMs();
+		qint64 getDurationMs() const;
+		void setDurationMs(qint64 durationMs);
+		AgentError& getError();
+		const AgentError& getError() const;
+		void setError(const AgentError& error);
+	private:
+		CommandResultPrivate* d;
 	};
 
 	class YSSCoreAPI CommandRunner {
@@ -46,7 +88,7 @@ namespace YSSCore::YSSAgent {
 
 	class YSSCoreAPI LocalCommandRunner : public CommandRunner {
 	public:
-		void run(const QString& command, const QString& shell, const QString& workingDirectory,
+		virtual void run(const QString& command, const QString& shell, const QString& workingDirectory,
 			qint32 timeoutMs, CancellationToken cancellationToken,
 			std::function<void(const CommandOutputChunk&)> onOutput,
 			std::function<void(const CommandResult&)> callback) override;

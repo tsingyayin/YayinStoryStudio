@@ -17,8 +17,972 @@
 #include <QtCore/qmap.h>
 
 namespace YSSCore::YSSAgent {
-	class AgentUiHost::Private {
-	public:
+
+	class UiTranscriptEntryPrivate {
+		friend class UiTranscriptEntry;
+	protected:
+		QString Role;
+		QString Content;
+		QString Reasoning;
+		QString ToolCallId;
+		QString ToolName;
+		bool Streaming = false;
+		qint32 Step = 0;
+	};
+
+	/*!
+		\class YSSCore::YSSAgent::UiTranscriptEntry
+		\inheaderfile YSSAgent/Host/UiHost.h
+		\since YSS 0.19.0
+		\inmodule YSSCore
+		\brief 界面宿主维护的一条对话文本条目。
+	*/
+
+	/*!
+		\fn YSSCore::YSSAgent::UiTranscriptEntry::UiTranscriptEntry(const YSSCore::YSSAgent::UiTranscriptEntry& other)
+		\since YSS 0.19.0
+
+		复制构造函数，基于 \a other 创建一份独立副本。
+	*/
+	/*!
+		\fn YSSCore::YSSAgent::UiTranscriptEntry::UiTranscriptEntry(YSSCore::YSSAgent::UiTranscriptEntry&& other) noexcept
+		\since YSS 0.19.0
+
+		移动构造函数，接管 \a other 的资源并将其置为空状态。
+	*/
+	/*!
+		\fn YSSCore::YSSAgent::UiTranscriptEntry& YSSCore::YSSAgent::UiTranscriptEntry::operator=(const YSSCore::YSSAgent::UiTranscriptEntry& other)
+		\since YSS 0.19.0
+
+		复制赋值运算符。
+	*/
+	/*!
+		\fn YSSCore::YSSAgent::UiTranscriptEntry& YSSCore::YSSAgent::UiTranscriptEntry::operator=(YSSCore::YSSAgent::UiTranscriptEntry&& other) noexcept
+		\since YSS 0.19.0
+
+		移动赋值运算符。
+	*/
+	/*!
+		\since YSS 0.19.0
+
+		构造一个默认的界面展示记录条目对象。
+	*/
+	UiTranscriptEntry::UiTranscriptEntry() : d(new UiTranscriptEntryPrivate()) {
+	}
+
+	/*!
+		\since YSS 0.19.0
+
+		析构函数。
+	*/
+	UiTranscriptEntry::~UiTranscriptEntry() {
+		delete d;
+		d = nullptr;
+	}
+
+	VICopyable_Impl(UiTranscriptEntry);
+	VIMoveable_Impl(UiTranscriptEntry);
+
+	/*!
+		\since YSS 0.19.0
+
+		获取角色标识。
+	*/
+	QString& UiTranscriptEntry::getRole() { return d->Role; }
+	/*!
+		\since YSS 0.19.0
+
+		获取角色标识。
+	*/
+	const QString& UiTranscriptEntry::getRole() const { return d->Role; }
+	/*!
+		\since YSS 0.19.0
+
+		设置角色标识。
+	*/
+	void UiTranscriptEntry::setRole(const QString& role) { d->Role = role; }
+	/*!
+		\since YSS 0.19.0
+
+		获取正文内容。
+	*/
+	QString& UiTranscriptEntry::getContent() { return d->Content; }
+	/*!
+		\since YSS 0.19.0
+
+		获取正文内容。
+	*/
+	const QString& UiTranscriptEntry::getContent() const { return d->Content; }
+	/*!
+		\since YSS 0.19.0
+
+		设置正文内容。
+	*/
+	void UiTranscriptEntry::setContent(const QString& content) { d->Content = content; }
+	/*!
+		\since YSS 0.19.0
+
+		获取推理内容。
+	*/
+	QString& UiTranscriptEntry::getReasoning() { return d->Reasoning; }
+	/*!
+		\since YSS 0.19.0
+
+		获取推理内容。
+	*/
+	const QString& UiTranscriptEntry::getReasoning() const { return d->Reasoning; }
+	/*!
+		\since YSS 0.19.0
+
+		设置推理内容。
+	*/
+	void UiTranscriptEntry::setReasoning(const QString& reasoning) { d->Reasoning = reasoning; }
+	/*!
+		\since YSS 0.19.0
+
+		获取工具调用 ID。
+	*/
+	QString& UiTranscriptEntry::getToolCallId() { return d->ToolCallId; }
+	/*!
+		\since YSS 0.19.0
+
+		获取工具调用 ID。
+	*/
+	const QString& UiTranscriptEntry::getToolCallId() const { return d->ToolCallId; }
+	/*!
+		\since YSS 0.19.0
+
+		设置工具调用 ID。
+	*/
+	void UiTranscriptEntry::setToolCallId(const QString& toolCallId) { d->ToolCallId = toolCallId; }
+	/*!
+		\since YSS 0.19.0
+
+		获取工具名称。
+	*/
+	QString& UiTranscriptEntry::getToolName() { return d->ToolName; }
+	/*!
+		\since YSS 0.19.0
+
+		获取工具名称。
+	*/
+	const QString& UiTranscriptEntry::getToolName() const { return d->ToolName; }
+	/*!
+		\since YSS 0.19.0
+
+		设置工具名称。
+	*/
+	void UiTranscriptEntry::setToolName(const QString& toolName) { d->ToolName = toolName; }
+	/*!
+		\since YSS 0.19.0
+
+		获取是否仍在流式输出。
+	*/
+	bool& UiTranscriptEntry::isStreaming() { return d->Streaming; }
+	/*!
+		\since YSS 0.19.0
+
+		获取是否仍在流式输出。
+	*/
+	bool UiTranscriptEntry::isStreaming() const { return d->Streaming; }
+	/*!
+		\since YSS 0.19.0
+
+		设置是否仍在流式输出。
+	*/
+	void UiTranscriptEntry::setStreaming(bool streaming) { d->Streaming = streaming; }
+	/*!
+		\since YSS 0.19.0
+
+		获取所属步骤序号。
+	*/
+	qint32& UiTranscriptEntry::getStep() { return d->Step; }
+	/*!
+		\since YSS 0.19.0
+
+		获取所属步骤序号。
+	*/
+	qint32 UiTranscriptEntry::getStep() const { return d->Step; }
+	/*!
+		\since YSS 0.19.0
+
+		设置所属步骤序号。
+	*/
+	void UiTranscriptEntry::setStep(qint32 step) { d->Step = step; }
+
+	class UiToolViewPrivate {
+		friend class UiToolView;
+	protected:
+		QString CallId;
+		QString Name;
+		QJsonObject Arguments;
+		QString Status = QStringLiteral("requested");
+		QString Progress;
+		ToolResult Result;
+		qint32 Step = 0;
+	};
+
+
+	/*!
+		\class YSSCore::YSSAgent::UiToolView
+		\inheaderfile YSSAgent/Host/UiHost.h
+		\since YSS 0.19.0
+		\inmodule YSSCore
+		\brief 界面宿主维护的一个工具调用视图。
+	*/
+
+	/*!
+		\fn YSSCore::YSSAgent::UiToolView::UiToolView(const YSSCore::YSSAgent::UiToolView& other)
+		\since YSS 0.19.0
+
+		复制构造函数，基于 \a other 创建一份独立副本。
+	*/
+	/*!
+		\fn YSSCore::YSSAgent::UiToolView::UiToolView(YSSCore::YSSAgent::UiToolView&& other) noexcept
+		\since YSS 0.19.0
+
+		移动构造函数，接管 \a other 的资源并将其置为空状态。
+	*/
+	/*!
+		\fn YSSCore::YSSAgent::UiToolView& YSSCore::YSSAgent::UiToolView::operator=(const YSSCore::YSSAgent::UiToolView& other)
+		\since YSS 0.19.0
+
+		复制赋值运算符。
+	*/
+	/*!
+		\fn YSSCore::YSSAgent::UiToolView& YSSCore::YSSAgent::UiToolView::operator=(YSSCore::YSSAgent::UiToolView&& other) noexcept
+		\since YSS 0.19.0
+
+		移动赋值运算符。
+	*/
+	/*!
+		\since YSS 0.19.0
+
+		构造一个默认的工具视图对象。
+	*/
+	UiToolView::UiToolView() : d(new UiToolViewPrivate()) {
+	}
+
+	/*!
+		\since YSS 0.19.0
+
+		析构函数。
+	*/
+	UiToolView::~UiToolView() {
+		delete d;
+		d = nullptr;
+	}
+
+	VICopyable_Impl(UiToolView);
+	VIMoveable_Impl(UiToolView);
+
+	/*!
+		\since YSS 0.19.0
+
+		获取工具调用 ID。
+	*/
+	QString& UiToolView::getCallId() { return d->CallId; }
+	/*!
+		\since YSS 0.19.0
+
+		获取工具调用 ID。
+	*/
+	const QString& UiToolView::getCallId() const { return d->CallId; }
+	/*!
+		\since YSS 0.19.0
+
+		设置工具调用 ID。
+	*/
+	void UiToolView::setCallId(const QString& callId) { d->CallId = callId; }
+	/*!
+		\since YSS 0.19.0
+
+		获取工具名称。
+	*/
+	QString& UiToolView::getName() { return d->Name; }
+	/*!
+		\since YSS 0.19.0
+
+		获取工具名称。
+	*/
+	const QString& UiToolView::getName() const { return d->Name; }
+	/*!
+		\since YSS 0.19.0
+
+		设置工具名称。
+	*/
+	void UiToolView::setName(const QString& name) { d->Name = name; }
+	/*!
+		\since YSS 0.19.0
+
+		获取调用参数。
+	*/
+	QJsonObject& UiToolView::getArguments() { return d->Arguments; }
+	/*!
+		\since YSS 0.19.0
+
+		获取调用参数。
+	*/
+	const QJsonObject& UiToolView::getArguments() const { return d->Arguments; }
+	/*!
+		\since YSS 0.19.0
+
+		设置调用参数。
+	*/
+	void UiToolView::setArguments(const QJsonObject& arguments) { d->Arguments = arguments; }
+	/*!
+		\since YSS 0.19.0
+
+		获取执行状态。
+	*/
+	QString& UiToolView::getStatus() { return d->Status; }
+	/*!
+		\since YSS 0.19.0
+
+		获取执行状态。
+	*/
+	const QString& UiToolView::getStatus() const { return d->Status; }
+	/*!
+		\since YSS 0.19.0
+
+		设置执行状态。
+	*/
+	void UiToolView::setStatus(const QString& status) { d->Status = status; }
+	/*!
+		\since YSS 0.19.0
+
+		获取进度文本。
+	*/
+	QString& UiToolView::getProgress() { return d->Progress; }
+	/*!
+		\since YSS 0.19.0
+
+		获取进度文本。
+	*/
+	const QString& UiToolView::getProgress() const { return d->Progress; }
+	/*!
+		\since YSS 0.19.0
+
+		设置进度文本。
+	*/
+	void UiToolView::setProgress(const QString& progress) { d->Progress = progress; }
+	/*!
+		\since YSS 0.19.0
+
+		获取工具结果。
+	*/
+	ToolResult& UiToolView::getResult() { return d->Result; }
+	/*!
+		\since YSS 0.19.0
+
+		获取工具结果。
+	*/
+	const ToolResult& UiToolView::getResult() const { return d->Result; }
+	/*!
+		\since YSS 0.19.0
+
+		设置工具结果。
+	*/
+	void UiToolView::setResult(const ToolResult& result) { d->Result = result; }
+	/*!
+		\since YSS 0.19.0
+
+		获取所属步骤序号。
+	*/
+	qint32& UiToolView::getStep() { return d->Step; }
+	/*!
+		\since YSS 0.19.0
+
+		获取所属步骤序号。
+	*/
+	qint32 UiToolView::getStep() const { return d->Step; }
+	/*!
+		\since YSS 0.19.0
+
+		设置所属步骤序号。
+	*/
+	void UiToolView::setStep(qint32 step) { d->Step = step; }
+
+	class UiApprovalViewPrivate {
+		friend class UiApprovalView;
+	protected:
+		QString ApprovalId;
+		RunId RunIdValue;
+		QString ToolName;
+		QString Description;
+		QJsonObject Arguments;
+		bool Resolved = false;
+		ApprovalService::Decision Decision = ApprovalService::Decision::Cancelled;
+	};
+
+
+	/*!
+		\class YSSCore::YSSAgent::UiApprovalView
+		\inheaderfile YSSAgent/Host/UiHost.h
+		\since YSS 0.19.0
+		\inmodule YSSCore
+		\brief 界面宿主维护的一个审批请求视图。
+	*/
+
+	/*!
+		\fn YSSCore::YSSAgent::UiApprovalView::UiApprovalView(const YSSCore::YSSAgent::UiApprovalView& other)
+		\since YSS 0.19.0
+
+		复制构造函数，基于 \a other 创建一份独立副本。
+	*/
+	/*!
+		\fn YSSCore::YSSAgent::UiApprovalView::UiApprovalView(YSSCore::YSSAgent::UiApprovalView&& other) noexcept
+		\since YSS 0.19.0
+
+		移动构造函数，接管 \a other 的资源并将其置为空状态。
+	*/
+	/*!
+		\fn YSSCore::YSSAgent::UiApprovalView& YSSCore::YSSAgent::UiApprovalView::operator=(const YSSCore::YSSAgent::UiApprovalView& other)
+		\since YSS 0.19.0
+
+		复制赋值运算符。
+	*/
+	/*!
+		\fn YSSCore::YSSAgent::UiApprovalView& YSSCore::YSSAgent::UiApprovalView::operator=(YSSCore::YSSAgent::UiApprovalView&& other) noexcept
+		\since YSS 0.19.0
+
+		移动赋值运算符。
+	*/
+	/*!
+		\since YSS 0.19.0
+
+		构造一个默认的审批视图对象。
+	*/
+	UiApprovalView::UiApprovalView() : d(new UiApprovalViewPrivate()) {
+	}
+
+	/*!
+		\since YSS 0.19.0
+
+		析构函数。
+	*/
+	UiApprovalView::~UiApprovalView() {
+		delete d;
+		d = nullptr;
+	}
+
+	VICopyable_Impl(UiApprovalView);
+	VIMoveable_Impl(UiApprovalView);
+
+	/*!
+		\since YSS 0.19.0
+
+		获取审批请求 ID。
+	*/
+	QString& UiApprovalView::getApprovalId() { return d->ApprovalId; }
+	/*!
+		\since YSS 0.19.0
+
+		获取审批请求 ID。
+	*/
+	const QString& UiApprovalView::getApprovalId() const { return d->ApprovalId; }
+	/*!
+		\since YSS 0.19.0
+
+		设置审批请求 ID。
+	*/
+	void UiApprovalView::setApprovalId(const QString& approvalId) { d->ApprovalId = approvalId; }
+	/*!
+		\since YSS 0.19.0
+
+		获取所属运行 ID。
+	*/
+	RunId& UiApprovalView::getRunId() { return d->RunIdValue; }
+	/*!
+		\since YSS 0.19.0
+
+		获取所属运行 ID。
+	*/
+	RunId UiApprovalView::getRunId() const { return d->RunIdValue; }
+	/*!
+		\since YSS 0.19.0
+
+		设置所属运行 ID。
+	*/
+	void UiApprovalView::setRunId(RunId runId) { d->RunIdValue = runId; }
+	/*!
+		\since YSS 0.19.0
+
+		获取工具名称。
+	*/
+	QString& UiApprovalView::getToolName() { return d->ToolName; }
+	/*!
+		\since YSS 0.19.0
+
+		获取工具名称。
+	*/
+	const QString& UiApprovalView::getToolName() const { return d->ToolName; }
+	/*!
+		\since YSS 0.19.0
+
+		设置工具名称。
+	*/
+	void UiApprovalView::setToolName(const QString& toolName) { d->ToolName = toolName; }
+	/*!
+		\since YSS 0.19.0
+
+		获取审批说明。
+	*/
+	QString& UiApprovalView::getDescription() { return d->Description; }
+	/*!
+		\since YSS 0.19.0
+
+		获取审批说明。
+	*/
+	const QString& UiApprovalView::getDescription() const { return d->Description; }
+	/*!
+		\since YSS 0.19.0
+
+		设置审批说明。
+	*/
+	void UiApprovalView::setDescription(const QString& description) { d->Description = description; }
+	/*!
+		\since YSS 0.19.0
+
+		获取调用参数。
+	*/
+	QJsonObject& UiApprovalView::getArguments() { return d->Arguments; }
+	/*!
+		\since YSS 0.19.0
+
+		获取调用参数。
+	*/
+	const QJsonObject& UiApprovalView::getArguments() const { return d->Arguments; }
+	/*!
+		\since YSS 0.19.0
+
+		设置调用参数。
+	*/
+	void UiApprovalView::setArguments(const QJsonObject& arguments) { d->Arguments = arguments; }
+	/*!
+		\since YSS 0.19.0
+
+		获取是否已处理。
+	*/
+	bool& UiApprovalView::isResolved() { return d->Resolved; }
+	/*!
+		\since YSS 0.19.0
+
+		获取是否已处理。
+	*/
+	bool UiApprovalView::isResolved() const { return d->Resolved; }
+	/*!
+		\since YSS 0.19.0
+
+		设置是否已处理。
+	*/
+	void UiApprovalView::setResolved(bool resolved) { d->Resolved = resolved; }
+	/*!
+		\since YSS 0.19.0
+
+		获取审批决定。
+	*/
+	ApprovalService::Decision& UiApprovalView::getDecision() { return d->Decision; }
+	/*!
+		\since YSS 0.19.0
+
+		获取审批决定。
+	*/
+	ApprovalService::Decision UiApprovalView::getDecision() const { return d->Decision; }
+	/*!
+		\since YSS 0.19.0
+
+		设置审批决定。
+	*/
+	void UiApprovalView::setDecision(ApprovalService::Decision decision) { d->Decision = decision; }
+
+	class UiRunViewPrivate {
+		friend class UiRunView;
+	protected:
+		RunId RunIdValue;
+		SessionId SessionIdValue;
+		RunId ParentRunId;
+		qint32 Depth = 0;
+		QString ProfileId;
+		QString ModelBindingId;
+		QString PersonaId;
+		QString Status;
+		QString FinalText;
+		AgentError Error;
+		TokenUsage Usage;
+		qint32 Steps = 0;
+		qint32 ToolCalls = 0;
+		QList<UiTranscriptEntry> Entries;
+		QList<UiToolView> Tools;
+		QList<UiApprovalView> Approvals;
+		ChangeSet Changes;
+	};
+
+
+	/*!
+		\class YSSCore::YSSAgent::UiRunView
+		\inheaderfile YSSAgent/Host/UiHost.h
+		\since YSS 0.19.0
+		\inmodule YSSCore
+		\brief 界面宿主维护的一次运行视图。
+	*/
+
+	/*!
+		\fn YSSCore::YSSAgent::UiRunView::UiRunView(const YSSCore::YSSAgent::UiRunView& other)
+		\since YSS 0.19.0
+
+		复制构造函数，基于 \a other 创建一份独立副本。
+	*/
+	/*!
+		\fn YSSCore::YSSAgent::UiRunView::UiRunView(YSSCore::YSSAgent::UiRunView&& other) noexcept
+		\since YSS 0.19.0
+
+		移动构造函数，接管 \a other 的资源并将其置为空状态。
+	*/
+	/*!
+		\fn YSSCore::YSSAgent::UiRunView& YSSCore::YSSAgent::UiRunView::operator=(const YSSCore::YSSAgent::UiRunView& other)
+		\since YSS 0.19.0
+
+		复制赋值运算符。
+	*/
+	/*!
+		\fn YSSCore::YSSAgent::UiRunView& YSSCore::YSSAgent::UiRunView::operator=(YSSCore::YSSAgent::UiRunView&& other) noexcept
+		\since YSS 0.19.0
+
+		移动赋值运算符。
+	*/
+	/*!
+		\since YSS 0.19.0
+
+		构造一个默认的运行视图对象。
+	*/
+	UiRunView::UiRunView() : d(new UiRunViewPrivate()) {
+	}
+
+	/*!
+		\since YSS 0.19.0
+
+		析构函数。
+	*/
+	UiRunView::~UiRunView() {
+		delete d;
+		d = nullptr;
+	}
+
+	VICopyable_Impl(UiRunView);
+	VIMoveable_Impl(UiRunView);
+
+	/*!
+		\since YSS 0.19.0
+
+		获取运行 ID。
+	*/
+	RunId& UiRunView::getRunId() { return d->RunIdValue; }
+	/*!
+		\since YSS 0.19.0
+
+		获取运行 ID。
+	*/
+	RunId UiRunView::getRunId() const { return d->RunIdValue; }
+	/*!
+		\since YSS 0.19.0
+
+		设置运行 ID。
+	*/
+	void UiRunView::setRunId(RunId runId) { d->RunIdValue = runId; }
+	/*!
+		\since YSS 0.19.0
+
+		获取会话 ID。
+	*/
+	SessionId& UiRunView::getSessionId() { return d->SessionIdValue; }
+	/*!
+		\since YSS 0.19.0
+
+		获取会话 ID。
+	*/
+	SessionId UiRunView::getSessionId() const { return d->SessionIdValue; }
+	/*!
+		\since YSS 0.19.0
+
+		设置会话 ID。
+	*/
+	void UiRunView::setSessionId(SessionId sessionId) { d->SessionIdValue = sessionId; }
+	/*!
+		\since YSS 0.19.0
+
+		获取父运行 ID。
+	*/
+	RunId& UiRunView::getParentRunId() { return d->ParentRunId; }
+	/*!
+		\since YSS 0.19.0
+
+		获取父运行 ID。
+	*/
+	RunId UiRunView::getParentRunId() const { return d->ParentRunId; }
+	/*!
+		\since YSS 0.19.0
+
+		设置父运行 ID。
+	*/
+	void UiRunView::setParentRunId(RunId parentRunId) { d->ParentRunId = parentRunId; }
+	/*!
+		\since YSS 0.19.0
+
+		获取子智能体嵌套深度。
+	*/
+	qint32& UiRunView::getDepth() { return d->Depth; }
+	/*!
+		\since YSS 0.19.0
+
+		获取子智能体嵌套深度。
+	*/
+	qint32 UiRunView::getDepth() const { return d->Depth; }
+	/*!
+		\since YSS 0.19.0
+
+		设置子智能体嵌套深度。
+	*/
+	void UiRunView::setDepth(qint32 depth) { d->Depth = depth; }
+	/*!
+		\since YSS 0.19.0
+
+		获取智能体配置 ID。
+	*/
+	QString& UiRunView::getProfileId() { return d->ProfileId; }
+	/*!
+		\since YSS 0.19.0
+
+		获取智能体配置 ID。
+	*/
+	const QString& UiRunView::getProfileId() const { return d->ProfileId; }
+	/*!
+		\since YSS 0.19.0
+
+		设置智能体配置 ID。
+	*/
+	void UiRunView::setProfileId(const QString& profileId) { d->ProfileId = profileId; }
+	/*!
+		\since YSS 0.19.0
+
+		获取模型绑定 ID。
+	*/
+	QString& UiRunView::getModelBindingId() { return d->ModelBindingId; }
+	/*!
+		\since YSS 0.19.0
+
+		获取模型绑定 ID。
+	*/
+	const QString& UiRunView::getModelBindingId() const { return d->ModelBindingId; }
+	/*!
+		\since YSS 0.19.0
+
+		设置模型绑定 ID。
+	*/
+	void UiRunView::setModelBindingId(const QString& modelBindingId) { d->ModelBindingId = modelBindingId; }
+	/*!
+		\since YSS 0.19.0
+
+		获取人格 ID。
+	*/
+	QString& UiRunView::getPersonaId() { return d->PersonaId; }
+	/*!
+		\since YSS 0.19.0
+
+		获取人格 ID。
+	*/
+	const QString& UiRunView::getPersonaId() const { return d->PersonaId; }
+	/*!
+		\since YSS 0.19.0
+
+		设置人格 ID。
+	*/
+	void UiRunView::setPersonaId(const QString& personaId) { d->PersonaId = personaId; }
+	/*!
+		\since YSS 0.19.0
+
+		获取运行状态。
+	*/
+	QString& UiRunView::getStatus() { return d->Status; }
+	/*!
+		\since YSS 0.19.0
+
+		获取运行状态。
+	*/
+	const QString& UiRunView::getStatus() const { return d->Status; }
+	/*!
+		\since YSS 0.19.0
+
+		设置运行状态。
+	*/
+	void UiRunView::setStatus(const QString& status) { d->Status = status; }
+	/*!
+		\since YSS 0.19.0
+
+		获取最终文本。
+	*/
+	QString& UiRunView::getFinalText() { return d->FinalText; }
+	/*!
+		\since YSS 0.19.0
+
+		获取最终文本。
+	*/
+	const QString& UiRunView::getFinalText() const { return d->FinalText; }
+	/*!
+		\since YSS 0.19.0
+
+		设置最终文本。
+	*/
+	void UiRunView::setFinalText(const QString& finalText) { d->FinalText = finalText; }
+	/*!
+		\since YSS 0.19.0
+
+		获取错误信息。
+	*/
+	AgentError& UiRunView::getError() { return d->Error; }
+	/*!
+		\since YSS 0.19.0
+
+		获取错误信息。
+	*/
+	const AgentError& UiRunView::getError() const { return d->Error; }
+	/*!
+		\since YSS 0.19.0
+
+		设置错误信息。
+	*/
+	void UiRunView::setError(const AgentError& error) { d->Error = error; }
+	/*!
+		\since YSS 0.19.0
+
+		获取Token 用量。
+	*/
+	TokenUsage& UiRunView::getUsage() { return d->Usage; }
+	/*!
+		\since YSS 0.19.0
+
+		获取Token 用量。
+	*/
+	const TokenUsage& UiRunView::getUsage() const { return d->Usage; }
+	/*!
+		\since YSS 0.19.0
+
+		设置Token 用量。
+	*/
+	void UiRunView::setUsage(const TokenUsage& usage) { d->Usage = usage; }
+	/*!
+		\since YSS 0.19.0
+
+		获取步数。
+	*/
+	qint32& UiRunView::getSteps() { return d->Steps; }
+	/*!
+		\since YSS 0.19.0
+
+		获取步数。
+	*/
+	qint32 UiRunView::getSteps() const { return d->Steps; }
+	/*!
+		\since YSS 0.19.0
+
+		设置步数。
+	*/
+	void UiRunView::setSteps(qint32 steps) { d->Steps = steps; }
+	/*!
+		\since YSS 0.19.0
+
+		获取工具调用次数。
+	*/
+	qint32& UiRunView::getToolCalls() { return d->ToolCalls; }
+	/*!
+		\since YSS 0.19.0
+
+		获取工具调用次数。
+	*/
+	qint32 UiRunView::getToolCalls() const { return d->ToolCalls; }
+	/*!
+		\since YSS 0.19.0
+
+		设置工具调用次数。
+	*/
+	void UiRunView::setToolCalls(qint32 toolCalls) { d->ToolCalls = toolCalls; }
+	/*!
+		\since YSS 0.19.0
+
+		获取对话条目列表。
+	*/
+	QList<UiTranscriptEntry>& UiRunView::getEntries() { return d->Entries; }
+	/*!
+		\since YSS 0.19.0
+
+		获取对话条目列表。
+	*/
+	const QList<UiTranscriptEntry>& UiRunView::getEntries() const { return d->Entries; }
+	/*!
+		\since YSS 0.19.0
+
+		设置对话条目列表。
+	*/
+	void UiRunView::setEntries(const QList<UiTranscriptEntry>& entries) { d->Entries = entries; }
+	/*!
+		\since YSS 0.19.0
+
+		获取工具视图列表。
+	*/
+	QList<UiToolView>& UiRunView::getTools() { return d->Tools; }
+	/*!
+		\since YSS 0.19.0
+
+		获取工具视图列表。
+	*/
+	const QList<UiToolView>& UiRunView::getTools() const { return d->Tools; }
+	/*!
+		\since YSS 0.19.0
+
+		设置工具视图列表。
+	*/
+	void UiRunView::setTools(const QList<UiToolView>& tools) { d->Tools = tools; }
+	/*!
+		\since YSS 0.19.0
+
+		获取审批视图列表。
+	*/
+	QList<UiApprovalView>& UiRunView::getApprovals() { return d->Approvals; }
+	/*!
+		\since YSS 0.19.0
+
+		获取审批视图列表。
+	*/
+	const QList<UiApprovalView>& UiRunView::getApprovals() const { return d->Approvals; }
+	/*!
+		\since YSS 0.19.0
+
+		设置审批视图列表。
+	*/
+	void UiRunView::setApprovals(const QList<UiApprovalView>& approvals) { d->Approvals = approvals; }
+	/*!
+		\since YSS 0.19.0
+
+		获取工作区变更集合。
+	*/
+	ChangeSet& UiRunView::getChanges() { return d->Changes; }
+	/*!
+		\since YSS 0.19.0
+
+		获取工作区变更集合。
+	*/
+	const ChangeSet& UiRunView::getChanges() const { return d->Changes; }
+	/*!
+		\since YSS 0.19.0
+
+		设置工作区变更集合。
+	*/
+	void UiRunView::setChanges(const ChangeSet& changes) { d->Changes = changes; }
+
+
+	class AgentUiHostPrivate {
+		friend class AgentUiHost;
+	protected:
 		AgentRuntime* Runtime = nullptr;
 		QMap<RunId, UiRunView> Views;
 		QMap<QString, RunId> ApprovalToRun;
@@ -28,22 +992,22 @@ namespace YSSCore::YSSAgent {
 			auto it = Views.find(runId);
 			if (it == Views.end()) {
 				UiRunView view;
-				view.runId = runId;
-				view.sessionId = event.sessionId;
-				view.parentRunId = event.parentRunId;
-				view.depth = event.depth;
-				view.profileId = event.profileId;
-				view.modelBindingId = event.modelBindingId;
-				view.personaId = event.personaId;
-				view.status = QStringLiteral("running");
+				view.getRunId() = runId;
+				view.getSessionId() = event.getSessionId();
+				view.getParentRunId() = event.getParentRunId();
+				view.getDepth() = event.getDepth();
+				view.getProfileId() = event.getProfileId();
+				view.getModelBindingId() = event.getModelBindingId();
+				view.getPersonaId() = event.getPersonaId();
+				view.getStatus() = QStringLiteral("running");
 				it = Views.insert(runId, view);
 			}
 			return it.value();
 		}
 
 		UiToolView* findTool(UiRunView& view, const QString& callId) {
-			for (UiToolView& tool : view.tools) {
-				if (tool.callId == callId) {
+			for (UiToolView& tool : view.getTools()) {
+				if (tool.getCallId() == callId) {
 					return &tool;
 				}
 			}
@@ -51,151 +1015,194 @@ namespace YSSCore::YSSAgent {
 		}
 
 		void finishStreamingEntry(UiRunView& view) {
-			for (UiTranscriptEntry& entry : view.entries) {
-				entry.streaming = false;
+			for (UiTranscriptEntry& entry : view.getEntries()) {
+				entry.isStreaming() = false;
 			}
 		}
 
 		void handleEvent(AgentUiHost* host, const RunEvent& event) {
-			if (event.runId.isEmpty()) {
+			if (event.getRunId().isEmpty()) {
 				return;
 			}
-			UiRunView& view = ensureView(event.runId, event);
+			UiRunView& view = ensureView(event.getRunId(), event);
 			bool changed = true;
-			switch (event.type) {
-			case RunEventType::RunStarted:
-				view.status = QStringLiteral("running");
-				view.profileId = event.profileId;
-				view.modelBindingId = event.modelBindingId;
-				view.personaId = event.personaId;
+			switch (event.getType()) {
+			case RunEvent::Type::RunStarted:
+				view.getStatus() = QStringLiteral("running");
+				view.getProfileId() = event.getProfileId();
+				view.getModelBindingId() = event.getModelBindingId();
+				view.getPersonaId() = event.getPersonaId();
 				break;
-			case RunEventType::StepStarted:
+			case RunEvent::Type::StepStarted:
 				finishStreamingEntry(view);
-				view.steps = event.stepNumber;
-				view.status = QStringLiteral("running");
+				view.getSteps() = event.getStepNumber();
+				view.getStatus() = QStringLiteral("running");
 				break;
-			case RunEventType::TextDelta: {
-				if (view.entries.isEmpty() || view.entries.last().role != QStringLiteral("assistant")
-					|| !view.entries.last().streaming) {
+			case RunEvent::Type::TextDelta: {
+				if (view.getEntries().isEmpty() || view.getEntries().last().getRole() != QStringLiteral("assistant")
+					|| !view.getEntries().last().isStreaming()) {
 					UiTranscriptEntry entry;
-					entry.role = QStringLiteral("assistant");
-					entry.streaming = true;
-					entry.step = view.steps;
-					view.entries.append(entry);
+					entry.getRole() = QStringLiteral("assistant");
+					entry.isStreaming() = true;
+					entry.getStep() = view.getSteps();
+					view.getEntries().append(entry);
 				}
-				view.entries.last().content += event.text;
+				view.getEntries().last().getContent() += event.getText();
 				break;
 			}
-			case RunEventType::ReasoningDelta: {
-				if (view.entries.isEmpty() || view.entries.last().role != QStringLiteral("assistant")
-					|| !view.entries.last().streaming) {
+			case RunEvent::Type::ReasoningDelta: {
+				if (view.getEntries().isEmpty() || view.getEntries().last().getRole() != QStringLiteral("assistant")
+					|| !view.getEntries().last().isStreaming()) {
 					UiTranscriptEntry entry;
-					entry.role = QStringLiteral("assistant");
-					entry.streaming = true;
-					entry.step = view.steps;
-					view.entries.append(entry);
+					entry.getRole() = QStringLiteral("assistant");
+					entry.isStreaming() = true;
+					entry.getStep() = view.getSteps();
+					view.getEntries().append(entry);
 				}
-				view.entries.last().reasoning += event.text;
+				view.getEntries().last().getReasoning() += event.getText();
 				break;
 			}
-			case RunEventType::ToolCallRequested: {
+			case RunEvent::Type::ToolCallRequested: {
 				UiToolView tool;
-				tool.callId = event.toolCallId;
-				tool.name = event.toolName;
-				tool.arguments = event.toolArguments;
-				tool.status = QStringLiteral("requested");
-				tool.step = view.steps;
-				view.tools.append(tool);
-				ToolCallToRun.insert(event.toolCallId, event.runId);
+				tool.getCallId() = event.getToolCallId();
+				tool.getName() = event.getToolName();
+				tool.getArguments() = event.getToolArguments();
+				tool.getStatus() = QStringLiteral("requested");
+				tool.getStep() = view.getSteps();
+				view.getTools().append(tool);
+				ToolCallToRun.insert(event.getToolCallId(), event.getRunId());
 				break;
 			}
-			case RunEventType::ToolCallApprovalRequested: {
+			case RunEvent::Type::ToolCallApprovalRequested: {
 				UiApprovalView approval;
-				approval.approvalId = event.approvalId;
-				approval.runId = event.runId;
-				approval.toolName = event.approvalRequest.toolName;
-				approval.description = event.approvalRequest.description;
-				approval.arguments = event.approvalRequest.arguments;
-				view.approvals.append(approval);
-				ApprovalToRun.insert(event.approvalId, event.runId);
-				view.status = QStringLiteral("waiting_for_approval");
-				if (UiToolView* tool = findTool(view, event.toolCallId)) {
-					tool->status = QStringLiteral("waiting_for_approval");
+				approval.getApprovalId() = event.getApprovalId();
+				approval.getRunId() = event.getRunId();
+				approval.getToolName() = event.getApprovalRequest().getToolName();
+				approval.getDescription() = event.getApprovalRequest().getDescription();
+				approval.getArguments() = event.getApprovalRequest().getArguments();
+				view.getApprovals().append(approval);
+				ApprovalToRun.insert(event.getApprovalId(), event.getRunId());
+				view.getStatus() = QStringLiteral("waiting_for_approval");
+				if (UiToolView* tool = findTool(view, event.getToolCallId())) {
+					tool->getStatus() = QStringLiteral("waiting_for_approval");
 				}
-				emit host->approvalRequested(event.approvalId);
+				emit host->approvalRequested(event.getApprovalId());
 				break;
 			}
-			case RunEventType::ToolCallStarted: {
-				if (UiToolView* tool = findTool(view, event.toolCallId)) {
-					tool->status = QStringLiteral("running");
+			case RunEvent::Type::ToolCallStarted: {
+				if (UiToolView* tool = findTool(view, event.getToolCallId())) {
+					tool->getStatus() = QStringLiteral("running");
 				}
-				view.status = QStringLiteral("running");
+				view.getStatus() = QStringLiteral("running");
 				break;
 			}
-			case RunEventType::ToolCallProgress: {
-				if (UiToolView* tool = findTool(view, event.toolCallId)) {
-					tool->progress += event.text;
+			case RunEvent::Type::ToolCallProgress: {
+				if (UiToolView* tool = findTool(view, event.getToolCallId())) {
+					tool->getProgress() += event.getText();
 				}
 				break;
 			}
-			case RunEventType::ToolCallFinished: {
-				if (UiToolView* tool = findTool(view, event.toolCallId)) {
-					tool->status = event.toolResult.ok ? QStringLiteral("ok") : QStringLiteral("failed");
-					tool->result = event.toolResult;
+			case RunEvent::Type::ToolCallFinished: {
+				if (UiToolView* tool = findTool(view, event.getToolCallId())) {
+					tool->getStatus() = event.getToolResult().isOk() ? QStringLiteral("ok") : QStringLiteral("failed");
+					tool->getResult() = event.getToolResult();
 				}
-				view.toolCalls = view.tools.size();
+				view.getToolCalls() = view.getTools().size();
 				break;
 			}
-			case RunEventType::WorkspaceChanged: {
-				view.changes.changes.append(event.changes.changes);
+			case RunEvent::Type::WorkspaceChanged: {
+				view.getChanges().getChanges().append(event.getChanges().getChanges());
 				break;
 			}
-			case RunEventType::UsageUpdated:
-				view.usage = event.usage;
+			case RunEvent::Type::UsageUpdated:
+				view.getUsage() = event.getUsage();
 				break;
-			case RunEventType::StepFinished:
+			case RunEvent::Type::StepFinished:
 				finishStreamingEntry(view);
-				view.status = QStringLiteral("running");
+				view.getStatus() = QStringLiteral("running");
 				break;
-			case RunEventType::RunFinished: {
+			case RunEvent::Type::RunFinished: {
 				finishStreamingEntry(view);
-				view.status = runStatusName(event.result.status);
-				view.finalText = event.result.finalText;
-				view.error = event.result.error;
-				view.usage = event.result.usage;
-				view.steps = event.result.steps;
-				view.toolCalls = event.result.toolCalls;
-				view.changes = event.result.changes;
-				emit host->runFinished(event.runId);
+				view.getStatus() = RunResult::statusName(event.getResult().getStatus());
+				view.getFinalText() = event.getResult().getFinalText();
+				view.getError() = event.getResult().getError();
+				view.getUsage() = event.getResult().getUsage();
+				view.getSteps() = event.getResult().getSteps();
+				view.getToolCalls() = event.getResult().getToolCalls();
+				view.getChanges() = event.getResult().getChanges();
+				emit host->runFinished(event.getRunId());
 				break;
 			}
-			case RunEventType::Error:
-				view.error = event.error;
-				view.status = QStringLiteral("failed");
+			case RunEvent::Type::Error:
+				view.getError() = event.getError();
+				view.getStatus() = QStringLiteral("failed");
 				break;
-			case RunEventType::PersonaChanged:
-				view.personaId = event.personaId;
+			case RunEvent::Type::PersonaChanged:
+				view.getPersonaId() = event.getPersonaId();
 				break;
 			default:
 				changed = false;
 				break;
 			}
 			if (changed) {
-				emit host->viewChanged(event.runId);
+				emit host->viewChanged(event.getRunId());
 			}
 		}
 	};
 
+	/*!
+		\class YSSCore::YSSAgent::AgentUiHost
+		\inheaderfile YSSAgent/Host/UiHost.h
+		\since YSS 0.19.0
+		\inmodule YSSCore
+		\brief 将运行事件聚合为界面可直接渲染的视图模型。
+
+		根据 AgentRuntime 发出的事件持续更新每次运行的文本、工具与审批视图，并通过信号通知界面刷新。
+	*/
+
+	/*!
+		\fn void YSSCore::YSSAgent::AgentUiHost::viewChanged(const QString& runId)
+		\since YSS 0.19.0
+
+		当指定运行的视图内容发生变化时发出。
+	*/
+	/*!
+		\fn void YSSCore::YSSAgent::AgentUiHost::approvalRequested(const QString& approvalId)
+		\since YSS 0.19.0
+
+		当出现新的待处理审批请求时发出。
+	*/
+	/*!
+		\fn void YSSCore::YSSAgent::AgentUiHost::runFinished(const QString& runId)
+		\since YSS 0.19.0
+
+		当指定运行结束时发出。
+	*/
+	/*!
+		\since YSS 0.19.0
+
+		基于 \a runtime 构造 UI 宿主；\a parent 为父对象。
+	*/
 	AgentUiHost::AgentUiHost(AgentRuntime* runtime, QObject* parent) : QObject(parent) {
-		d = new Private();
+		d = new AgentUiHostPrivate();
 		attach(runtime);
 	}
 
+	/*!
+		\since YSS 0.19.0
+
+		析构函数。
+	*/
 	AgentUiHost::~AgentUiHost() {
 		delete d;
 		d = nullptr;
 	}
 
+	/*!
+		\since YSS 0.19.0
+
+		绑定或切换要监听的智能体运行时。
+	*/
 	void AgentUiHost::attach(AgentRuntime* runtime) {
 		d->Runtime = runtime;
 		if (runtime != nullptr) {
@@ -205,10 +1212,20 @@ namespace YSSCore::YSSAgent {
 		}
 	}
 
-	AgentRuntime* AgentUiHost::runtime() const {
+	/*!
+		\since YSS 0.19.0
+
+		返回当前绑定的智能体运行时。
+	*/
+	AgentRuntime* AgentUiHost::getRuntime() const {
 		return d->Runtime;
 	}
 
+	/*!
+		\since YSS 0.19.0
+
+		在指定会话中提交任务并返回运行 ID。
+	*/
 	RunId AgentUiHost::submitTask(const SessionId& sessionId, const QString& goal) {
 		if (d->Runtime == nullptr) {
 			return QString();
@@ -216,37 +1233,52 @@ namespace YSSCore::YSSAgent {
 		const RunId runId = d->Runtime->startRun(sessionId, goal);
 		if (!runId.isEmpty()) {
 			RunEvent synthetic;
-			synthetic.runId = runId;
-			synthetic.sessionId = sessionId;
+			synthetic.getRunId() = runId;
+			synthetic.getSessionId() = sessionId;
 			UiRunView& view = d->ensureView(runId, synthetic);
 			UiTranscriptEntry entry;
-			entry.role = QStringLiteral("user");
-			entry.content = goal;
-			view.entries.prepend(entry);
+			entry.getRole() = QStringLiteral("user");
+			entry.getContent() = goal;
+			view.getEntries().prepend(entry);
 			emit viewChanged(runId);
 		}
 		return runId;
 	}
 
+	/*!
+		\since YSS 0.19.0
+
+		向进行中的运行追加引导消息。
+	*/
 	void AgentUiHost::steerRun(const RunId& runId, const QString& text) {
 		if (d->Runtime != nullptr) {
 			d->Runtime->steerRun(runId, text);
 		}
 	}
 
+	/*!
+		\since YSS 0.19.0
+
+		取消指定运行。
+	*/
 	void AgentUiHost::cancelRun(const RunId& runId) {
 		if (d->Runtime != nullptr) {
 			d->Runtime->cancelRun(runId);
 		}
 	}
 
-	void AgentUiHost::resolveApproval(const QString& approvalId, ApprovalDecision decision) {
+	/*!
+		\since YSS 0.19.0
+
+		替用户对指定审批请求作出决定。
+	*/
+	void AgentUiHost::resolveApproval(const QString& approvalId, ApprovalService::Decision decision) {
 		const RunId runId = d->ApprovalToRun.value(approvalId);
 		if (auto it = d->Views.find(runId); it != d->Views.end()) {
-			for (UiApprovalView& approval : it.value().approvals) {
-				if (approval.approvalId == approvalId) {
-					approval.resolved = true;
-					approval.decision = decision;
+			for (UiApprovalView& approval : it.value().getApprovals()) {
+				if (approval.getApprovalId() == approvalId) {
+					approval.isResolved() = true;
+					approval.getDecision() = decision;
 				}
 			}
 			emit viewChanged(runId);
@@ -256,6 +1288,11 @@ namespace YSSCore::YSSAgent {
 		}
 	}
 
+	/*!
+		\since YSS 0.19.0
+
+		为指定会话切换人格。
+	*/
 	bool AgentUiHost::setPersona(const SessionId& sessionId, const QString& personaId) {
 		if (d->Runtime == nullptr) {
 			return false;
@@ -263,19 +1300,34 @@ namespace YSSCore::YSSAgent {
 		return d->Runtime->setSessionPersona(sessionId, personaId);
 	}
 
-	QList<UiRunView> AgentUiHost::runViews() const {
+	/*!
+		\since YSS 0.19.0
+
+		返回当前所有运行的视图列表。
+	*/
+	QList<UiRunView> AgentUiHost::getRunViews() const {
 		return d->Views.values();
 	}
 
-	UiRunView AgentUiHost::runView(const RunId& runId) const {
+	/*!
+		\since YSS 0.19.0
+
+		返回指定运行的视图；不存在时返回空视图。
+	*/
+	UiRunView AgentUiHost::getRunView(const RunId& runId) const {
 		return d->Views.value(runId);
 	}
 
-	QList<UiApprovalView> AgentUiHost::pendingApprovals() const {
+	/*!
+		\since YSS 0.19.0
+
+		返回当前仍在等待处理的审批视图列表。
+	*/
+	QList<UiApprovalView> AgentUiHost::getPendingApprovals() const {
 		QList<UiApprovalView> result;
 		for (const UiRunView& view : d->Views) {
-			for (const UiApprovalView& approval : view.approvals) {
-				if (!approval.resolved) {
+			for (const UiApprovalView& approval : view.getApprovals()) {
+				if (!approval.isResolved()) {
 					result.append(approval);
 				}
 			}
@@ -283,68 +1335,73 @@ namespace YSSCore::YSSAgent {
 		return result;
 	}
 
+	/*!
+		\since YSS 0.19.0
+
+		将当前所有运行视图序列化为 JSON。
+	*/
 	QJsonObject AgentUiHost::toJson() const {
 		QJsonObject root;
 		QJsonObject runs;
 		for (auto it = d->Views.constBegin(); it != d->Views.constEnd(); ++it) {
 			const UiRunView& view = it.value();
 			QJsonObject runObject;
-			runObject.insert(QStringLiteral("runId"), view.runId);
-			runObject.insert(QStringLiteral("sessionId"), view.sessionId);
-			runObject.insert(QStringLiteral("parentRunId"), view.parentRunId);
-			runObject.insert(QStringLiteral("depth"), view.depth);
-			runObject.insert(QStringLiteral("profileId"), view.profileId);
-			runObject.insert(QStringLiteral("modelBindingId"), view.modelBindingId);
-			runObject.insert(QStringLiteral("personaId"), view.personaId);
-			runObject.insert(QStringLiteral("status"), view.status);
-			runObject.insert(QStringLiteral("finalText"), view.finalText);
-			runObject.insert(QStringLiteral("steps"), view.steps);
-			runObject.insert(QStringLiteral("toolCalls"), view.toolCalls);
-			if (view.error.isError()) {
-				runObject.insert(QStringLiteral("error"), view.error.toString());
+			runObject.insert(QStringLiteral("runId"), view.getRunId());
+			runObject.insert(QStringLiteral("sessionId"), view.getSessionId());
+			runObject.insert(QStringLiteral("parentRunId"), view.getParentRunId());
+			runObject.insert(QStringLiteral("depth"), view.getDepth());
+			runObject.insert(QStringLiteral("profileId"), view.getProfileId());
+			runObject.insert(QStringLiteral("modelBindingId"), view.getModelBindingId());
+			runObject.insert(QStringLiteral("personaId"), view.getPersonaId());
+			runObject.insert(QStringLiteral("status"), view.getStatus());
+			runObject.insert(QStringLiteral("finalText"), view.getFinalText());
+			runObject.insert(QStringLiteral("steps"), view.getSteps());
+			runObject.insert(QStringLiteral("toolCalls"), view.getToolCalls());
+			if (view.getError().isError()) {
+				runObject.insert(QStringLiteral("error"), view.getError().toString());
 			}
 			QJsonArray entries;
-			for (const UiTranscriptEntry& entry : view.entries) {
+			for (const UiTranscriptEntry& entry : view.getEntries()) {
 				QJsonObject entryObject;
-				entryObject.insert(QStringLiteral("role"), entry.role);
-				entryObject.insert(QStringLiteral("content"), entry.content);
-				if (!entry.reasoning.isEmpty()) {
-					entryObject.insert(QStringLiteral("reasoning"), entry.reasoning);
+				entryObject.insert(QStringLiteral("role"), entry.getRole());
+				entryObject.insert(QStringLiteral("content"), entry.getContent());
+				if (!entry.getReasoning().isEmpty()) {
+					entryObject.insert(QStringLiteral("reasoning"), entry.getReasoning());
 				}
 				entries.append(entryObject);
 			}
 			runObject.insert(QStringLiteral("entries"), entries);
 			QJsonArray tools;
-			for (const UiToolView& tool : view.tools) {
+			for (const UiToolView& tool : view.getTools()) {
 				QJsonObject toolObject;
-				toolObject.insert(QStringLiteral("callId"), tool.callId);
-				toolObject.insert(QStringLiteral("name"), tool.name);
-				toolObject.insert(QStringLiteral("arguments"), tool.arguments);
-				toolObject.insert(QStringLiteral("status"), tool.status);
-				if (!tool.result.summary.isEmpty()) {
-					toolObject.insert(QStringLiteral("summary"), tool.result.summary);
+				toolObject.insert(QStringLiteral("callId"), tool.getCallId());
+				toolObject.insert(QStringLiteral("name"), tool.getName());
+				toolObject.insert(QStringLiteral("arguments"), tool.getArguments());
+				toolObject.insert(QStringLiteral("status"), tool.getStatus());
+				if (!tool.getResult().getSummary().isEmpty()) {
+					toolObject.insert(QStringLiteral("summary"), tool.getResult().getSummary());
 				}
 				tools.append(toolObject);
 			}
 			runObject.insert(QStringLiteral("tools"), tools);
 			QJsonArray approvals;
-			for (const UiApprovalView& approval : view.approvals) {
+			for (const UiApprovalView& approval : view.getApprovals()) {
 				QJsonObject approvalObject;
-				approvalObject.insert(QStringLiteral("approvalId"), approval.approvalId);
-				approvalObject.insert(QStringLiteral("toolName"), approval.toolName);
-				approvalObject.insert(QStringLiteral("description"), approval.description);
-				approvalObject.insert(QStringLiteral("arguments"), approval.arguments);
-				approvalObject.insert(QStringLiteral("resolved"), approval.resolved);
+				approvalObject.insert(QStringLiteral("approvalId"), approval.getApprovalId());
+				approvalObject.insert(QStringLiteral("toolName"), approval.getToolName());
+				approvalObject.insert(QStringLiteral("description"), approval.getDescription());
+				approvalObject.insert(QStringLiteral("arguments"), approval.getArguments());
+				approvalObject.insert(QStringLiteral("resolved"), approval.isResolved());
 				approvals.append(approvalObject);
 			}
 			runObject.insert(QStringLiteral("approvals"), approvals);
 			QJsonArray changes;
-			for (const FileChange& change : view.changes.changes) {
+			for (const FileChange& change : view.getChanges().getChanges()) {
 				QJsonObject changeObject;
-				changeObject.insert(QStringLiteral("path"), change.path);
-				changeObject.insert(QStringLiteral("kind"), fileChangeKindName(change.kind));
-				changeObject.insert(QStringLiteral("origin"), change.origin);
-				changeObject.insert(QStringLiteral("diff"), change.diff);
+				changeObject.insert(QStringLiteral("path"), change.getPath());
+				changeObject.insert(QStringLiteral("kind"), FileChange::kindName(change.getKind()));
+				changeObject.insert(QStringLiteral("origin"), change.getOrigin());
+				changeObject.insert(QStringLiteral("diff"), change.getDiff());
 				changes.append(changeObject);
 			}
 			runObject.insert(QStringLiteral("changes"), changes);

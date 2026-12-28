@@ -14,80 +14,143 @@
 #include <QtCore/qset.h>
 
 namespace YSSCore::YSSAgent {
-	AgentExtensionRegistry& AgentExtensionRegistry::instance() {
-		static AgentExtensionRegistry registry;
-		return registry;
+
+	class AgentExtensionRegistryPrivate {
+		friend class AgentExtensionRegistry;
+	protected:
+		QMap<QString, QMap<QString, std::shared_ptr<Tool>>> ToolsByOwner;
+		QMap<QString, QMap<QString, SkillDefinition>> SkillsByOwner;
+	};
+
+	/*!
+		\class YSSCore::YSSAgent::AgentExtensionRegistry
+		\inheaderfile YSSAgent/Host/AgentExtensionRegistry.h
+		\since YSS 0.19.0
+		\inmodule YSSCore
+		\brief 全局的插件扩展工具与技能注册表。
+
+		插件可通过该单例向智能体注册由自己提供的工具与技能，并在卸载时按所有者标识批量注销。
+	*/
+
+	/*!
+		\fn void YSSCore::YSSAgent::AgentExtensionRegistry::extensionsChanged()
+		\since YSS 0.19.0
+
+		当已注册的工具或技能发生变化时发出。
+	*/
+
+	/*!
+		\since YSS 0.19.0
+
+		获取全局扩展注册表实例。
+	*/
+	AgentExtensionRegistry* AgentExtensionRegistry::getInstance() {
+		static AgentExtensionRegistry* instance = nullptr;
+		if (instance == nullptr) {
+			instance = new AgentExtensionRegistry();
+		}
+		return instance;
 	}
 
-	AgentExtensionRegistry::AgentExtensionRegistry(QObject* parent) : QObject(parent) {
+	AgentExtensionRegistry::AgentExtensionRegistry(QObject* parent) : QObject(parent), d(new AgentExtensionRegistryPrivate()) {
 	}
 
+	/*!
+		\since YSS 0.19.0
+
+		以 \a ownerId 名义注册一个工具；同一所有者下相同 ID 的工具会被替换。
+	*/
 	void AgentExtensionRegistry::registerTool(const QString& ownerId, std::shared_ptr<Tool> tool) {
 		const QString owner = ownerId.trimmed();
 		if (owner.isEmpty() || !tool) {
 			return;
 		}
 		const ToolDescriptor descriptor = tool->descriptor();
-		const QString id = descriptor.id.trimmed();
+		const QString id = descriptor.getId().trimmed();
 		if (id.isEmpty()) {
 			return;
 		}
-		ToolsByOwner[owner].insert(id, std::move(tool));
+		d->ToolsByOwner[owner].insert(id, std::move(tool));
 		emit extensionsChanged();
 	}
 
+	/*!
+		\since YSS 0.19.0
+
+		注销 \a ownerId 注册的全部工具。
+	*/
 	void AgentExtensionRegistry::unregisterTools(const QString& ownerId) {
 		const QString owner = ownerId.trimmed();
-		if (owner.isEmpty() || !ToolsByOwner.contains(owner)) {
+		if (owner.isEmpty() || !d->ToolsByOwner.contains(owner)) {
 			return;
 		}
-		ToolsByOwner.remove(owner);
+		d->ToolsByOwner.remove(owner);
 		emit extensionsChanged();
 	}
 
+	/*!
+		\since YSS 0.19.0
+
+		以 \a ownerId 名义注册一个技能；缺少 ID 时会使用名称补全。
+	*/
 	void AgentExtensionRegistry::registerSkill(const QString& ownerId, const SkillDefinition& skill) {
 		const QString owner = ownerId.trimmed();
 		if (owner.isEmpty()) {
 			return;
 		}
 		SkillDefinition normalized = skill;
-		normalized.id = normalized.id.trimmed();
-		normalized.name = normalized.name.trimmed();
-		if (normalized.id.isEmpty()) {
-			normalized.id = normalized.name;
+		normalized.getId() = normalized.getId().trimmed();
+		normalized.getName() = normalized.getName().trimmed();
+		if (normalized.getId().isEmpty()) {
+			normalized.getId() = normalized.getName();
 		}
-		if (normalized.id.isEmpty() || normalized.name.isEmpty()) {
+		if (normalized.getId().isEmpty() || normalized.getName().isEmpty()) {
 			return;
 		}
-		SkillsByOwner[owner].insert(normalized.id, normalized);
+		d->SkillsByOwner[owner].insert(normalized.getId(), normalized);
 		emit extensionsChanged();
 	}
 
+	/*!
+		\since YSS 0.19.0
+
+		注销 \a ownerId 注册的全部技能。
+	*/
 	void AgentExtensionRegistry::unregisterSkills(const QString& ownerId) {
 		const QString owner = ownerId.trimmed();
-		if (owner.isEmpty() || !SkillsByOwner.contains(owner)) {
+		if (owner.isEmpty() || !d->SkillsByOwner.contains(owner)) {
 			return;
 		}
-		SkillsByOwner.remove(owner);
+		d->SkillsByOwner.remove(owner);
 		emit extensionsChanged();
 	}
 
+	/*!
+		\since YSS 0.19.0
+
+		注销 \a ownerId 注册的全部工具与技能。
+	*/
 	void AgentExtensionRegistry::unregisterOwner(const QString& ownerId) {
 		const QString owner = ownerId.trimmed();
 		if (owner.isEmpty()) {
 			return;
 		}
-		const bool removedTools = ToolsByOwner.remove(owner) > 0;
-		const bool removedSkills = SkillsByOwner.remove(owner) > 0;
+		const bool removedTools = d->ToolsByOwner.remove(owner) > 0;
+		const bool removedSkills = d->SkillsByOwner.remove(owner) > 0;
 		if (removedTools || removedSkills) {
 			emit extensionsChanged();
 		}
 	}
 
-	QList<std::shared_ptr<Tool>> AgentExtensionRegistry::tools() const {
+	/*!
+		\since YSS 0.19.0
+
+		返回所有已注册工具的去重列表。
+	*/
+	QList<std::shared_ptr<Tool>> AgentExtensionRegistry::getTools() const {
 		QList<std::shared_ptr<Tool>> result;
 		QSet<QString> seen;
-		for (auto owner = ToolsByOwner.constBegin(); owner != ToolsByOwner.constEnd(); ++owner) {
+		for (auto owner = d->ToolsByOwner.constBegin(); owner != d->ToolsByOwner.constEnd(); ++owner) {
 			for (auto tool = owner.value().constBegin(); tool != owner.value().constEnd(); ++tool) {
 				if (seen.contains(tool.key())) {
 					continue;
@@ -99,10 +162,15 @@ namespace YSSCore::YSSAgent {
 		return result;
 	}
 
-	QList<SkillDefinition> AgentExtensionRegistry::skills() const {
+	/*!
+		\since YSS 0.19.0
+
+		返回所有已注册技能的去重列表。
+	*/
+	QList<SkillDefinition> AgentExtensionRegistry::getSkills() const {
 		QList<SkillDefinition> result;
 		QSet<QString> seen;
-		for (auto owner = SkillsByOwner.constBegin(); owner != SkillsByOwner.constEnd(); ++owner) {
+		for (auto owner = d->SkillsByOwner.constBegin(); owner != d->SkillsByOwner.constEnd(); ++owner) {
 			for (auto skill = owner.value().constBegin(); skill != owner.value().constEnd(); ++skill) {
 				if (seen.contains(skill.key())) {
 					continue;

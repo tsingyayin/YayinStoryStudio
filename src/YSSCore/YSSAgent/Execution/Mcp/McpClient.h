@@ -15,66 +15,77 @@
 #include "YSSCoreCompileMacro.h"
 #include "YSSAgent/Common/AgentTypes.h"
 #include "YSSAgent/Common/ToolTypes.h"
+#include <VIMacro.h>
 #include <QtCore/qjsonobject.h>
 #include <QtCore/qmap.h>
-#include <QtCore/qjsonarray.h>
-#include <QtCore/qjsonobject.h>
 #include <QtCore/qstring.h>
 #include <QtCore/qstringlist.h>
 #include <functional>
 #include <memory>
-
+// Forward declarations
 namespace YSSCore::YSSAgent {
-	struct McpToolInfo {
-		QString name;
-		QString description;
-		QJsonObject inputSchema;
+	class McpToolInfoPrivate;
+	class McpServerConfigPrivate;
+	class McpStdioClientPrivate;
+}
+// Main
+namespace YSSCore::YSSAgent {
+	class YSSCoreAPI McpToolInfo {
+	public:
+		McpToolInfo();
+		VICopyable(McpToolInfo);
+		VIMoveable(McpToolInfo);
+		~McpToolInfo();
+	public:
+		QString& getName();
+		const QString& getName() const;
+		void setName(const QString& name);
+		QString& getDescription();
+		const QString& getDescription() const;
+		void setDescription(const QString& description);
+		QJsonObject& getInputSchema();
+		const QJsonObject& getInputSchema() const;
+		void setInputSchema(const QJsonObject& inputSchema);
+	private:
+		McpToolInfoPrivate* d;
 	};
 
-	struct McpServerConfig {
-		QString name;
-		QString command;
-		QStringList arguments;
-		QMap<QString, QString> environment;
-		qint32 timeoutMs = 15000;
-		bool enabled = true;
-
-		QJsonObject toJson() const {
-			QJsonObject object;
-			object.insert(QStringLiteral("name"), name);
-			object.insert(QStringLiteral("command"), command);
-			object.insert(QStringLiteral("arguments"), QJsonArray::fromStringList(arguments));
-			QJsonObject env;
-			for (auto it = environment.constBegin(); it != environment.constEnd(); ++it) {
-				env.insert(it.key(), it.value());
-			}
-			object.insert(QStringLiteral("environment"), env);
-			object.insert(QStringLiteral("timeoutMs"), timeoutMs);
-			object.insert(QStringLiteral("enabled"), enabled);
-			return object;
-		}
-
-		static McpServerConfig fromJson(const QJsonObject& object) {
-			McpServerConfig config;
-			config.name = object.value(QStringLiteral("name")).toString();
-			config.command = object.value(QStringLiteral("command")).toString();
-			for (const QJsonValue& value : object.value(QStringLiteral("arguments")).toArray()) {
-				config.arguments.append(value.toString());
-			}
-			const QJsonObject env = object.value(QStringLiteral("environment")).toObject();
-			for (auto it = env.constBegin(); it != env.constEnd(); ++it) {
-				config.environment.insert(it.key(), it.value().toString());
-			}
-			config.timeoutMs = object.value(QStringLiteral("timeoutMs")).toInt(15000);
-			config.enabled = object.value(QStringLiteral("enabled")).toBool(true);
-			return config;
-		}
+	class YSSCoreAPI McpServerConfig {
+	public:
+		McpServerConfig();
+		VICopyable(McpServerConfig);
+		VIMoveable(McpServerConfig);
+		~McpServerConfig();
+	public:
+		QString& getName();
+		const QString& getName() const;
+		void setName(const QString& name);
+		QString& getCommand();
+		const QString& getCommand() const;
+		void setCommand(const QString& command);
+		QStringList& getArguments();
+		const QStringList& getArguments() const;
+		void setArguments(const QStringList& arguments);
+		QMap<QString, QString>& getEnvironment();
+		const QMap<QString, QString>& getEnvironment() const;
+		void setEnvironment(const QMap<QString, QString>& environment);
+		qint32& getTimeoutMs();
+		qint32 getTimeoutMs() const;
+		void setTimeoutMs(qint32 timeoutMs);
+		bool& isEnabled();
+		bool isEnabled() const;
+		void setEnabled(bool enabled);
+	public:
+		QJsonObject toJson() const;
+		static McpServerConfig fromJson(const QJsonObject& object);
+	private:
+		McpServerConfigPrivate* d;
 	};
 
 	class YSSCoreAPI McpClient {
 	public:
 		virtual ~McpClient() = default;
-		virtual QString name() const = 0;
+		virtual QString getName() const = 0;
 		virtual void start(std::function<void(bool ok, const AgentError& error)> callback) = 0;
 		virtual void stop() = 0;
 		virtual void listTools(std::function<void(const QList<McpToolInfo>& tools, const AgentError& error)> callback) = 0;
@@ -85,33 +96,29 @@ namespace YSSCore::YSSAgent {
 	class YSSCoreAPI McpStdioClient : public McpClient {
 	public:
 		explicit McpStdioClient(const McpServerConfig& config);
-		~McpStdioClient() override;
-		QString name() const override;
-		void start(std::function<void(bool ok, const AgentError& error)> callback) override;
-		void stop() override;
-		void listTools(std::function<void(const QList<McpToolInfo>& tools, const AgentError& error)> callback) override;
-		void callTool(const QString& toolName, const QJsonObject& arguments,
+		virtual ~McpStdioClient() override;
+		virtual QString getName() const override;
+		virtual void start(std::function<void(bool ok, const AgentError& error)> callback) override;
+		virtual void stop() override;
+		virtual void listTools(std::function<void(const QList<McpToolInfo>& tools, const AgentError& error)> callback) override;
+		virtual void callTool(const QString& toolName, const QJsonObject& arguments,
 			std::function<void(const ToolResult& result)> callback) override;
-
 	private:
-		class Private;
-		Private* d;
+		McpStdioClientPrivate* d;
 	};
 
 	class YSSCoreAPI McpTool : public Tool {
-	public:
-		McpTool(std::shared_ptr<McpClient> client, const McpToolInfo& info, const QString& serverName);
-		ToolDescriptor descriptor() const override;
-		void invoke(const QJsonObject& arguments, ToolContext& context,
-			std::function<void(ToolResult)> callback) override;
-
-		static QString toolIdFor(const QString& serverName, const QString& toolName);
-
 	private:
 		std::shared_ptr<McpClient> Client;
 		McpToolInfo Info;
 		QString ServerName;
 		ToolDescriptor Descriptor;
+	public:
+		McpTool(std::shared_ptr<McpClient> client, const McpToolInfo& info, const QString& serverName);
+		virtual ToolDescriptor descriptor() const override;
+		virtual void invoke(const QJsonObject& arguments, ToolContext& context,
+			std::function<void(ToolResult)> callback) override;
+		static QString toolIdFor(const QString& serverName, const QString& toolName);
 	};
 }
 #endif // YSSCore_YSSAgent_Execution_Mcp_McpClient_h

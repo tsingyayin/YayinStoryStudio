@@ -15,6 +15,7 @@
 #include "YSSCoreCompileMacro.h"
 #include "General/YSSURI.h"
 #include "YSSAgent/Common/AgentTypes.h"
+#include <VIMacro.h>
 #include <QtCore/qbytearray.h>
 #include <QtCore/qdatetime.h>
 #include <QtCore/qlist.h>
@@ -24,40 +25,101 @@
 #include <QtCore/qstringlist.h>
 #include <functional>
 #include <memory>
-
+// Forward declarations
 namespace YSSCore::General {
 	class YSSUnifiedFileSystem;
 }
-
 namespace YSSCore::YSSAgent {
-	struct WorkspaceFile {
-		QString path;
-		bool isDirectory = false;
-		qint64 size = 0;
-		qint64 modifiedMs = 0;
+	class WorkspaceFilePrivate;
+	class FileStatePrivate;
+	class WorkspaceSnapshotPrivate;
+}
+// Main
+namespace YSSCore::YSSAgent {
+	class YSSCoreAPI WorkspaceFile {
+	public:
+		WorkspaceFile();
+		VICopyable(WorkspaceFile);
+		VIMoveable(WorkspaceFile);
+		~WorkspaceFile();
+	public:
+		QString& getPath();
+		const QString& getPath() const;
+		void setPath(const QString& path);
+		bool& isDirectory();
+		bool isDirectory() const;
+		void setIsDirectory(bool isDirectory);
+		qint64& getSize();
+		qint64 getSize() const;
+		void setSize(qint64 size);
+		qint64& getModifiedMs();
+		qint64 getModifiedMs() const;
+		void setModifiedMs(qint64 modifiedMs);
+	private:
+		WorkspaceFilePrivate* d;
 	};
 
-	struct FileState {
-		QString path;
-		bool exists = false;
-		bool isDirectory = false;
-		qint64 size = 0;
-		qint64 modifiedMs = 0;
-		QString digest;
-		QByteArray content;
-		bool hasContent = false;
-		bool isText = true;
+	class YSSCoreAPI FileState {
+	public:
+		FileState();
+		VICopyable(FileState);
+		VIMoveable(FileState);
+		~FileState();
+	public:
+		QString& getPath();
+		const QString& getPath() const;
+		void setPath(const QString& path);
+		bool& isExists();
+		bool isExists() const;
+		void setExists(bool exists);
+		bool& isDirectory();
+		bool isDirectory() const;
+		void setIsDirectory(bool isDirectory);
+		qint64& getSize();
+		qint64 getSize() const;
+		void setSize(qint64 size);
+		qint64& getModifiedMs();
+		qint64 getModifiedMs() const;
+		void setModifiedMs(qint64 modifiedMs);
+		QString& getDigest();
+		const QString& getDigest() const;
+		void setDigest(const QString& digest);
+		QByteArray& getContent();
+		const QByteArray& getContent() const;
+		void setContent(const QByteArray& content);
+		bool& hasContent();
+		bool hasContent() const;
+		void setHasContent(bool hasContent);
+		bool& isText();
+		bool isText() const;
+		void setIsText(bool isText);
+	private:
+		FileStatePrivate* d;
 	};
 
-	struct WorkspaceSnapshot {
-		QString id;
-		QString root;
-		QDateTime capturedAt;
-		QMap<QString, FileState> files;
-
-		bool isEmpty() const {
-			return files.isEmpty();
-		}
+	class YSSCoreAPI WorkspaceSnapshot {
+	public:
+		WorkspaceSnapshot();
+		VICopyable(WorkspaceSnapshot);
+		VIMoveable(WorkspaceSnapshot);
+		~WorkspaceSnapshot();
+	public:
+		QString& getId();
+		const QString& getId() const;
+		void setId(const QString& id);
+		QString& getRoot();
+		const QString& getRoot() const;
+		void setRoot(const QString& root);
+		QDateTime& getCapturedAt();
+		const QDateTime& getCapturedAt() const;
+		void setCapturedAt(const QDateTime& capturedAt);
+		QMap<QString, FileState>& getFiles();
+		const QMap<QString, FileState>& getFiles() const;
+		void setFiles(const QMap<QString, FileState>& files);
+	public:
+		bool isEmpty() const;
+	private:
+		WorkspaceSnapshotPrivate* d;
 	};
 
 	using FileOpCallback = std::function<void(bool ok, const AgentError& error)>;
@@ -71,132 +133,97 @@ namespace YSSCore::YSSAgent {
 	public:
 		Workspace();
 		virtual ~Workspace() = default;
-		virtual QString rootUriString() const = 0;
-		virtual bool isRemote() const {
-			return false;
-		}
-		virtual bool supportsLocalCommands() const {
-			return false;
-		}
-		virtual QString localRootPath() const {
-			return QString();
-		}
-
+		virtual QString getRootUriString() const = 0;
+		virtual bool isRemote() const;
+		virtual bool supportsLocalCommands() const;
+		virtual QString getLocalRootPath() const;
+	public:
 		virtual void readFile(const QString& path, ReadCallback callback) = 0;
 		virtual void writeFile(const QString& path, const QByteArray& data, FileOpCallback callback) = 0;
 		virtual void deleteFile(const QString& path, bool recursive, FileOpCallback callback) = 0;
 		virtual void statFile(const QString& path, StatCallback callback) = 0;
 		virtual void listDirectory(const QString& path, ListCallback callback) = 0;
 		virtual void snapshot(bool includeContent, SnapshotCallback callback) = 0;
-		virtual void snapshotForDiff(SnapshotCallback callback) { snapshot(true, callback); }
+		virtual void snapshotForDiff(SnapshotCallback callback);
 		virtual void restoreSnapshot(const WorkspaceSnapshot& snapshot, FileOpCallback callback);
-
+	public:
 		void collectFiles(const QString& path, bool recursive,
 			std::function<void(const QList<WorkspaceFile>& files, const AgentError& error)> callback);
 		void listDirectories(const QString& path, ListCallback callback);
-
-		void setIgnoredDirectoryNames(const QSet<QString>& names) {
-			IgnoredDirectories = names;
-		}
-
-		QSet<QString> ignoredDirectoryNames() const {
-			return IgnoredDirectories;
-		}
-
+		void setIgnoredDirectoryNames(const QSet<QString>& names);
+		QSet<QString> getIgnoredDirectoryNames() const;
 		bool shouldIgnorePath(const QString& path) const;
-
+	public:
+		static bool isProbablyTextBytes(const QByteArray& data);
+		static QString digestBytesValue(const QByteArray& data);
+		static QString normalizeRelativePathValue(const QString& path);
+		static bool isSafeRelativePathValue(const QString& path);
+		static QString makeUnifiedDiff(const QString& path, const QByteArray& before, const QByteArray& after);
+		static ChangeSet diffSnapshots(const WorkspaceSnapshot& before, const WorkspaceSnapshot& after);
+		static bool isProbablyText(const QByteArray& data);
+		static QString digestBytes(const QByteArray& data);
+		static QString normalizeRelativePath(const QString& path);
+		static bool isSafeRelativePath(const QString& path);
 	protected:
 		QSet<QString> IgnoredDirectories;
 	};
 
 	class YSSCoreAPI InMemoryWorkspace : public Workspace {
+	private:
+		QString Root;
+		QMap<QString, QByteArray> Files;
+		QSet<QString> Directories;
 	public:
 		InMemoryWorkspace(const QString& root = QStringLiteral("memory://workspace"));
-
-		QString rootUriString() const override {
-			return Root;
-		}
-
-		bool supportsLocalCommands() const override {
-			return false;
-		}
-
+	public:
+		virtual QString getRootUriString() const override;
+		virtual bool supportsLocalCommands() const override;
+	public:
 		void putFile(const QString& path, const QByteArray& data);
 		void removePath(const QString& path);
 		void mkdir(const QString& path);
 		bool hasFile(const QString& path) const;
-		QByteArray fileData(const QString& path) const;
-
-		void readFile(const QString& path, ReadCallback callback) override;
-		void writeFile(const QString& path, const QByteArray& data, FileOpCallback callback) override;
-		void deleteFile(const QString& path, bool recursive, FileOpCallback callback) override;
-		void statFile(const QString& path, StatCallback callback) override;
-		void listDirectory(const QString& path, ListCallback callback) override;
-		void snapshot(bool includeContent, SnapshotCallback callback) override;
-		void restoreSnapshot(const WorkspaceSnapshot& snapshot, FileOpCallback callback) override;
-
+		QByteArray getFileData(const QString& path) const;
+	public:
+		virtual void readFile(const QString& path, ReadCallback callback) override;
+		virtual void writeFile(const QString& path, const QByteArray& data, FileOpCallback callback) override;
+		virtual void deleteFile(const QString& path, bool recursive, FileOpCallback callback) override;
+		virtual void statFile(const QString& path, StatCallback callback) override;
+		virtual void listDirectory(const QString& path, ListCallback callback) override;
+		virtual void snapshot(bool includeContent, SnapshotCallback callback) override;
+		virtual void restoreSnapshot(const WorkspaceSnapshot& snapshot, FileOpCallback callback) override;
 	private:
 		bool isDirectoryPath(const QString& path) const;
 		QStringList childPaths(const QString& dir) const;
 		void normalize();
-
-		QString Root;
-		QMap<QString, QByteArray> Files;
-		QSet<QString> Directories;
 	};
 
 	class YSSCoreAPI UfsWorkspace : public Workspace {
+	private:
+		YSSCore::General::YSSURI RootUri;
+		YSSCore::General::YSSUnifiedFileSystem* Fs = nullptr;
 	public:
 		explicit UfsWorkspace(const YSSCore::General::YSSURI& rootUri);
-		~UfsWorkspace() override = default;
-
-		YSSCore::General::YSSURI rootUri() const {
-			return RootUri;
-		}
-
-		QString rootUriString() const override;
-		bool isRemote() const override;
-		bool supportsLocalCommands() const override;
-		QString localRootPath() const override;
-
-		void readFile(const QString& path, ReadCallback callback) override;
-		void writeFile(const QString& path, const QByteArray& data, FileOpCallback callback) override;
-		void deleteFile(const QString& path, bool recursive, FileOpCallback callback) override;
-		void statFile(const QString& path, StatCallback callback) override;
-		void listDirectory(const QString& path, ListCallback callback) override;
-		void snapshot(bool includeContent, SnapshotCallback callback) override;
-		void snapshotForDiff(SnapshotCallback callback) override;
-		void restoreSnapshot(const WorkspaceSnapshot& snapshot, FileOpCallback callback) override;
-
+		virtual ~UfsWorkspace() override = default;
+	public:
+		YSSCore::General::YSSURI getRootUri() const;
+		virtual QString getRootUriString() const override;
+		virtual bool isRemote() const override;
+		virtual bool supportsLocalCommands() const override;
+		virtual QString getLocalRootPath() const override;
+	public:
+		virtual void readFile(const QString& path, ReadCallback callback) override;
+		virtual void writeFile(const QString& path, const QByteArray& data, FileOpCallback callback) override;
+		virtual void deleteFile(const QString& path, bool recursive, FileOpCallback callback) override;
+		virtual void statFile(const QString& path, StatCallback callback) override;
+		virtual void listDirectory(const QString& path, ListCallback callback) override;
+		virtual void snapshot(bool includeContent, SnapshotCallback callback) override;
+		virtual void snapshotForDiff(SnapshotCallback callback) override;
+		virtual void restoreSnapshot(const WorkspaceSnapshot& snapshot, FileOpCallback callback) override;
 	private:
 		void snapshotInternal(bool includeContent, bool includeBinaryContent, SnapshotCallback callback);
 		YSSCore::General::YSSURI uriForPath(const QString& path) const;
-
-		YSSCore::General::YSSURI RootUri;
-		YSSCore::General::YSSUnifiedFileSystem* Fs = nullptr;
 	};
 
-	YSSCoreAPI bool isProbablyTextBytes(const QByteArray& data);
-	YSSCoreAPI QString digestBytesValue(const QByteArray& data);
-	YSSCoreAPI QString normalizeRelativePathValue(const QString& path);
-	YSSCoreAPI bool isSafeRelativePathValue(const QString& path);
-	YSSCoreAPI QString makeUnifiedDiff(const QString& path, const QByteArray& before, const QByteArray& after);
-	YSSCoreAPI ChangeSet diffSnapshots(const WorkspaceSnapshot& before, const WorkspaceSnapshot& after);
-
-	inline bool isProbablyText(const QByteArray& data) {
-		return isProbablyTextBytes(data);
-	}
-
-	inline QString digestBytes(const QByteArray& data) {
-		return digestBytesValue(data);
-	}
-
-	inline QString normalizeRelativePath(const QString& path) {
-		return normalizeRelativePathValue(path);
-	}
-
-	inline bool isSafeRelativePath(const QString& path) {
-		return isSafeRelativePathValue(path);
-	}
 }
 #endif // YSSCore_YSSAgent_Execution_Workspace_Workspace_h

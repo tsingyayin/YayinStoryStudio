@@ -13,6 +13,7 @@
 #ifndef YSSCore_YSSAgent_Common_AgentTypes_h
 #define YSSCore_YSSAgent_Common_AgentTypes_h
 #include "YSSCoreCompileMacro.h"
+#include <VIMacro.h>
 #include <QtCore/qbytearray.h>
 #include <QtCore/qdatetime.h>
 #include <QtCore/qjsonobject.h>
@@ -24,236 +25,270 @@
 #include <QtCore/quuid.h>
 #include <atomic>
 #include <memory>
-
+// Forward declarations
+namespace YSSCore::YSSAgent {
+	class TokenUsagePrivate;
+	class AgentErrorPrivate;
+	class FileChangePrivate;
+	class ChangeSetPrivate;
+	class RunBudgetPrivate;
+	class RunResultPrivate;
+	class CancellationTokenPrivate;
+}
+// Main
 namespace YSSCore::YSSAgent {
 	using RunId = QString;
 	using SessionId = QString;
 	using StepId = QString;
 
-	inline QString newAgentId(const QString& prefix) {
-		return prefix + QLatin1Char('_') + QUuid::createUuid().toString(QUuid::WithoutBraces);
-	}
-
-	enum class RunStatus {
-		Idle,
-		Running,
-		WaitingForApproval,
-		WaitingForUserInput,
-		Completed,
-		Failed,
-		Cancelled,
-		MaxStepsReached,
-		MaxTokensReached,
-		MaxTimeReached,
-		MaxToolCallsReached
+	class YSSCoreAPI AgentId {
+	public:
+		static QString create(const QString& prefix);
+	private:
+		AgentId() = delete;
 	};
 
-	inline QString runStatusName(RunStatus status) {
-		switch (status) {
-		case RunStatus::Idle: return QStringLiteral("idle");
-		case RunStatus::Running: return QStringLiteral("running");
-		case RunStatus::WaitingForApproval: return QStringLiteral("waiting_for_approval");
-		case RunStatus::WaitingForUserInput: return QStringLiteral("waiting_for_user_input");
-		case RunStatus::Completed: return QStringLiteral("completed");
-		case RunStatus::Failed: return QStringLiteral("failed");
-		case RunStatus::Cancelled: return QStringLiteral("cancelled");
-		case RunStatus::MaxStepsReached: return QStringLiteral("max_steps");
-		case RunStatus::MaxTokensReached: return QStringLiteral("max_tokens");
-		case RunStatus::MaxTimeReached: return QStringLiteral("max_time");
-		case RunStatus::MaxToolCallsReached: return QStringLiteral("max_tool_calls");
-		}
-		return QStringLiteral("unknown");
-	}
-
-	inline bool isTerminalRunStatus(RunStatus status) {
-		switch (status) {
-		case RunStatus::Completed:
-		case RunStatus::Failed:
-		case RunStatus::Cancelled:
-		case RunStatus::MaxStepsReached:
-		case RunStatus::MaxTokensReached:
-		case RunStatus::MaxTimeReached:
-		case RunStatus::MaxToolCallsReached:
-			return true;
-		default:
-			return false;
-		}
-	}
-
-	struct TokenUsage {
-		qint64 inputTokens = 0;
-		qint64 outputTokens = 0;
-		qint64 totalTokens = 0;
-		qint64 reasoningTokens = 0;
-
-		void add(const TokenUsage& other) {
-			inputTokens += other.inputTokens;
-			outputTokens += other.outputTokens;
-			reasoningTokens += other.reasoningTokens;
-			if (other.totalTokens > 0) {
-				totalTokens += other.totalTokens;
-			}
-			else {
-				totalTokens += other.inputTokens + other.outputTokens;
-			}
-		}
+	class YSSCoreAPI TokenUsage {
+	public:
+		TokenUsage();
+		VICopyable(TokenUsage);
+		VIMoveable(TokenUsage);
+		~TokenUsage();
+	public:
+		qint64& getInputTokens();
+		qint64 getInputTokens() const;
+		void setInputTokens(qint64 inputTokens);
+		qint64& getOutputTokens();
+		qint64 getOutputTokens() const;
+		void setOutputTokens(qint64 outputTokens);
+		qint64& getTotalTokens();
+		qint64 getTotalTokens() const;
+		void setTotalTokens(qint64 totalTokens);
+		qint64& getReasoningTokens();
+		qint64 getReasoningTokens() const;
+		void setReasoningTokens(qint64 reasoningTokens);
+	public:
+		void add(const TokenUsage& other);
+	private:
+		TokenUsagePrivate* d;
 	};
 
-	struct AgentError {
-		QString code;
-		QString message;
-		QString detail;
-		qint32 httpStatus = 0;
-		bool retryable = false;
-
-		bool isError() const {
-			return !code.isEmpty() || !message.isEmpty();
-		}
-
-		static AgentError none() {
-			return AgentError();
-		}
-
+	class YSSCoreAPI AgentError {
+	public:
+		AgentError();
+		VICopyable(AgentError);
+		VIMoveable(AgentError);
+		~AgentError();
+	public:
+		QString& getCode();
+		const QString& getCode() const;
+		void setCode(const QString& code);
+		QString& getMessage();
+		const QString& getMessage() const;
+		void setMessage(const QString& message);
+		QString& getDetail();
+		const QString& getDetail() const;
+		void setDetail(const QString& detail);
+		qint32& getHttpStatus();
+		qint32 getHttpStatus() const;
+		void setHttpStatus(qint32 httpStatus);
+		bool& isRetryable();
+		bool isRetryable() const;
+		void setRetryable(bool retryable);
+	public:
+		bool isError() const;
+		static AgentError none();
 		static AgentError make(const QString& code, const QString& message, const QString& detail = QString(),
-			qint32 httpStatus = 0, bool retryable = false) {
-			AgentError error;
-			error.code = code;
-			error.message = message;
-			error.detail = detail;
-			error.httpStatus = httpStatus;
-			error.retryable = retryable;
-			return error;
-		}
-
-		QString toString() const {
-			QString text = code;
-			if (!message.isEmpty()) {
-				text = text.isEmpty() ? message : text + QStringLiteral(": ") + message;
-			}
-			if (!detail.isEmpty()) {
-				text += QStringLiteral(" [") + detail.left(512) + QStringLiteral("]");
-			}
-			return text;
-		}
+			qint32 httpStatus = 0, bool retryable = false);
+		QString toString() const;
+	private:
+		AgentErrorPrivate* d;
 	};
 
-	enum class FileChangeKind {
-		Unknown,
-		Added,
-		Modified,
-		Deleted,
-		Renamed,
-		TypeChanged,
-		BinaryChanged
-	};
-
-	inline QString fileChangeKindName(FileChangeKind kind) {
-		switch (kind) {
-		case FileChangeKind::Added: return QStringLiteral("added");
-		case FileChangeKind::Modified: return QStringLiteral("modified");
-		case FileChangeKind::Deleted: return QStringLiteral("deleted");
-		case FileChangeKind::Renamed: return QStringLiteral("renamed");
-		case FileChangeKind::TypeChanged: return QStringLiteral("type_changed");
-		case FileChangeKind::BinaryChanged: return QStringLiteral("binary_changed");
-		default: return QStringLiteral("unknown");
-		}
-	}
-
-	struct FileChange {
-		QString path;
-		QString oldPath;
-		FileChangeKind kind = FileChangeKind::Unknown;
-		QString oldDigest;
-		QString newDigest;
-		qint64 oldSize = 0;
-		qint64 newSize = 0;
-		bool isText = true;
-		QString diff;
-		QString origin;
-		RunId runId;
-		QString toolCallId;
-	};
-
-	struct ChangeSet {
-		QList<FileChange> changes;
-
-		bool isEmpty() const {
-			return changes.isEmpty();
-		}
-
-		int count() const {
-			return static_cast<int>(changes.size());
-		}
-
-		QString summary() const {
-			if (changes.isEmpty()) {
-				return QStringLiteral("no workspace changes");
-			}
-			QStringList parts;
-			for (const FileChange& change : changes) {
-				QString part = fileChangeKindName(change.kind) + QStringLiteral(" ") + change.path;
-				if (change.kind == FileChangeKind::Renamed && !change.oldPath.isEmpty()) {
-					part = QStringLiteral("renamed ") + change.oldPath + QStringLiteral(" -> ") + change.path;
-				}
-				parts.append(part);
-			}
-			return parts.join(QStringLiteral("; "));
-		}
-	};
-
-	struct RunBudget {
-		qint32 maxSteps = 1024;
-		qint64 maxTokens = 0;
-		qint64 maxWallTimeMs = 0;
-		qint32 maxToolCalls = 1024;
-	};
-
-	struct RunResult {
-		RunId runId;
-		SessionId sessionId;
-		RunId parentRunId;
-		QString profileId;
-		QString modelBindingId;
-		QString personaId;
-		RunStatus status = RunStatus::Idle;
-		QString finalText;
-		AgentError error;
-		TokenUsage usage;
-		qint32 steps = 0;
-		qint32 toolCalls = 0;
-		ChangeSet changes;
-		qint64 startedAtMs = 0;
-		qint64 finishedAtMs = 0;
-
-		bool succeeded() const {
-			return status == RunStatus::Completed;
-		}
-
-		bool isTerminal() const {
-			return isTerminalRunStatus(status);
-		}
-	};
-
-	class CancellationTokenPrivate {
+	class YSSCoreAPI FileChange {
 	public:
-		std::atomic_bool Cancelled{ false };
+		enum class Kind {
+			Unknown = 0,
+			Added,
+			Modified,
+			Deleted,
+			Renamed,
+			TypeChanged,
+			BinaryChanged
+		};
+	public:
+		FileChange();
+		VICopyable(FileChange);
+		VIMoveable(FileChange);
+		~FileChange();
+	public:
+		QString& getPath();
+		const QString& getPath() const;
+		void setPath(const QString& path);
+		QString& getOldPath();
+		const QString& getOldPath() const;
+		void setOldPath(const QString& oldPath);
+		Kind& getKind();
+		Kind getKind() const;
+		void setKind(Kind kind);
+		QString& getOldDigest();
+		const QString& getOldDigest() const;
+		void setOldDigest(const QString& oldDigest);
+		QString& getNewDigest();
+		const QString& getNewDigest() const;
+		void setNewDigest(const QString& newDigest);
+		qint64& getOldSize();
+		qint64 getOldSize() const;
+		void setOldSize(qint64 oldSize);
+		qint64& getNewSize();
+		qint64 getNewSize() const;
+		void setNewSize(qint64 newSize);
+		bool& isText();
+		bool isText() const;
+		void setIsText(bool isText);
+		QString& getDiff();
+		const QString& getDiff() const;
+		void setDiff(const QString& diff);
+		QString& getOrigin();
+		const QString& getOrigin() const;
+		void setOrigin(const QString& origin);
+		RunId& getRunId();
+		const RunId& getRunId() const;
+		void setRunId(const RunId& runId);
+		QString& getToolCallId();
+		const QString& getToolCallId() const;
+		void setToolCallId(const QString& toolCallId);
+		static QString kindName(Kind kind);
+	private:
+		FileChangePrivate* d;
 	};
 
-	class CancellationToken {
+	class YSSCoreAPI ChangeSet {
 	public:
-		CancellationToken() : d(std::make_shared<CancellationTokenPrivate>()) {
-		}
+		ChangeSet();
+		VICopyable(ChangeSet);
+		VIMoveable(ChangeSet);
+		~ChangeSet();
+	public:
+		QList<FileChange>& getChanges();
+		const QList<FileChange>& getChanges() const;
+		void setChanges(const QList<FileChange>& changes);
+	public:
+		bool isEmpty() const;
+		int getCount() const;
+		QString getSummary() const;
+	private:
+		ChangeSetPrivate* d;
+	};
 
-		void cancel() const {
-			if (d) {
-				d->Cancelled.store(true);
-			}
-		}
+	class YSSCoreAPI RunBudget {
+	public:
+		RunBudget();
+		VICopyable(RunBudget);
+		VIMoveable(RunBudget);
+		~RunBudget();
+	public:
+		qint32& getMaxSteps();
+		qint32 getMaxSteps() const;
+		void setMaxSteps(qint32 maxSteps);
+		qint64& getMaxTokens();
+		qint64 getMaxTokens() const;
+		void setMaxTokens(qint64 maxTokens);
+		qint64& getMaxWallTimeMs();
+		qint64 getMaxWallTimeMs() const;
+		void setMaxWallTimeMs(qint64 maxWallTimeMs);
+		qint32& getMaxToolCalls();
+		qint32 getMaxToolCalls() const;
+		void setMaxToolCalls(qint32 maxToolCalls);
+	private:
+		RunBudgetPrivate* d;
+	};
 
-		bool isCancelled() const {
-			return d && d->Cancelled.load();
-		}
+	class YSSCoreAPI RunResult {
+	public:
+		enum class Status {
+			Unknown = 0,
+			Idle,
+			Running,
+			WaitingForApproval,
+			WaitingForUserInput,
+			Completed,
+			Failed,
+			Cancelled,
+			MaxStepsReached,
+			MaxTokensReached,
+			MaxTimeReached,
+			MaxToolCallsReached
+		};
+	public:
+		RunResult();
+		VICopyable(RunResult);
+		VIMoveable(RunResult);
+		~RunResult();
+	public:
+		RunId& getRunId();
+		const RunId& getRunId() const;
+		void setRunId(const RunId& runId);
+		SessionId& getSessionId();
+		const SessionId& getSessionId() const;
+		void setSessionId(const SessionId& sessionId);
+		RunId& getParentRunId();
+		const RunId& getParentRunId() const;
+		void setParentRunId(const RunId& parentRunId);
+		QString& getProfileId();
+		const QString& getProfileId() const;
+		void setProfileId(const QString& profileId);
+		QString& getModelBindingId();
+		const QString& getModelBindingId() const;
+		void setModelBindingId(const QString& modelBindingId);
+		QString& getPersonaId();
+		const QString& getPersonaId() const;
+		void setPersonaId(const QString& personaId);
+		Status& getStatus();
+		Status getStatus() const;
+		void setStatus(Status status);
+		QString& getFinalText();
+		const QString& getFinalText() const;
+		void setFinalText(const QString& finalText);
+		AgentError& getError();
+		const AgentError& getError() const;
+		void setError(const AgentError& error);
+		TokenUsage& getUsage();
+		const TokenUsage& getUsage() const;
+		void setUsage(const TokenUsage& usage);
+		qint32& getSteps();
+		qint32 getSteps() const;
+		void setSteps(qint32 steps);
+		qint32& getToolCalls();
+		qint32 getToolCalls() const;
+		void setToolCalls(qint32 toolCalls);
+		ChangeSet& getChanges();
+		const ChangeSet& getChanges() const;
+		void setChanges(const ChangeSet& changes);
+		qint64& getStartedAtMs();
+		qint64 getStartedAtMs() const;
+		void setStartedAtMs(qint64 startedAtMs);
+		qint64& getFinishedAtMs();
+		qint64 getFinishedAtMs() const;
+		void setFinishedAtMs(qint64 finishedAtMs);
+	public:
+		bool isSucceeded() const;
+		bool isTerminal() const;
+		static QString statusName(Status status);
+		static bool isTerminalStatus(Status status);
+	private:
+		RunResultPrivate* d;
+	};
 
+	class YSSCoreAPI CancellationToken {
+	public:
+		CancellationToken();
+		CancellationToken(const CancellationToken& other);
+		CancellationToken& operator=(const CancellationToken& other);
+		~CancellationToken();
+	public:
+		void cancel() const;
+		bool isCancelled() const;
 	private:
 		std::shared_ptr<CancellationTokenPrivate> d;
 	};

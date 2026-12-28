@@ -20,16 +20,355 @@
 #include <memory>
 
 namespace YSSCore::YSSAgent {
+
+	class CommandOutputChunkPrivate {
+		friend class CommandOutputChunk;
+	protected:
+		bool IsError = false;
+		QString Text;
+	};
+
+	/*!
+		\class YSSCore::YSSAgent::CommandOutputChunk
+		\inheaderfile YSSAgent/Execution/Workspace/CommandRunner.h
+		\since YSS 0.19.0
+		\inmodule YSSCore
+		\brief 命令执行期间产生的一段输出。
+	*/
+
+	/*!
+		\fn YSSCore::YSSAgent::CommandOutputChunk::CommandOutputChunk(const YSSCore::YSSAgent::CommandOutputChunk& other)
+		\since YSS 0.19.0
+
+		复制构造函数，基于 \a other 创建一份独立副本。
+	*/
+	/*!
+		\fn YSSCore::YSSAgent::CommandOutputChunk::CommandOutputChunk(YSSCore::YSSAgent::CommandOutputChunk&& other) noexcept
+		\since YSS 0.19.0
+
+		移动构造函数，接管 \a other 的资源并将其置为空状态。
+	*/
+	/*!
+		\fn YSSCore::YSSAgent::CommandOutputChunk& YSSCore::YSSAgent::CommandOutputChunk::operator=(const YSSCore::YSSAgent::CommandOutputChunk& other)
+		\since YSS 0.19.0
+
+		复制赋值运算符。
+	*/
+	/*!
+		\fn YSSCore::YSSAgent::CommandOutputChunk& YSSCore::YSSAgent::CommandOutputChunk::operator=(YSSCore::YSSAgent::CommandOutputChunk&& other) noexcept
+		\since YSS 0.19.0
+
+		移动赋值运算符。
+	*/
+	/*!
+		\since YSS 0.19.0
+
+		构造一个默认的命令输出块对象。
+	*/
+	CommandOutputChunk::CommandOutputChunk() : d(new CommandOutputChunkPrivate()) {
+	}
+
+	/*!
+		\since YSS 0.19.0
+
+		析构函数。
+	*/
+	CommandOutputChunk::~CommandOutputChunk() {
+		delete d;
+		d = nullptr;
+	}
+
+	VICopyable_Impl(CommandOutputChunk);
+	VIMoveable_Impl(CommandOutputChunk);
+
+	/*!
+		\since YSS 0.19.0
+
+		获取是否为标准错误输出。
+	*/
+	bool& CommandOutputChunk::isError() { return d->IsError; }
+	/*!
+		\since YSS 0.19.0
+
+		获取是否为标准错误输出。
+	*/
+	bool CommandOutputChunk::isError() const { return d->IsError; }
+	/*!
+		\since YSS 0.19.0
+
+		设置是否为标准错误输出。
+	*/
+	void CommandOutputChunk::setIsError(bool isError) { d->IsError = isError; }
+	/*!
+		\since YSS 0.19.0
+
+		获取输出文本。
+	*/
+	QString& CommandOutputChunk::getText() { return d->Text; }
+	/*!
+		\since YSS 0.19.0
+
+		获取输出文本。
+	*/
+	const QString& CommandOutputChunk::getText() const { return d->Text; }
+	/*!
+		\since YSS 0.19.0
+
+		设置输出文本。
+	*/
+	void CommandOutputChunk::setText(const QString& text) { d->Text = text; }
+
+	class CommandResultPrivate {
+		friend class CommandResult;
+	protected:
+		bool Ok = false;
+		qint32 ExitCode = -1;
+		QString StdoutText;
+		QString StderrText;
+		bool TimedOut = false;
+		bool Cancelled = false;
+		qint64 DurationMs = 0;
+		AgentError Error;
+	};
+
+	/*!
+		\class YSSCore::YSSAgent::CommandResult
+		\inheaderfile YSSAgent/Execution/Workspace/CommandRunner.h
+		\since YSS 0.19.0
+		\inmodule YSSCore
+		\brief 命令执行的最终结果。
+	*/
+
+	/*!
+		\fn YSSCore::YSSAgent::CommandResult::CommandResult(const YSSCore::YSSAgent::CommandResult& other)
+		\since YSS 0.19.0
+
+		复制构造函数，基于 \a other 创建一份独立副本。
+	*/
+	/*!
+		\fn YSSCore::YSSAgent::CommandResult::CommandResult(YSSCore::YSSAgent::CommandResult&& other) noexcept
+		\since YSS 0.19.0
+
+		移动构造函数，接管 \a other 的资源并将其置为空状态。
+	*/
+	/*!
+		\fn YSSCore::YSSAgent::CommandResult& YSSCore::YSSAgent::CommandResult::operator=(const YSSCore::YSSAgent::CommandResult& other)
+		\since YSS 0.19.0
+
+		复制赋值运算符。
+	*/
+	/*!
+		\fn YSSCore::YSSAgent::CommandResult& YSSCore::YSSAgent::CommandResult::operator=(YSSCore::YSSAgent::CommandResult&& other) noexcept
+		\since YSS 0.19.0
+
+		移动赋值运算符。
+	*/
+
+	/*!
+		\since YSS 0.19.0
+
+		构造一个默认的命令结果对象。
+	*/
+	CommandResult::CommandResult() : d(new CommandResultPrivate()) {
+	}
+
+	/*!
+		\since YSS 0.19.0
+
+		析构函数。
+	*/
+	CommandResult::~CommandResult() {
+		delete d;
+		d = nullptr;
+	}
+
+	VICopyable_Impl(CommandResult);
+	VIMoveable_Impl(CommandResult);
+
+	/*!
+		\since YSS 0.19.0
+
+		获取是否成功。
+	*/
+	bool& CommandResult::isOk() { return d->Ok; }
+	/*!
+		\since YSS 0.19.0
+
+		获取是否成功。
+	*/
+	bool CommandResult::isOk() const { return d->Ok; }
+	/*!
+		\since YSS 0.19.0
+
+		设置是否成功。
+	*/
+	void CommandResult::setOk(bool ok) { d->Ok = ok; }
+	/*!
+		\since YSS 0.19.0
+
+		获取进程退出码。
+	*/
+	qint32& CommandResult::getExitCode() { return d->ExitCode; }
+	/*!
+		\since YSS 0.19.0
+
+		获取进程退出码。
+	*/
+	qint32 CommandResult::getExitCode() const { return d->ExitCode; }
+	/*!
+		\since YSS 0.19.0
+
+		设置进程退出码。
+	*/
+	void CommandResult::setExitCode(qint32 exitCode) { d->ExitCode = exitCode; }
+	/*!
+		\since YSS 0.19.0
+
+		获取标准输出文本。
+	*/
+	QString& CommandResult::getStdoutText() { return d->StdoutText; }
+	/*!
+		\since YSS 0.19.0
+
+		获取标准输出文本。
+	*/
+	const QString& CommandResult::getStdoutText() const { return d->StdoutText; }
+	/*!
+		\since YSS 0.19.0
+
+		设置标准输出文本。
+	*/
+	void CommandResult::setStdoutText(const QString& stdoutText) { d->StdoutText = stdoutText; }
+	/*!
+		\since YSS 0.19.0
+
+		获取标准错误文本。
+	*/
+	QString& CommandResult::getStderrText() { return d->StderrText; }
+	/*!
+		\since YSS 0.19.0
+
+		获取标准错误文本。
+	*/
+	const QString& CommandResult::getStderrText() const { return d->StderrText; }
+	/*!
+		\since YSS 0.19.0
+
+		设置标准错误文本。
+	*/
+	void CommandResult::setStderrText(const QString& stderrText) { d->StderrText = stderrText; }
+	/*!
+		\since YSS 0.19.0
+
+		获取是否超时。
+	*/
+	bool& CommandResult::isTimedOut() { return d->TimedOut; }
+	/*!
+		\since YSS 0.19.0
+
+		获取是否超时。
+	*/
+	bool CommandResult::isTimedOut() const { return d->TimedOut; }
+	/*!
+		\since YSS 0.19.0
+
+		设置是否超时。
+	*/
+	void CommandResult::setTimedOut(bool timedOut) { d->TimedOut = timedOut; }
+	/*!
+		\since YSS 0.19.0
+
+		获取是否被取消。
+	*/
+	bool& CommandResult::cancelled() { return d->Cancelled; }
+	/*!
+		\since YSS 0.19.0
+
+		获取是否被取消。
+	*/
+	bool CommandResult::cancelled() const { return d->Cancelled; }
+	/*!
+		\since YSS 0.19.0
+
+		设置是否被取消。
+	*/
+	void CommandResult::setCancelled(bool cancelled) { d->Cancelled = cancelled; }
+	/*!
+		\since YSS 0.19.0
+
+		获取执行耗时（毫秒）。
+	*/
+	qint64& CommandResult::getDurationMs() { return d->DurationMs; }
+	/*!
+		\since YSS 0.19.0
+
+		获取执行耗时（毫秒）。
+	*/
+	qint64 CommandResult::getDurationMs() const { return d->DurationMs; }
+	/*!
+		\since YSS 0.19.0
+
+		设置执行耗时（毫秒）。
+	*/
+	void CommandResult::setDurationMs(qint64 durationMs) { d->DurationMs = durationMs; }
+	/*!
+		\since YSS 0.19.0
+
+		获取错误信息。
+	*/
+	AgentError& CommandResult::getError() { return d->Error; }
+	/*!
+		\since YSS 0.19.0
+
+		获取错误信息。
+	*/
+	const AgentError& CommandResult::getError() const { return d->Error; }
+	/*!
+		\since YSS 0.19.0
+
+		设置错误信息。
+	*/
+	void CommandResult::setError(const AgentError& error) { d->Error = error; }
+
+	/*!
+		\class YSSCore::YSSAgent::CommandRunner
+		\inheaderfile YSSAgent/Execution/Workspace/CommandRunner.h
+		\since YSS 0.19.0
+		\inmodule YSSCore
+		\brief 命令执行后端的抽象接口。
+	*/
+
+	/*!
+		\fn YSSCore::YSSAgent::CommandRunner::~CommandRunner()
+		\since YSS 0.19.0
+
+		析构函数。
+	*/
+
+	/*!
+		\fn void YSSCore::YSSAgent::CommandRunner::run(const QString& command, const QString& shell, const QString& workingDirectory, qint32 timeoutMs, YSSCore::YSSAgent::CancellationToken cancellationToken, std::function<void(const YSSCore::YSSAgent::CommandOutputChunk&)> onOutput, std::function<void(const YSSCore::YSSAgent::CommandResult&)> callback)
+		\since YSS 0.19.0
+
+		在 \a workingDirectory 下通过 \a shell 执行 \a command，输出增量通过 \a onOutput 回报，最终结果通过 \a callback 回报。
+	*/
+
+	/*!
+		\class YSSCore::YSSAgent::LocalCommandRunner
+		\inheaderfile YSSAgent/Execution/Workspace/CommandRunner.h
+		\since YSS 0.19.0
+		\inmodule YSSCore
+		\brief 在本机以子进程方式执行命令的命令执行器。
+	*/
 	namespace {
 		struct LocalCommandState {
-			bool finished = false;
-			bool cancelled = false;
-			bool timedOut = false;
-			QElapsedTimer timer;
-			QString stdoutText;
-			QString stderrText;
-			std::function<void(const CommandOutputChunk&)> onOutput;
-			std::function<void(const CommandResult&)> callback;
+			bool Finished = false;
+			bool Cancelled = false;
+			bool TimedOut = false;
+			QElapsedTimer Timer;
+			QString StdoutText;
+			QString StderrText;
+			std::function<void(const CommandOutputChunk&)> OnOutput;
+			std::function<void(const CommandResult&)> Callback;
 		};
 
 		void killProcessTree(QProcess* process) {
@@ -53,14 +392,19 @@ namespace YSSCore::YSSAgent {
 		}
 	}
 
+	/*!
+		\since YSS 0.19.0
+
+		在本机创建子进程执行命令，并在超时或取消时终止进程。
+	*/
 	void LocalCommandRunner::run(const QString& command, const QString& shell, const QString& workingDirectory,
 		qint32 timeoutMs, CancellationToken cancellationToken,
 		std::function<void(const CommandOutputChunk&)> onOutput,
 		std::function<void(const CommandResult&)> callback) {
 		auto state = std::make_shared<LocalCommandState>();
-		state->onOutput = std::move(onOutput);
-		state->callback = std::move(callback);
-		state->timer.start();
+		state->OnOutput = std::move(onOutput);
+		state->Callback = std::move(callback);
+		state->Timer.start();
 
 		const QString selectedShell = shell.trimmed().toLower();
 		QString program;
@@ -123,13 +467,13 @@ namespace YSSCore::YSSAgent {
 				QStringLiteral("Unsupported shell '%1'; supported shells are powershell, cmd, bash, and sh").arg(selectedShell));
 		}
 		if (shellError.isError()) {
-			state->finished = true;
+			state->Finished = true;
 			CommandResult result;
-			result.ok = false;
-			result.error = shellError;
-			result.durationMs = state->timer.elapsed();
-			const auto cb = state->callback;
-			state->callback = nullptr;
+			result.isOk() = false;
+			result.getError() = shellError;
+			result.getDurationMs() = state->Timer.elapsed();
+			const auto cb = state->Callback;
+			state->Callback = nullptr;
 			if (cb) {
 				QTimer::singleShot(0, [cb, result]() { cb(result); });
 			}
@@ -144,39 +488,39 @@ namespace YSSCore::YSSAgent {
 		process->setProcessChannelMode(QProcess::SeparateChannels);
 
 		auto finalize = [state, process](int exitCode, QProcess::ExitStatus exitStatus) {
-			if (state->finished) {
+			if (state->Finished) {
 				return;
 			}
-			state->finished = true;
+			state->Finished = true;
 			CommandResult result;
-			result.exitCode = exitCode;
-			result.stdoutText = state->stdoutText;
-			result.stderrText = state->stderrText;
-			result.timedOut = state->timedOut;
-			result.cancelled = state->cancelled || exitStatus == QProcess::CrashExit && state->cancelled;
-			result.durationMs = state->timer.elapsed();
-			if (state->cancelled) {
-				result.ok = false;
-				result.error = AgentError::make(QStringLiteral("cancelled"), QStringLiteral("Command execution was cancelled"));
+			result.getExitCode() = exitCode;
+			result.getStdoutText() = state->StdoutText;
+			result.getStderrText() = state->StderrText;
+			result.isTimedOut() = state->TimedOut;
+			result.cancelled() = state->Cancelled || exitStatus == QProcess::CrashExit && state->Cancelled;
+			result.getDurationMs() = state->Timer.elapsed();
+			if (state->Cancelled) {
+				result.isOk() = false;
+				result.getError() = AgentError::make(QStringLiteral("cancelled"), QStringLiteral("Command execution was cancelled"));
 			}
-			else if (state->timedOut) {
-				result.ok = false;
-				result.error = AgentError::make(QStringLiteral("timeout"), QStringLiteral("Command execution timed out"));
+			else if (state->TimedOut) {
+				result.isOk() = false;
+				result.getError() = AgentError::make(QStringLiteral("timeout"), QStringLiteral("Command execution timed out"));
 			}
 			else if (exitStatus != QProcess::NormalExit) {
-				result.ok = false;
-				result.error = AgentError::make(QStringLiteral("command_crashed"), QStringLiteral("Command process crashed"));
+				result.isOk() = false;
+				result.getError() = AgentError::make(QStringLiteral("command_crashed"), QStringLiteral("Command process crashed"));
 			}
 			else if (exitCode != 0) {
-				result.ok = false;
-				result.error = AgentError::make(QStringLiteral("command_failed"),
+				result.isOk() = false;
+				result.getError() = AgentError::make(QStringLiteral("command_failed"),
 					QStringLiteral("Command exited with code %1").arg(exitCode));
 			}
 			else {
-				result.ok = true;
+				result.isOk() = true;
 			}
-			const auto cb = state->callback;
-			state->callback = nullptr;
+			const auto cb = state->Callback;
+			state->Callback = nullptr;
 			process->deleteLater();
 			if (cb) {
 				cb(result);
@@ -188,10 +532,13 @@ namespace YSSCore::YSSAgent {
 			if (text.isEmpty()) {
 				return;
 			}
-			state->stdoutText += text;
-			ensureSuffixClean(state->stdoutText);
-			if (state->onOutput) {
-				state->onOutput(CommandOutputChunk{ false, text });
+			state->StdoutText += text;
+			ensureSuffixClean(state->StdoutText);
+			if (state->OnOutput) {
+				CommandOutputChunk chunk;
+				chunk.setIsError(false);
+				chunk.setText(text);
+				state->OnOutput(chunk);
 			}
 		});
 		QObject::connect(process, &QProcess::readyReadStandardError, process, [state, process]() {
@@ -199,10 +546,13 @@ namespace YSSCore::YSSAgent {
 			if (text.isEmpty()) {
 				return;
 			}
-			state->stderrText += text;
-			ensureSuffixClean(state->stderrText);
-			if (state->onOutput) {
-				state->onOutput(CommandOutputChunk{ true, text });
+			state->StderrText += text;
+			ensureSuffixClean(state->StderrText);
+			if (state->OnOutput) {
+				CommandOutputChunk chunk;
+				chunk.setIsError(true);
+				chunk.setText(text);
+				state->OnOutput(chunk);
 			}
 		});
 		QObject::connect(process, &QProcess::finished, process, [finalize](int exitCode, QProcess::ExitStatus exitStatus) {
@@ -210,18 +560,18 @@ namespace YSSCore::YSSAgent {
 		});
 		QObject::connect(process, &QProcess::errorOccurred, process, [state, process, program, selectedShell](QProcess::ProcessError error) {
 			if (error == QProcess::FailedToStart) {
-				if (!state->finished) {
-					state->finished = true;
+				if (!state->Finished) {
+					state->Finished = true;
 					CommandResult result;
-					result.ok = false;
+					result.isOk() = false;
 					const QString shellLabel = selectedShell.isEmpty() ? QStringLiteral("default") : selectedShell;
-					result.error = AgentError::make(QStringLiteral("command_start_failed"),
+					result.getError() = AgentError::make(QStringLiteral("command_start_failed"),
 						QStringLiteral("Failed to start command process '%1' (shell '%2'): %3")
 							.arg(program, shellLabel, process->errorString()),
 						QStringLiteral("The shell executable may be missing or not on PATH."));
-					result.durationMs = state->timer.elapsed();
-					const auto cb = state->callback;
-					state->callback = nullptr;
+					result.getDurationMs() = state->Timer.elapsed();
+					const auto cb = state->Callback;
+					state->Callback = nullptr;
 					if (cb) {
 						cb(result);
 					}
@@ -232,16 +582,16 @@ namespace YSSCore::YSSAgent {
 		auto* watchdog = new QTimer(process);
 		watchdog->setInterval(50);
 		QObject::connect(watchdog, &QTimer::timeout, process, [state, process, timeoutMs, cancellationToken, finalize]() {
-			if (state->finished) {
+			if (state->Finished) {
 				return;
 			}
 			if (cancellationToken.isCancelled()) {
-				state->cancelled = true;
+				state->Cancelled = true;
 				killProcessTree(process);
 				return;
 			}
-			if (timeoutMs > 0 && state->timer.elapsed() > timeoutMs) {
-				state->timedOut = true;
+			if (timeoutMs > 0 && state->Timer.elapsed() > timeoutMs) {
+				state->TimedOut = true;
 				killProcessTree(process);
 				return;
 			}

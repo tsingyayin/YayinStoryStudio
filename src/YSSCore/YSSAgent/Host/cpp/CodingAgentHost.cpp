@@ -27,7 +27,7 @@
 #include <algorithm>
 
 namespace YSSCore::YSSAgent {
-	namespace {
+			namespace {
 		constexpr qsizetype MaxToolDetailChars = 30000;
 		constexpr qsizetype MaxToolProgressChars = 8000;
 
@@ -39,10 +39,10 @@ namespace YSSCore::YSSAgent {
 		}
 
 		QString firstSummary(const ToolResult& result) {
-			if (!result.summary.trimmed().isEmpty()) {
-				return result.summary.trimmed();
+			if (!result.getSummary().trimmed().isEmpty()) {
+				return result.getSummary().trimmed();
 			}
-			const QString source = result.ok ? result.text : result.error.message;
+			const QString source = result.isOk() ? result.getText() : result.getError().getMessage();
 			const QStringList lines = source.split(QLatin1Char('\n'), Qt::SkipEmptyParts);
 			for (const QString& line : lines) {
 				const QString trimmed = line.trimmed();
@@ -50,22 +50,22 @@ namespace YSSCore::YSSAgent {
 					return truncateText(trimmed, 240);
 				}
 			}
-			if (result.ok) {
+			if (result.isOk()) {
 				return QStringLiteral("done");
 			}
-			return result.error.code.isEmpty() ? QStringLiteral("failed") : result.error.code;
+			return result.getError().getCode().isEmpty() ? QStringLiteral("failed") : result.getError().getCode();
 		}
 
-		QString approvalDecisionName(ApprovalDecision decision) {
+		QString approvalDecisionName(ApprovalService::Decision decision) {
 			switch (decision) {
-			case ApprovalDecision::AllowOnce:
-			case ApprovalDecision::AllowSession:
-			case ApprovalDecision::AllowWorkspace:
-			case ApprovalDecision::AllowAlways:
+			case ApprovalService::Decision::AllowOnce:
+			case ApprovalService::Decision::AllowSession:
+			case ApprovalService::Decision::AllowWorkspace:
+			case ApprovalService::Decision::AllowAlways:
 				return QStringLiteral("allowed");
-			case ApprovalDecision::Deny:
+			case ApprovalService::Decision::Deny:
 				return QStringLiteral("denied");
-			case ApprovalDecision::Cancelled:
+			case ApprovalService::Decision::Cancelled:
 			default:
 				return QStringLiteral("cancelled");
 			}
@@ -73,10 +73,10 @@ namespace YSSCore::YSSAgent {
 
 		QJsonObject usageToJson(const TokenUsage& usage) {
 			QJsonObject object;
-			object.insert(QStringLiteral("inputTokens"), static_cast<double>(usage.inputTokens));
-			object.insert(QStringLiteral("outputTokens"), static_cast<double>(usage.outputTokens));
-			object.insert(QStringLiteral("totalTokens"), static_cast<double>(usage.totalTokens));
-			object.insert(QStringLiteral("reasoningTokens"), static_cast<double>(usage.reasoningTokens));
+			object.insert(QStringLiteral("inputTokens"), static_cast<double>(usage.getInputTokens()));
+			object.insert(QStringLiteral("outputTokens"), static_cast<double>(usage.getOutputTokens()));
+			object.insert(QStringLiteral("totalTokens"), static_cast<double>(usage.getTotalTokens()));
+			object.insert(QStringLiteral("reasoningTokens"), static_cast<double>(usage.getReasoningTokens()));
 			return object;
 		}
 
@@ -94,11 +94,11 @@ namespace YSSCore::YSSAgent {
 		}
 
 		qint64 outputTokenCount(const TokenUsage& usage) {
-			if (usage.outputTokens > 0) {
-				return usage.outputTokens;
+			if (usage.getOutputTokens() > 0) {
+				return usage.getOutputTokens();
 			}
-			if (usage.totalTokens > usage.inputTokens) {
-				return usage.totalTokens - usage.inputTokens;
+			if (usage.getTotalTokens() > usage.getInputTokens()) {
+				return usage.getTotalTokens() - usage.getInputTokens();
 			}
 			return 0;
 		}
@@ -107,7 +107,7 @@ namespace YSSCore::YSSAgent {
 			if (!error.isError()) {
 				return false;
 			}
-			if (error.retryable || error.httpStatus == 408 || error.httpStatus == 429 || error.httpStatus >= 500) {
+			if (error.isRetryable() || error.getHttpStatus() == 408 || error.getHttpStatus() == 429 || error.getHttpStatus() >= 500) {
 				return true;
 			}
 			static const QSet<QString> codes = {
@@ -127,7 +127,7 @@ namespace YSSCore::YSSAgent {
 				QStringLiteral("connection_error"),
 				QStringLiteral("stream_error")
 			};
-			return codes.contains(error.code.trimmed().toLower());
+			return codes.contains(error.getCode().trimmed().toLower());
 		}
 
 		QString networkInterruptionContextMessage(const AgentError& error) {
@@ -150,125 +150,125 @@ namespace YSSCore::YSSAgent {
 
 		TokenUsage usageFromJson(const QJsonObject& object) {
 			TokenUsage usage;
-			usage.inputTokens = static_cast<qint64>(object.value(QStringLiteral("inputTokens")).toDouble(0));
-			usage.outputTokens = static_cast<qint64>(object.value(QStringLiteral("outputTokens")).toDouble(0));
-			usage.totalTokens = static_cast<qint64>(object.value(QStringLiteral("totalTokens")).toDouble(0));
-			usage.reasoningTokens = static_cast<qint64>(object.value(QStringLiteral("reasoningTokens")).toDouble(0));
+			usage.getInputTokens() = static_cast<qint64>(object.value(QStringLiteral("inputTokens")).toDouble(0));
+			usage.getOutputTokens() = static_cast<qint64>(object.value(QStringLiteral("outputTokens")).toDouble(0));
+			usage.getTotalTokens() = static_cast<qint64>(object.value(QStringLiteral("totalTokens")).toDouble(0));
+			usage.getReasoningTokens() = static_cast<qint64>(object.value(QStringLiteral("reasoningTokens")).toDouble(0));
 			return usage;
 		}
 
 		QJsonObject changeToJson(const FileChange& change) {
 			QJsonObject object;
-			object.insert(QStringLiteral("path"), change.path);
-			object.insert(QStringLiteral("oldPath"), change.oldPath);
-			object.insert(QStringLiteral("kind"), fileChangeKindName(change.kind));
-			object.insert(QStringLiteral("origin"), change.origin);
-			object.insert(QStringLiteral("runId"), change.runId);
-			object.insert(QStringLiteral("toolCallId"), change.toolCallId);
-			object.insert(QStringLiteral("oldSize"), static_cast<double>(change.oldSize));
-			object.insert(QStringLiteral("newSize"), static_cast<double>(change.newSize));
-			object.insert(QStringLiteral("isText"), change.isText);
-			object.insert(QStringLiteral("diff"), change.diff);
+			object.insert(QStringLiteral("path"), change.getPath());
+			object.insert(QStringLiteral("oldPath"), change.getOldPath());
+			object.insert(QStringLiteral("kind"), FileChange::kindName(change.getKind()));
+			object.insert(QStringLiteral("origin"), change.getOrigin());
+			object.insert(QStringLiteral("runId"), change.getRunId());
+			object.insert(QStringLiteral("toolCallId"), change.getToolCallId());
+			object.insert(QStringLiteral("oldSize"), static_cast<double>(change.getOldSize()));
+			object.insert(QStringLiteral("newSize"), static_cast<double>(change.getNewSize()));
+			object.insert(QStringLiteral("isText"), change.isText());
+			object.insert(QStringLiteral("diff"), change.getDiff());
 			return object;
 		}
 
-		FileChangeKind changeKindFromName(const QString& name) {
-			for (const FileChangeKind kind : { FileChangeKind::Added, FileChangeKind::Modified, FileChangeKind::Deleted,
-				FileChangeKind::Renamed, FileChangeKind::TypeChanged, FileChangeKind::BinaryChanged, FileChangeKind::Unknown }) {
-				if (fileChangeKindName(kind) == name) {
+		FileChange::Kind changeKindFromName(const QString& name) {
+			for (const FileChange::Kind kind : { FileChange::Kind::Added, FileChange::Kind::Modified, FileChange::Kind::Deleted,
+				FileChange::Kind::Renamed, FileChange::Kind::TypeChanged, FileChange::Kind::BinaryChanged, FileChange::Kind::Unknown }) {
+				if (FileChange::kindName(kind) == name) {
 					return kind;
 				}
 			}
-			return FileChangeKind::Unknown;
+			return FileChange::Kind::Unknown;
 		}
 
 		FileChange changeFromJson(const QJsonObject& object) {
 			FileChange change;
-			change.path = object.value(QStringLiteral("path")).toString();
-			change.oldPath = object.value(QStringLiteral("oldPath")).toString();
-			change.kind = changeKindFromName(object.value(QStringLiteral("kind")).toString());
-			change.origin = object.value(QStringLiteral("origin")).toString();
-			change.runId = object.value(QStringLiteral("runId")).toString();
-			change.toolCallId = object.value(QStringLiteral("toolCallId")).toString();
-			change.oldSize = static_cast<qint64>(object.value(QStringLiteral("oldSize")).toDouble(0));
-			change.newSize = static_cast<qint64>(object.value(QStringLiteral("newSize")).toDouble(0));
-			change.isText = object.value(QStringLiteral("isText")).toBool(true);
-			change.diff = object.value(QStringLiteral("diff")).toString();
+			change.getPath() = object.value(QStringLiteral("path")).toString();
+			change.getOldPath() = object.value(QStringLiteral("oldPath")).toString();
+			change.getKind() = changeKindFromName(object.value(QStringLiteral("kind")).toString());
+			change.getOrigin() = object.value(QStringLiteral("origin")).toString();
+			change.getRunId() = object.value(QStringLiteral("runId")).toString();
+			change.getToolCallId() = object.value(QStringLiteral("toolCallId")).toString();
+			change.getOldSize() = static_cast<qint64>(object.value(QStringLiteral("oldSize")).toDouble(0));
+			change.getNewSize() = static_cast<qint64>(object.value(QStringLiteral("newSize")).toDouble(0));
+			change.isText() = object.value(QStringLiteral("isText")).toBool(true);
+			change.getDiff() = object.value(QStringLiteral("diff")).toString();
 			return change;
 		}
 
 		QJsonObject itemToJson(const ConversationItem& item) {
 			QJsonObject object;
-			object.insert(QStringLiteral("id"), item.id);
-			object.insert(QStringLiteral("kind"), conversationItemKindName(item.kind));
-			object.insert(QStringLiteral("runId"), item.runId);
-			object.insert(QStringLiteral("parentRunId"), item.parentRunId);
-			object.insert(QStringLiteral("relatedItemId"), item.relatedItemId);
-			object.insert(QStringLiteral("depth"), item.depth);
-			object.insert(QStringLiteral("profileId"), item.profileId);
-			if (!item.modelDisplayName.isEmpty()) {
-				object.insert(QStringLiteral("modelDisplayName"), item.modelDisplayName);
+			object.insert(QStringLiteral("id"), item.getId());
+			object.insert(QStringLiteral("kind"), ConversationItem::kindName(item.getKind()));
+			object.insert(QStringLiteral("runId"), item.getRunId());
+			object.insert(QStringLiteral("parentRunId"), item.getParentRunId());
+			object.insert(QStringLiteral("relatedItemId"), item.getRelatedItemId());
+			object.insert(QStringLiteral("depth"), item.getDepth());
+			object.insert(QStringLiteral("profileId"), item.getProfileId());
+			if (!item.getModelDisplayName().isEmpty()) {
+				object.insert(QStringLiteral("modelDisplayName"), item.getModelDisplayName());
 			}
-			object.insert(QStringLiteral("content"), item.content);
-			object.insert(QStringLiteral("isSteer"), item.isSteer);
-			if (!item.code.isEmpty()) {
-				object.insert(QStringLiteral("code"), item.code);
+			object.insert(QStringLiteral("content"), item.getContent());
+			object.insert(QStringLiteral("isSteer"), item.isSteer());
+			if (!item.getCode().isEmpty()) {
+				object.insert(QStringLiteral("code"), item.getCode());
 			}
-			if (!item.attachments.isEmpty()) {
+			if (!item.getAttachments().isEmpty()) {
 				QJsonArray attachmentArray;
-				for (const ContentAttachment& attachment : item.attachments) {
+				for (const ContentAttachment& attachment : item.getAttachments()) {
 					attachmentArray.append(attachment.toJson(true));
 				}
 				object.insert(QStringLiteral("attachments"), attachmentArray);
 			}
-			if (item.kind == ConversationItemKind::Notice) {
-				if (!item.routerModelDisplayName.isEmpty()) {
-					object.insert(QStringLiteral("routerModelDisplayName"), item.routerModelDisplayName);
+			if (item.getKind() == ConversationItem::Kind::Notice) {
+				if (!item.getRouterModelDisplayName().isEmpty()) {
+					object.insert(QStringLiteral("routerModelDisplayName"), item.getRouterModelDisplayName());
 				}
-				if (!item.selectedModelDisplayName.isEmpty()) {
-					object.insert(QStringLiteral("selectedModelDisplayName"), item.selectedModelDisplayName);
+				if (!item.getSelectedModelDisplayName().isEmpty()) {
+					object.insert(QStringLiteral("selectedModelDisplayName"), item.getSelectedModelDisplayName());
 				}
-				if (!item.routeReason.isEmpty()) {
-					object.insert(QStringLiteral("routeReason"), item.routeReason);
+				if (!item.getRouteReason().isEmpty()) {
+					object.insert(QStringLiteral("routeReason"), item.getRouteReason());
 				}
-				if (item.routeFallback) {
+				if (item.isRouteFallback()) {
 					object.insert(QStringLiteral("routeFallback"), true);
 				}
 			}
-			if (item.kind == ConversationItemKind::ToolCall) {
-				object.insert(QStringLiteral("toolCallId"), item.toolCallId);
-				object.insert(QStringLiteral("toolName"), item.toolName);
-				object.insert(QStringLiteral("arguments"), item.arguments);
-				object.insert(QStringLiteral("toolStatus"), item.toolStatus);
-				object.insert(QStringLiteral("toolSummary"), item.toolSummary);
-				object.insert(QStringLiteral("toolDetail"), item.toolDetail);
-				object.insert(QStringLiteral("toolProgress"), item.toolProgress);
-				object.insert(QStringLiteral("toolOk"), item.toolOk);
+			if (item.getKind() == ConversationItem::Kind::ToolCall) {
+				object.insert(QStringLiteral("toolCallId"), item.getToolCallId());
+				object.insert(QStringLiteral("toolName"), item.getToolName());
+				object.insert(QStringLiteral("arguments"), item.getArguments());
+				object.insert(QStringLiteral("toolStatus"), item.getToolStatus());
+				object.insert(QStringLiteral("toolSummary"), item.getToolSummary());
+				object.insert(QStringLiteral("toolDetail"), item.getToolDetail());
+				object.insert(QStringLiteral("toolProgress"), item.getToolProgress());
+				object.insert(QStringLiteral("toolOk"), item.isToolOk());
 				QJsonArray changeArray;
-				for (const FileChange& change : item.changes) {
+				for (const FileChange& change : item.getChanges()) {
 					changeArray.append(changeToJson(change));
 				}
 				object.insert(QStringLiteral("changes"), changeArray);
-				object.insert(QStringLiteral("approvalId"), item.approvalId);
-				object.insert(QStringLiteral("approvalDescription"), item.approvalDescription);
-				object.insert(QStringLiteral("approvalResolved"), item.approvalResolved);
-				object.insert(QStringLiteral("approvalDecision"), item.approvalDecision);
-				if (!item.questionId.isEmpty()) {
-					object.insert(QStringLiteral("questionId"), item.questionId);
-					object.insert(QStringLiteral("questionHeader"), item.questionHeader);
-					object.insert(QStringLiteral("questionText"), item.questionText);
+				object.insert(QStringLiteral("approvalId"), item.getApprovalId());
+				object.insert(QStringLiteral("approvalDescription"), item.getApprovalDescription());
+				object.insert(QStringLiteral("approvalResolved"), item.isApprovalResolved());
+				object.insert(QStringLiteral("approvalDecision"), item.getApprovalDecision());
+				if (!item.getQuestionId().isEmpty()) {
+					object.insert(QStringLiteral("questionId"), item.getQuestionId());
+					object.insert(QStringLiteral("questionHeader"), item.getQuestionHeader());
+					object.insert(QStringLiteral("questionText"), item.getQuestionText());
 					QJsonArray optionArray;
-					for (const UserQuestionOption& option : item.questionOptions) {
+					for (const UserQuestionOption& option : item.getQuestionOptions()) {
 						QJsonObject optionObject;
-						optionObject.insert(QStringLiteral("label"), option.label);
-						optionObject.insert(QStringLiteral("description"), option.description);
+						optionObject.insert(QStringLiteral("label"), option.getLabel());
+						optionObject.insert(QStringLiteral("description"), option.getDescription());
 						optionArray.append(optionObject);
 					}
 					object.insert(QStringLiteral("questionOptions"), optionArray);
-					object.insert(QStringLiteral("questionAllowMultiple"), item.questionAllowMultiple);
-					object.insert(QStringLiteral("questionResolved"), item.questionResolved);
-					object.insert(QStringLiteral("questionCancelled"), item.questionCancelled);
-					object.insert(QStringLiteral("questionAnswer"), item.questionAnswer);
+					object.insert(QStringLiteral("questionAllowMultiple"), item.isQuestionAllowMultiple());
+					object.insert(QStringLiteral("questionResolved"), item.isQuestionResolved());
+					object.insert(QStringLiteral("questionCancelled"), item.isQuestionCancelled());
+					object.insert(QStringLiteral("questionAnswer"), item.getQuestionAnswer());
 				}
 			}
 			return object;
@@ -276,383 +276,2013 @@ namespace YSSCore::YSSAgent {
 
 		ConversationItem itemFromJson(const QJsonObject& object) {
 			ConversationItem item;
-			item.id = object.value(QStringLiteral("id")).toString();
-			item.kind = conversationItemKindFromName(object.value(QStringLiteral("kind")).toString());
-			item.runId = object.value(QStringLiteral("runId")).toString();
-			item.parentRunId = object.value(QStringLiteral("parentRunId")).toString();
-			item.relatedItemId = object.value(QStringLiteral("relatedItemId")).toString();
-			item.depth = object.value(QStringLiteral("depth")).toInt(0);
-			item.profileId = object.value(QStringLiteral("profileId")).toString();
-			item.modelDisplayName = object.value(QStringLiteral("modelDisplayName")).toString();
-			item.content = object.value(QStringLiteral("content")).toString();
+			item.getId() = object.value(QStringLiteral("id")).toString();
+			item.getKind() = ConversationItem::kindFromName(object.value(QStringLiteral("kind")).toString());
+			item.getRunId() = object.value(QStringLiteral("runId")).toString();
+			item.getParentRunId() = object.value(QStringLiteral("parentRunId")).toString();
+			item.getRelatedItemId() = object.value(QStringLiteral("relatedItemId")).toString();
+			item.getDepth() = object.value(QStringLiteral("depth")).toInt(0);
+			item.getProfileId() = object.value(QStringLiteral("profileId")).toString();
+			item.getModelDisplayName() = object.value(QStringLiteral("modelDisplayName")).toString();
+			item.getContent() = object.value(QStringLiteral("content")).toString();
 			for (const QJsonValue& attachmentValue : object.value(QStringLiteral("attachments")).toArray()) {
 				const ContentAttachment attachment = ContentAttachment::fromJson(attachmentValue.toObject());
 				if (attachment.isValid()) {
-					item.attachments.append(attachment);
+					item.getAttachments().append(attachment);
 				}
 			}
-			item.routerModelDisplayName = object.value(QStringLiteral("routerModelDisplayName")).toString();
-			item.selectedModelDisplayName = object.value(QStringLiteral("selectedModelDisplayName")).toString();
-			item.routeReason = object.value(QStringLiteral("routeReason")).toString();
-			item.routeFallback = object.value(QStringLiteral("routeFallback")).toBool(false);
-			item.streaming = false;
-			item.isSteer = object.value(QStringLiteral("isSteer")).toBool(false);
-			item.code = object.value(QStringLiteral("code")).toString();
-			item.toolCallId = object.value(QStringLiteral("toolCallId")).toString();
-			item.toolName = object.value(QStringLiteral("toolName")).toString();
-			item.arguments = object.value(QStringLiteral("arguments")).toObject();
-			item.toolStatus = object.value(QStringLiteral("toolStatus")).toString();
-			item.toolSummary = object.value(QStringLiteral("toolSummary")).toString();
-			item.toolDetail = object.value(QStringLiteral("toolDetail")).toString();
-			item.toolProgress = object.value(QStringLiteral("toolProgress")).toString();
-			item.toolOk = object.value(QStringLiteral("toolOk")).toBool(true);
+			item.getRouterModelDisplayName() = object.value(QStringLiteral("routerModelDisplayName")).toString();
+			item.getSelectedModelDisplayName() = object.value(QStringLiteral("selectedModelDisplayName")).toString();
+			item.getRouteReason() = object.value(QStringLiteral("routeReason")).toString();
+			item.isRouteFallback() = object.value(QStringLiteral("routeFallback")).toBool(false);
+			item.isStreaming() = false;
+			item.isSteer() = object.value(QStringLiteral("isSteer")).toBool(false);
+			item.getCode() = object.value(QStringLiteral("code")).toString();
+			item.getToolCallId() = object.value(QStringLiteral("toolCallId")).toString();
+			item.getToolName() = object.value(QStringLiteral("toolName")).toString();
+			item.getArguments() = object.value(QStringLiteral("arguments")).toObject();
+			item.getToolStatus() = object.value(QStringLiteral("toolStatus")).toString();
+			item.getToolSummary() = object.value(QStringLiteral("toolSummary")).toString();
+			item.getToolDetail() = object.value(QStringLiteral("toolDetail")).toString();
+			item.getToolProgress() = object.value(QStringLiteral("toolProgress")).toString();
+			item.isToolOk() = object.value(QStringLiteral("toolOk")).toBool(true);
 			for (const QJsonValue& changeValue : object.value(QStringLiteral("changes")).toArray()) {
-				item.changes.append(changeFromJson(changeValue.toObject()));
+				item.getChanges().append(changeFromJson(changeValue.toObject()));
 			}
-			item.approvalId = object.value(QStringLiteral("approvalId")).toString();
-			item.approvalDescription = object.value(QStringLiteral("approvalDescription")).toString();
-			item.approvalResolved = object.value(QStringLiteral("approvalResolved")).toBool(false);
-			item.approvalDecision = object.value(QStringLiteral("approvalDecision")).toString();
-			item.questionId = object.value(QStringLiteral("questionId")).toString();
-			item.questionHeader = object.value(QStringLiteral("questionHeader")).toString();
-			item.questionText = object.value(QStringLiteral("questionText")).toString();
+			item.getApprovalId() = object.value(QStringLiteral("approvalId")).toString();
+			item.getApprovalDescription() = object.value(QStringLiteral("approvalDescription")).toString();
+			item.isApprovalResolved() = object.value(QStringLiteral("approvalResolved")).toBool(false);
+			item.getApprovalDecision() = object.value(QStringLiteral("approvalDecision")).toString();
+			item.getQuestionId() = object.value(QStringLiteral("questionId")).toString();
+			item.getQuestionHeader() = object.value(QStringLiteral("questionHeader")).toString();
+			item.getQuestionText() = object.value(QStringLiteral("questionText")).toString();
 			for (const QJsonValue& optionValue : object.value(QStringLiteral("questionOptions")).toArray()) {
 				const QJsonObject optionObject = optionValue.toObject();
 				UserQuestionOption option;
-				option.label = optionObject.value(QStringLiteral("label")).toString();
-				option.description = optionObject.value(QStringLiteral("description")).toString();
-				item.questionOptions.append(option);
+				option.getLabel() = optionObject.value(QStringLiteral("label")).toString();
+				option.getDescription() = optionObject.value(QStringLiteral("description")).toString();
+				item.getQuestionOptions().append(option);
 			}
-			item.questionAllowMultiple = object.value(QStringLiteral("questionAllowMultiple")).toBool(false);
-			item.questionResolved = object.value(QStringLiteral("questionResolved")).toBool(false);
-			item.questionCancelled = object.value(QStringLiteral("questionCancelled")).toBool(false);
-			item.questionAnswer = object.value(QStringLiteral("questionAnswer")).toString();
+			item.isQuestionAllowMultiple() = object.value(QStringLiteral("questionAllowMultiple")).toBool(false);
+			item.isQuestionResolved() = object.value(QStringLiteral("questionResolved")).toBool(false);
+			item.isQuestionCancelled() = object.value(QStringLiteral("questionCancelled")).toBool(false);
+			item.getQuestionAnswer() = object.value(QStringLiteral("questionAnswer")).toString();
 			return item;
 		}
 
 		QJsonObject conversationToJson(const CodingAgentConversation& conversation) {
 			QJsonObject object;
-			object.insert(QStringLiteral("id"), conversation.id);
-			object.insert(QStringLiteral("title"), conversation.title);
-			object.insert(QStringLiteral("hasCustomTitle"), conversation.hasCustomTitle);
-			object.insert(QStringLiteral("createdAtMs"), static_cast<double>(conversation.createdAtMs));
-			object.insert(QStringLiteral("updatedAtMs"), static_cast<double>(conversation.updatedAtMs));
-			object.insert(QStringLiteral("personaId"), conversation.personaId);
-			object.insert(QStringLiteral("profileId"), conversation.profileId);
-			object.insert(QStringLiteral("sessionSnapshot"), conversation.sessionSnapshot);
+			object.insert(QStringLiteral("id"), conversation.getId());
+			object.insert(QStringLiteral("title"), conversation.getTitle());
+			object.insert(QStringLiteral("hasCustomTitle"), conversation.hasCustomTitle());
+			object.insert(QStringLiteral("createdAtMs"), static_cast<double>(conversation.getCreatedAtMs()));
+			object.insert(QStringLiteral("updatedAtMs"), static_cast<double>(conversation.getUpdatedAtMs()));
+			object.insert(QStringLiteral("personaId"), conversation.getPersonaId());
+			object.insert(QStringLiteral("profileId"), conversation.getProfileId());
+			object.insert(QStringLiteral("sessionSnapshot"), conversation.getSessionSnapshot());
 			QJsonArray items;
-			for (const ConversationItem& item : conversation.items) {
+			for (const ConversationItem& item : conversation.getItems()) {
 				items.append(itemToJson(item));
 			}
 			object.insert(QStringLiteral("items"), items);
-			object.insert(QStringLiteral("activeRunId"), conversation.activeRunId);
-			object.insert(QStringLiteral("status"), conversation.status);
-			object.insert(QStringLiteral("steps"), conversation.steps);
-			object.insert(QStringLiteral("lastUsage"), usageToJson(conversation.lastUsage));
-			object.insert(QStringLiteral("totalUsage"), usageToJson(conversation.totalUsage));
-			object.insert(QStringLiteral("lastRunDurationMs"), static_cast<double>(conversation.lastRunDurationMs));
+			object.insert(QStringLiteral("activeRunId"), conversation.getActiveRunId());
+			object.insert(QStringLiteral("status"), conversation.getStatus());
+			object.insert(QStringLiteral("steps"), conversation.getSteps());
+			object.insert(QStringLiteral("lastUsage"), usageToJson(conversation.getLastUsage()));
+			object.insert(QStringLiteral("totalUsage"), usageToJson(conversation.getTotalUsage()));
+			object.insert(QStringLiteral("lastRunDurationMs"), static_cast<double>(conversation.getLastRunDurationMs()));
 			return object;
 		}
 
 		CodingAgentConversation conversationFromJson(const QJsonObject& object) {
 			CodingAgentConversation conversation;
-			conversation.id = object.value(QStringLiteral("id")).toString();
-			conversation.title = object.value(QStringLiteral("title")).toString(QStringLiteral("New Chat"));
-			conversation.hasCustomTitle = object.value(QStringLiteral("hasCustomTitle")).toBool(false);
-			conversation.createdAtMs = static_cast<qint64>(object.value(QStringLiteral("createdAtMs")).toDouble(0));
-			conversation.updatedAtMs = static_cast<qint64>(object.value(QStringLiteral("updatedAtMs")).toDouble(0));
-			conversation.personaId = object.value(QStringLiteral("personaId")).toString(QStringLiteral("default-coder"));
-			conversation.profileId = object.value(QStringLiteral("profileId")).toString(QStringLiteral("lead"));
-			conversation.sessionSnapshot = object.value(QStringLiteral("sessionSnapshot")).toObject();
+			conversation.getId() = object.value(QStringLiteral("id")).toString();
+			conversation.getTitle() = object.value(QStringLiteral("title")).toString(QStringLiteral("New Chat"));
+			conversation.hasCustomTitle() = object.value(QStringLiteral("hasCustomTitle")).toBool(false);
+			conversation.getCreatedAtMs() = static_cast<qint64>(object.value(QStringLiteral("createdAtMs")).toDouble(0));
+			conversation.getUpdatedAtMs() = static_cast<qint64>(object.value(QStringLiteral("updatedAtMs")).toDouble(0));
+			conversation.getPersonaId() = object.value(QStringLiteral("personaId")).toString(QStringLiteral("default-coder"));
+			conversation.getProfileId() = object.value(QStringLiteral("profileId")).toString(QStringLiteral("lead"));
+			conversation.getSessionSnapshot() = object.value(QStringLiteral("sessionSnapshot")).toObject();
 			for (const QJsonValue& itemValue : object.value(QStringLiteral("items")).toArray()) {
-				conversation.items.append(itemFromJson(itemValue.toObject()));
+				conversation.getItems().append(itemFromJson(itemValue.toObject()));
 			}
-			conversation.activeRunId = object.value(QStringLiteral("activeRunId")).toString();
-			conversation.status = object.value(QStringLiteral("status")).toString(QStringLiteral("idle"));
-			conversation.steps = object.value(QStringLiteral("steps")).toInt(0);
-			conversation.lastUsage = usageFromJson(object.value(QStringLiteral("lastUsage")).toObject());
-			conversation.totalUsage = usageFromJson(object.value(QStringLiteral("totalUsage")).toObject());
-			conversation.lastRunDurationMs = static_cast<qint64>(object.value(QStringLiteral("lastRunDurationMs")).toDouble(0));
-			conversation.liveOutputTokens = static_cast<double>(outputTokenCount(conversation.lastUsage));
+			conversation.getActiveRunId() = object.value(QStringLiteral("activeRunId")).toString();
+			conversation.getStatus() = object.value(QStringLiteral("status")).toString(QStringLiteral("idle"));
+			conversation.getSteps() = object.value(QStringLiteral("steps")).toInt(0);
+			conversation.getLastUsage() = usageFromJson(object.value(QStringLiteral("lastUsage")).toObject());
+			conversation.getTotalUsage() = usageFromJson(object.value(QStringLiteral("totalUsage")).toObject());
+			conversation.getLastRunDurationMs() = static_cast<qint64>(object.value(QStringLiteral("lastRunDurationMs")).toDouble(0));
+			conversation.getLiveOutputTokens() = static_cast<double>(outputTokenCount(conversation.getLastUsage()));
 			return conversation;
 		}
 
 		void normalizeSettings(CodingAgentSettings& settings) {
 			QList<ModelBinding> models;
 			QSet<QString> modelIds;
-			for (ModelBinding binding : settings.models) {
-				binding.id = binding.id.trimmed();
-				if (binding.id.isEmpty() || modelIds.contains(binding.id)) {
+			for (ModelBinding binding : settings.getModels()) {
+				binding.getId() = binding.getId().trimmed();
+				if (binding.getId().isEmpty() || modelIds.contains(binding.getId())) {
 					continue;
 				}
-				binding.contextWindow = qBound<qint32>(1024, binding.contextWindow > 0 ? binding.contextWindow : 128000, 20000000);
-				binding.maxInputTokens = qBound<qint32>(0, binding.maxInputTokens, 20000000);
-				binding.rollingContextTokens = qBound<qint32>(0, binding.rollingContextTokens, 20000000);
-				binding.defaultMaxOutputTokens = qBound<qint32>(256,
-					binding.defaultMaxOutputTokens > 0 ? binding.defaultMaxOutputTokens : 4096, 20000000);
-				binding.maxOutputTokens = qBound<qint32>(0, binding.maxOutputTokens, 20000000);
-				binding.supportedReasoningEfforts = normalizeReasoningEffortList(binding.supportedReasoningEfforts);
-				binding.reasoningEffort = normalizeReasoningEffortValue(binding.reasoningEffort);
-				binding.serviceTier = normalizeServiceTierValue(binding.serviceTier);
-				if (!binding.supportedReasoningEfforts.isEmpty() && !binding.reasoningEffort.isEmpty()
-					&& !binding.supportedReasoningEfforts.contains(binding.reasoningEffort)) {
-					binding.reasoningEffort.clear();
+				binding.getContextWindow() = qBound<qint32>(1024, binding.getContextWindow() > 0 ? binding.getContextWindow() : 128000, 20000000);
+				binding.getMaxInputTokens() = qBound<qint32>(0, binding.getMaxInputTokens(), 20000000);
+				binding.getRollingContextTokens() = qBound<qint32>(0, binding.getRollingContextTokens(), 20000000);
+				binding.getDefaultMaxOutputTokens() = qBound<qint32>(256,
+					binding.getDefaultMaxOutputTokens() > 0 ? binding.getDefaultMaxOutputTokens() : 4096, 20000000);
+				binding.getMaxOutputTokens() = qBound<qint32>(0, binding.getMaxOutputTokens(), 20000000);
+				binding.getSupportedReasoningEfforts() = ModelBinding::normalizeReasoningEffortList(binding.getSupportedReasoningEfforts());
+				binding.getReasoningEffort() = ModelBinding::normalizeReasoningEffortValue(binding.getReasoningEffort());
+				binding.getServiceTier() = ModelBinding::normalizeServiceTierValue(binding.getServiceTier());
+				if (!binding.getSupportedReasoningEfforts().isEmpty() && !binding.getReasoningEffort().isEmpty()
+					&& !binding.getSupportedReasoningEfforts().contains(binding.getReasoningEffort())) {
+					binding.getReasoningEffort().clear();
 				}
-				modelIds.insert(binding.id);
+				modelIds.insert(binding.getId());
 				models.append(binding);
 			}
-			settings.models = models;
-			settings.imageModelId = settings.imageModelId.trimmed();
-			if (!settings.imageModelId.isEmpty() && !modelIds.contains(settings.imageModelId)) {
-				settings.imageModelId.clear();
+			settings.getModels() = models;
+			settings.getImageModelId() = settings.getImageModelId().trimmed();
+			if (!settings.getImageModelId().isEmpty() && !modelIds.contains(settings.getImageModelId())) {
+				settings.getImageModelId().clear();
 			}
-			if (settings.imageModelId.isEmpty()) {
+			if (settings.getImageModelId().isEmpty()) {
 				for (const ModelBinding& binding : models) {
-					const QString name = binding.modelName + QLatin1Char(' ') + binding.displayName;
+					const QString name = binding.getModelName() + QLatin1Char(' ') + binding.getDisplayName();
 					if (binding.supportsImageOutput() && name.contains(QStringLiteral("image"), Qt::CaseInsensitive)) {
-						settings.imageModelId = binding.id;
+						settings.getImageModelId() = binding.getId();
 						break;
 					}
 				}
 			}
 			QSet<QString> chatModelIds = modelIds;
-			if (!settings.imageModelId.isEmpty()) {
-				chatModelIds.remove(settings.imageModelId);
+			if (!settings.getImageModelId().isEmpty()) {
+				chatModelIds.remove(settings.getImageModelId());
 			}
 			QList<CompositeModel> composites;
 			QSet<QString> compositeIds;
-			for (CompositeModel composite : settings.compositeModels) {
-				composite.id = composite.id.trimmed();
-				composite.displayName = composite.displayName.trimmed();
-				composite.description = composite.description.trimmed();
-				if (composite.id.isEmpty() || compositeIds.contains(composite.id) || modelIds.contains(composite.id)) {
+			for (CompositeModel composite : settings.getCompositeModels()) {
+				composite.getId() = composite.getId().trimmed();
+				composite.getDisplayName() = composite.getDisplayName().trimmed();
+				composite.getDescription() = composite.getDescription().trimmed();
+				if (composite.getId().isEmpty() || compositeIds.contains(composite.getId()) || modelIds.contains(composite.getId())) {
 					continue;
 				}
 				QStringList members;
-				for (const QString& rawMember : composite.memberIds) {
+				for (const QString& rawMember : composite.getMemberIds()) {
 					const QString memberId = rawMember.trimmed();
 					if (chatModelIds.contains(memberId) && !members.contains(memberId)) {
 						members.append(memberId);
 					}
 				}
-				composite.memberIds = members;
+				composite.getMemberIds() = members;
 				if (members.isEmpty()) {
 					continue;
 				}
-				composite.routerModelId = composite.routerModelId.trimmed();
-				composite.defaultMemberId = composite.defaultMemberId.trimmed();
-				if (composite.defaultMemberId.isEmpty() || !members.contains(composite.defaultMemberId)) {
-					composite.defaultMemberId = members.first();
+				composite.getRouterModelId() = composite.getRouterModelId().trimmed();
+				composite.getDefaultMemberId() = composite.getDefaultMemberId().trimmed();
+				if (composite.getDefaultMemberId().isEmpty() || !members.contains(composite.getDefaultMemberId())) {
+					composite.getDefaultMemberId() = members.first();
 				}
-				if (composite.displayName.isEmpty()) {
-					composite.displayName = composite.id;
+				if (composite.getDisplayName().isEmpty()) {
+					composite.getDisplayName() = composite.getId();
 				}
-				compositeIds.insert(composite.id);
+				compositeIds.insert(composite.getId());
 				composites.append(composite);
 			}
-			settings.compositeModels = composites;
+			settings.getCompositeModels() = composites;
 			QSet<QString> selectableIds = chatModelIds;
 			selectableIds.unite(compositeIds);
-			if (!settings.leadModelId.isEmpty() && !selectableIds.contains(settings.leadModelId)) {
-				settings.leadModelId.clear();
+			if (!settings.getLeadModelId().isEmpty() && !selectableIds.contains(settings.getLeadModelId())) {
+				settings.getLeadModelId().clear();
 			}
-			if (!settings.workerModelId.isEmpty() && !selectableIds.contains(settings.workerModelId)) {
-				settings.workerModelId.clear();
+			if (!settings.getWorkerModelId().isEmpty() && !selectableIds.contains(settings.getWorkerModelId())) {
+				settings.getWorkerModelId().clear();
 			}
 
 			QList<PersonaProfile> personas;
 			QSet<QString> personaIds;
-			for (PersonaProfile persona : settings.personas) {
-				persona.id = persona.id.trimmed();
-				if (persona.id.isEmpty() || persona.name.trimmed().isEmpty() || personaIds.contains(persona.id)) {
+			for (PersonaProfile persona : settings.getPersonas()) {
+				persona.getId() = persona.getId().trimmed();
+				if (persona.getId().isEmpty() || persona.getName().trimmed().isEmpty() || personaIds.contains(persona.getId())) {
 					continue;
 				}
-				personaIds.insert(persona.id);
+				personaIds.insert(persona.getId());
 				personas.append(persona);
 			}
-			if (!personaIds.contains(CodingAgentHost::defaultPersonaId())) {
-				personas.prepend(CodingAgentHost::defaultPersona());
-				personaIds.insert(CodingAgentHost::defaultPersonaId());
+			if (!personaIds.contains(CodingAgentHost::getDefaultPersonaId())) {
+				personas.prepend(CodingAgentHost::getDefaultPersona());
+				personaIds.insert(CodingAgentHost::getDefaultPersonaId());
 			}
-			settings.personas = personas;
-			if (settings.defaultPersonaId.isEmpty() || !personaIds.contains(settings.defaultPersonaId)) {
-				settings.defaultPersonaId = CodingAgentHost::defaultPersonaId();
+			settings.getPersonas() = personas;
+			if (settings.getDefaultPersonaId().isEmpty() || !personaIds.contains(settings.getDefaultPersonaId())) {
+				settings.getDefaultPersonaId() = CodingAgentHost::getDefaultPersonaId();
 			}
 
 			QList<SkillDefinition> skills;
 			QSet<QString> skillIds;
-			for (SkillDefinition skill : settings.skills) {
-				skill.id = skill.id.trimmed();
-				skill.name = skill.name.trimmed();
-				if (skill.id.isEmpty()) {
-					skill.id = skill.name;
+			for (SkillDefinition skill : settings.getSkills()) {
+				skill.getId() = skill.getId().trimmed();
+				skill.getName() = skill.getName().trimmed();
+				if (skill.getId().isEmpty()) {
+					skill.getId() = skill.getName();
 				}
-				if (skill.id.isEmpty() || skill.name.isEmpty() || skillIds.contains(skill.id)) {
+				if (skill.getId().isEmpty() || skill.getName().isEmpty() || skillIds.contains(skill.getId())) {
 					continue;
 				}
-				skillIds.insert(skill.id);
+				skillIds.insert(skill.getId());
 				skills.append(skill);
 			}
-			settings.skills = skills;
+			settings.getSkills() = skills;
 
 			QList<McpServerConfig> mcpServers;
 			QSet<QString> mcpNames;
-			for (McpServerConfig server : settings.mcpServers) {
-				server.name = server.name.trimmed();
-				server.command = server.command.trimmed();
-				if (server.name.isEmpty() || server.command.isEmpty() || mcpNames.contains(server.name)) {
+			for (McpServerConfig server : settings.getMcpServers()) {
+				server.getName() = server.getName().trimmed();
+				server.getCommand() = server.getCommand().trimmed();
+				if (server.getName().isEmpty() || server.getCommand().isEmpty() || mcpNames.contains(server.getName())) {
 					continue;
 				}
-				server.timeoutMs = qBound<qint32>(100, server.timeoutMs, 3600000);
-				mcpNames.insert(server.name);
+				server.getTimeoutMs() = qBound<qint32>(100, server.getTimeoutMs(), 3600000);
+				mcpNames.insert(server.getName());
 				mcpServers.append(server);
 			}
-			settings.mcpServers = mcpServers;
+			settings.getMcpServers() = mcpServers;
 
-			const QStringList builtinTools = CodingAgentHost::builtinToolIds();
+			const QStringList builtinTools = CodingAgentHost::getBuiltinToolIds();
 			QStringList disabledTools;
-			for (const QString& raw : settings.disabledTools) {
+			for (const QString& raw : settings.getDisabledTools()) {
 				const QString id = raw.trimmed();
 				if (!id.isEmpty() && builtinTools.contains(id) && !disabledTools.contains(id)) {
 					disabledTools.append(id);
 				}
 			}
-			settings.disabledTools = disabledTools;
+			settings.getDisabledTools() = disabledTools;
 
-			settings.maxSteps = qBound<qint32>(1, settings.maxSteps, 1024);
-			settings.maxToolCalls = qBound<qint32>(1, settings.maxToolCalls, 1024);
-			settings.maxSubagentDepth = qBound<qint32>(0, settings.maxSubagentDepth, 10);
-			settings.keepRecentMessages = qBound<qint32>(2, settings.keepRecentMessages, 200);
-			settings.maxToolResultChars = qBound<qint32>(256, settings.maxToolResultChars, 200000);
+			settings.getMaxSteps() = qBound<qint32>(1, settings.getMaxSteps(), 1024);
+			settings.getMaxToolCalls() = qBound<qint32>(1, settings.getMaxToolCalls(), 1024);
+			settings.getMaxSubagentDepth() = qBound<qint32>(0, settings.getMaxSubagentDepth(), 10);
+			settings.getKeepRecentMessages() = qBound<qint32>(2, settings.getKeepRecentMessages(), 200);
+			settings.getMaxToolResultChars() = qBound<qint32>(256, settings.getMaxToolResultChars(), 200000);
 		}
 	}
 
-	QString conversationItemKindName(ConversationItemKind kind) {
+	/*!
+		\since YSS 0.19.0
+
+		返回会话条目类型的稳定字符串名称。
+	*/
+	QString ConversationItem::kindName(ConversationItem::Kind kind) {
 		switch (kind) {
-		case ConversationItemKind::UserMessage: return QStringLiteral("user_message");
-		case ConversationItemKind::AssistantMessage: return QStringLiteral("assistant_message");
-		case ConversationItemKind::Reasoning: return QStringLiteral("reasoning");
-		case ConversationItemKind::ToolCall: return QStringLiteral("tool_call");
-		case ConversationItemKind::Error: return QStringLiteral("error");
-		case ConversationItemKind::Notice: return QStringLiteral("notice");
+		case ConversationItem::Kind::UserMessage: return QStringLiteral("user_message");
+		case ConversationItem::Kind::AssistantMessage: return QStringLiteral("assistant_message");
+		case ConversationItem::Kind::Reasoning: return QStringLiteral("reasoning");
+		case ConversationItem::Kind::ToolCall: return QStringLiteral("tool_call");
+		case ConversationItem::Kind::Error: return QStringLiteral("error");
+		case ConversationItem::Kind::Notice: return QStringLiteral("notice");
 		}
 		return QStringLiteral("notice");
 	}
 
-	ConversationItemKind conversationItemKindFromName(const QString& name) {
-		if (name == QStringLiteral("user_message")) return ConversationItemKind::UserMessage;
-		if (name == QStringLiteral("assistant_message")) return ConversationItemKind::AssistantMessage;
-		if (name == QStringLiteral("reasoning")) return ConversationItemKind::Reasoning;
-		if (name == QStringLiteral("tool_call")) return ConversationItemKind::ToolCall;
-		if (name == QStringLiteral("error")) return ConversationItemKind::Error;
-		return ConversationItemKind::Notice;
+	/*!
+		\since YSS 0.19.0
+
+		根据字符串名称解析会话条目类型，无法识别时回退为 Notice。
+	*/
+	ConversationItem::Kind ConversationItem::kindFromName(const QString& name) {
+		if (name == QStringLiteral("user_message")) return ConversationItem::Kind::UserMessage;
+		if (name == QStringLiteral("assistant_message")) return ConversationItem::Kind::AssistantMessage;
+		if (name == QStringLiteral("reasoning")) return ConversationItem::Kind::Reasoning;
+		if (name == QStringLiteral("tool_call")) return ConversationItem::Kind::ToolCall;
+		if (name == QStringLiteral("error")) return ConversationItem::Kind::Error;
+		return ConversationItem::Kind::Notice;
 	}
 
+	/*!
+		\since YSS 0.19.0
+
+		返回一份内置的默认设置。
+	*/
 	CodingAgentSettings CodingAgentSettings::defaults() {
 		CodingAgentSettings settings;
-		settings.personas = CodingAgentHost::defaultPersonas();
+		settings.getPersonas() = CodingAgentHost::getDefaultPersonas();
 		return settings;
 	}
 
+	/*!
+		\since YSS 0.19.0
+
+		从 JSON 对象恢复设置并做规范化处理。
+	*/
 	CodingAgentSettings CodingAgentSettings::fromJson(const QJsonObject& object) {
 		CodingAgentSettings settings = defaults();
 		QList<ModelBinding> models;
 		for (const QJsonValue& value : object.value(QStringLiteral("models")).toArray()) {
 			ModelBinding binding = ModelBinding::fromJson(value.toObject());
-			if (!binding.id.isEmpty()) {
+			if (!binding.getId().isEmpty()) {
 				models.append(binding);
 			}
 		}
-		settings.models = models;
+		settings.getModels() = models;
 		for (const QJsonValue& value : object.value(QStringLiteral("compositeModels")).toArray()) {
 			CompositeModel composite = CompositeModel::fromJson(value.toObject());
-			if (!composite.id.isEmpty()) {
-				settings.compositeModels.append(composite);
+			if (!composite.getId().isEmpty()) {
+				settings.getCompositeModels().append(composite);
 			}
 		}
-		settings.leadModelId = object.value(QStringLiteral("leadModelId")).toString();
-		settings.workerModelId = object.value(QStringLiteral("workerModelId")).toString();
-		settings.imageModelId = object.value(QStringLiteral("imageModelId")).toString();
-		settings.workspacePath = object.value(QStringLiteral("workspacePath")).toString();
-		settings.defaultPersonaId = object.value(QStringLiteral("defaultPersonaId")).toString(settings.defaultPersonaId);
+		settings.getLeadModelId() = object.value(QStringLiteral("leadModelId")).toString();
+		settings.getWorkerModelId() = object.value(QStringLiteral("workerModelId")).toString();
+		settings.getImageModelId() = object.value(QStringLiteral("imageModelId")).toString();
+		settings.getWorkspacePath() = object.value(QStringLiteral("workspacePath")).toString();
+		settings.getDefaultPersonaId() = object.value(QStringLiteral("defaultPersonaId")).toString(settings.getDefaultPersonaId());
 		if (object.contains(QStringLiteral("personas"))) {
-			settings.personas.clear();
+			settings.getPersonas().clear();
 			for (const QJsonValue& value : object.value(QStringLiteral("personas")).toArray()) {
-				settings.personas.append(PersonaProfile::fromJson(value.toObject()));
+				settings.getPersonas().append(PersonaProfile::fromJson(value.toObject()));
 			}
 		}
 		for (const QJsonValue& value : object.value(QStringLiteral("skills")).toArray()) {
-			settings.skills.append(SkillDefinition::fromJson(value.toObject()));
+			settings.getSkills().append(SkillDefinition::fromJson(value.toObject()));
 		}
 		for (const QJsonValue& value : object.value(QStringLiteral("mcpServers")).toArray()) {
-			settings.mcpServers.append(McpServerConfig::fromJson(value.toObject()));
+			settings.getMcpServers().append(McpServerConfig::fromJson(value.toObject()));
 		}
 		for (const QJsonValue& value : object.value(QStringLiteral("disabledTools")).toArray()) {
-			settings.disabledTools.append(value.toString());
+			settings.getDisabledTools().append(value.toString());
 		}
-		settings.workspaceInstructions = object.value(QStringLiteral("workspaceInstructions")).toString();
-		settings.authorNote = object.value(QStringLiteral("authorNote")).toString();
-		settings.autoApprove = object.value(QStringLiteral("autoApprove")).toBool(false);
-		settings.maxSteps = object.value(QStringLiteral("maxSteps")).toInt(settings.maxSteps);
-		settings.maxToolCalls = object.value(QStringLiteral("maxToolCalls")).toInt(settings.maxToolCalls);
+		settings.getWorkspaceInstructions() = object.value(QStringLiteral("workspaceInstructions")).toString();
+		settings.getAuthorNote() = object.value(QStringLiteral("authorNote")).toString();
+		settings.isAutoApprove() = object.value(QStringLiteral("autoApprove")).toBool(false);
+		settings.getMaxSteps() = object.value(QStringLiteral("maxSteps")).toInt(settings.getMaxSteps());
+		settings.getMaxToolCalls() = object.value(QStringLiteral("maxToolCalls")).toInt(settings.getMaxToolCalls());
 		if (object.value(QStringLiteral("version")).toInt(1) < 2) {
-			settings.maxSteps = 1024;
-			settings.maxToolCalls = 1024;
+			settings.getMaxSteps() = 1024;
+			settings.getMaxToolCalls() = 1024;
 		}
-		settings.maxSubagentDepth = object.value(QStringLiteral("maxSubagentDepth")).toInt(settings.maxSubagentDepth);
-		settings.keepRecentMessages = object.value(QStringLiteral("keepRecentMessages")).toInt(settings.keepRecentMessages);
-		settings.maxToolResultChars = object.value(QStringLiteral("maxToolResultChars")).toInt(settings.maxToolResultChars);
+		settings.getMaxSubagentDepth() = object.value(QStringLiteral("maxSubagentDepth")).toInt(settings.getMaxSubagentDepth());
+		settings.getKeepRecentMessages() = object.value(QStringLiteral("keepRecentMessages")).toInt(settings.getKeepRecentMessages());
+		settings.getMaxToolResultChars() = object.value(QStringLiteral("maxToolResultChars")).toInt(settings.getMaxToolResultChars());
 		normalizeSettings(settings);
 		return settings;
 	}
 
+	/*!
+		\since YSS 0.19.0
+
+		将当前设置序列化为 JSON（不包含 API 密钥）。
+	*/
 	QJsonObject CodingAgentSettings::toJson() const {
 		QJsonObject object;
 		object.insert(QStringLiteral("version"), 2);
 		QJsonArray modelArray;
-		for (const ModelBinding& binding : models) {
+		for (const ModelBinding& binding : getModels()) {
 			modelArray.append(binding.toJson(true));
 		}
 		object.insert(QStringLiteral("models"), modelArray);
 		QJsonArray compositeArray;
-		for (const CompositeModel& composite : compositeModels) {
+		for (const CompositeModel& composite : getCompositeModels()) {
 			compositeArray.append(composite.toJson());
 		}
 		object.insert(QStringLiteral("compositeModels"), compositeArray);
-		object.insert(QStringLiteral("leadModelId"), leadModelId);
-		object.insert(QStringLiteral("workerModelId"), workerModelId);
-		object.insert(QStringLiteral("imageModelId"), imageModelId);
-		object.insert(QStringLiteral("workspacePath"), workspacePath);
-		object.insert(QStringLiteral("defaultPersonaId"), defaultPersonaId);
+		object.insert(QStringLiteral("leadModelId"), getLeadModelId());
+		object.insert(QStringLiteral("workerModelId"), getWorkerModelId());
+		object.insert(QStringLiteral("imageModelId"), getImageModelId());
+		object.insert(QStringLiteral("workspacePath"), getWorkspacePath());
+		object.insert(QStringLiteral("defaultPersonaId"), getDefaultPersonaId());
 		QJsonArray personaArray;
-		for (const PersonaProfile& persona : personas) {
+		for (const PersonaProfile& persona : getPersonas()) {
 			personaArray.append(persona.toJson());
 		}
 		object.insert(QStringLiteral("personas"), personaArray);
 		QJsonArray skillArray;
-		for (const SkillDefinition& skill : skills) {
+		for (const SkillDefinition& skill : getSkills()) {
 			skillArray.append(skill.toJson());
 		}
 		object.insert(QStringLiteral("skills"), skillArray);
 		QJsonArray mcpArray;
-		for (const McpServerConfig& server : mcpServers) {
+		for (const McpServerConfig& server : getMcpServers()) {
 			mcpArray.append(server.toJson());
 		}
 		object.insert(QStringLiteral("mcpServers"), mcpArray);
-		object.insert(QStringLiteral("disabledTools"), QJsonArray::fromStringList(disabledTools));
-		object.insert(QStringLiteral("workspaceInstructions"), workspaceInstructions);
-		object.insert(QStringLiteral("authorNote"), authorNote);
-		object.insert(QStringLiteral("autoApprove"), autoApprove);
-		object.insert(QStringLiteral("maxSteps"), maxSteps);
-		object.insert(QStringLiteral("maxToolCalls"), maxToolCalls);
-		object.insert(QStringLiteral("maxSubagentDepth"), maxSubagentDepth);
-		object.insert(QStringLiteral("keepRecentMessages"), keepRecentMessages);
-		object.insert(QStringLiteral("maxToolResultChars"), maxToolResultChars);
+		object.insert(QStringLiteral("disabledTools"), QJsonArray::fromStringList(getDisabledTools()));
+		object.insert(QStringLiteral("workspaceInstructions"), getWorkspaceInstructions());
+		object.insert(QStringLiteral("authorNote"), getAuthorNote());
+		object.insert(QStringLiteral("autoApprove"), isAutoApprove());
+		object.insert(QStringLiteral("maxSteps"), getMaxSteps());
+		object.insert(QStringLiteral("maxToolCalls"), getMaxToolCalls());
+		object.insert(QStringLiteral("maxSubagentDepth"), getMaxSubagentDepth());
+		object.insert(QStringLiteral("keepRecentMessages"), getKeepRecentMessages());
+		object.insert(QStringLiteral("maxToolResultChars"), getMaxToolResultChars());
 		return object;
 	}
 
+
+	class CodingAgentSettingsPrivate {
+		friend class CodingAgentSettings;
+	protected:
+		QList<ModelBinding> Models;
+		QList<CompositeModel> CompositeModels;
+		QString LeadModelId;
+		QString WorkerModelId;
+		QString ImageModelId;
+		QString WorkspacePath;
+		QString DefaultPersonaId = QStringLiteral("default-coder");
+		QList<PersonaProfile> Personas;
+		QList<SkillDefinition> Skills;
+		QList<McpServerConfig> McpServers;
+		QStringList DisabledTools;
+		QString WorkspaceInstructions;
+		QString AuthorNote;
+		bool AutoApprove = false;
+		qint32 MaxSteps = 1024;
+		qint32 MaxToolCalls = 1024;
+		qint32 MaxSubagentDepth = 2;
+		qint32 KeepRecentMessages = 8;
+		qint32 MaxToolResultChars = 4000;
+	};
+
+	/*!
+		\class YSSCore::YSSAgent::CodingAgentSettings
+		\inheaderfile YSSAgent/Host/CodingAgentHost.h
+		\since YSS 0.19.0
+		\inmodule YSSCore
+		\brief CodingAgentHost 的持久化设置。
+	*/
+
+	/*!
+		\fn YSSCore::YSSAgent::CodingAgentSettings::CodingAgentSettings(const YSSCore::YSSAgent::CodingAgentSettings& other)
+		\since YSS 0.19.0
+
+		复制构造函数，基于 \a other 创建一份独立副本。
+	*/
+	/*!
+		\fn YSSCore::YSSAgent::CodingAgentSettings::CodingAgentSettings(YSSCore::YSSAgent::CodingAgentSettings&& other) noexcept
+		\since YSS 0.19.0
+
+		移动构造函数，接管 \a other 的资源并将其置为空状态。
+	*/
+	/*!
+		\fn YSSCore::YSSAgent::CodingAgentSettings& YSSCore::YSSAgent::CodingAgentSettings::operator=(const YSSCore::YSSAgent::CodingAgentSettings& other)
+		\since YSS 0.19.0
+
+		复制赋值运算符。
+	*/
+	/*!
+		\fn YSSCore::YSSAgent::CodingAgentSettings& YSSCore::YSSAgent::CodingAgentSettings::operator=(YSSCore::YSSAgent::CodingAgentSettings&& other) noexcept
+		\since YSS 0.19.0
+
+		移动赋值运算符。
+	*/
+	/*!
+		\since YSS 0.19.0
+
+		构造一个默认的编码智能体设置对象。
+	*/
+	CodingAgentSettings::CodingAgentSettings() : d(new CodingAgentSettingsPrivate()) {
+	}
+
+	/*!
+		\since YSS 0.19.0
+
+		析构函数。
+	*/
+	CodingAgentSettings::~CodingAgentSettings() {
+		delete d;
+		d = nullptr;
+	}
+
+	VICopyable_Impl(CodingAgentSettings);
+	VIMoveable_Impl(CodingAgentSettings);
+
+	/*!
+		\since YSS 0.19.0
+
+		获取模型绑定列表。
+	*/
+	QList<ModelBinding>& CodingAgentSettings::getModels() { return d->Models; }
+	/*!
+		\since YSS 0.19.0
+
+		获取模型绑定列表。
+	*/
+	const QList<ModelBinding>& CodingAgentSettings::getModels() const { return d->Models; }
+	/*!
+		\since YSS 0.19.0
+
+		设置模型绑定列表。
+	*/
+	void CodingAgentSettings::setModels(const QList<ModelBinding>& models) { d->Models = models; }
+	/*!
+		\since YSS 0.19.0
+
+		获取复合模型列表。
+	*/
+	QList<CompositeModel>& CodingAgentSettings::getCompositeModels() { return d->CompositeModels; }
+	/*!
+		\since YSS 0.19.0
+
+		获取复合模型列表。
+	*/
+	const QList<CompositeModel>& CodingAgentSettings::getCompositeModels() const { return d->CompositeModels; }
+	/*!
+		\since YSS 0.19.0
+
+		设置复合模型列表。
+	*/
+	void CodingAgentSettings::setCompositeModels(const QList<CompositeModel>& compositeModels) { d->CompositeModels = compositeModels; }
+	/*!
+		\since YSS 0.19.0
+
+		获取主控模型 ID。
+	*/
+	QString& CodingAgentSettings::getLeadModelId() { return d->LeadModelId; }
+	/*!
+		\since YSS 0.19.0
+
+		获取主控模型 ID。
+	*/
+	const QString& CodingAgentSettings::getLeadModelId() const { return d->LeadModelId; }
+	/*!
+		\since YSS 0.19.0
+
+		设置主控模型 ID。
+	*/
+	void CodingAgentSettings::setLeadModelId(const QString& leadModelId) { d->LeadModelId = leadModelId; }
+	/*!
+		\since YSS 0.19.0
+
+		获取子智能体模型 ID。
+	*/
+	QString& CodingAgentSettings::getWorkerModelId() { return d->WorkerModelId; }
+	/*!
+		\since YSS 0.19.0
+
+		获取子智能体模型 ID。
+	*/
+	const QString& CodingAgentSettings::getWorkerModelId() const { return d->WorkerModelId; }
+	/*!
+		\since YSS 0.19.0
+
+		设置子智能体模型 ID。
+	*/
+	void CodingAgentSettings::setWorkerModelId(const QString& workerModelId) { d->WorkerModelId = workerModelId; }
+	/*!
+		\since YSS 0.19.0
+
+		获取图像生成模型 ID。
+	*/
+	QString& CodingAgentSettings::getImageModelId() { return d->ImageModelId; }
+	/*!
+		\since YSS 0.19.0
+
+		获取图像生成模型 ID。
+	*/
+	const QString& CodingAgentSettings::getImageModelId() const { return d->ImageModelId; }
+	/*!
+		\since YSS 0.19.0
+
+		设置图像生成模型 ID。
+	*/
+	void CodingAgentSettings::setImageModelId(const QString& imageModelId) { d->ImageModelId = imageModelId; }
+	/*!
+		\since YSS 0.19.0
+
+		获取工作区路径。
+	*/
+	QString& CodingAgentSettings::getWorkspacePath() { return d->WorkspacePath; }
+	/*!
+		\since YSS 0.19.0
+
+		获取工作区路径。
+	*/
+	const QString& CodingAgentSettings::getWorkspacePath() const { return d->WorkspacePath; }
+	/*!
+		\since YSS 0.19.0
+
+		设置工作区路径。
+	*/
+	void CodingAgentSettings::setWorkspacePath(const QString& workspacePath) { d->WorkspacePath = workspacePath; }
+	/*!
+		\since YSS 0.19.0
+
+		获取默认人格 ID。
+	*/
+	QString& CodingAgentSettings::getDefaultPersonaId() { return d->DefaultPersonaId; }
+	/*!
+		\since YSS 0.19.0
+
+		获取默认人格 ID。
+	*/
+	const QString& CodingAgentSettings::getDefaultPersonaId() const { return d->DefaultPersonaId; }
+	/*!
+		\since YSS 0.19.0
+
+		设置默认人格 ID。
+	*/
+	void CodingAgentSettings::setDefaultPersonaId(const QString& defaultPersonaId) { d->DefaultPersonaId = defaultPersonaId; }
+	/*!
+		\since YSS 0.19.0
+
+		获取人格配置列表。
+	*/
+	QList<PersonaProfile>& CodingAgentSettings::getPersonas() { return d->Personas; }
+	/*!
+		\since YSS 0.19.0
+
+		获取人格配置列表。
+	*/
+	const QList<PersonaProfile>& CodingAgentSettings::getPersonas() const { return d->Personas; }
+	/*!
+		\since YSS 0.19.0
+
+		设置人格配置列表。
+	*/
+	void CodingAgentSettings::setPersonas(const QList<PersonaProfile>& personas) { d->Personas = personas; }
+	/*!
+		\since YSS 0.19.0
+
+		获取技能列表。
+	*/
+	QList<SkillDefinition>& CodingAgentSettings::getSkills() { return d->Skills; }
+	/*!
+		\since YSS 0.19.0
+
+		获取技能列表。
+	*/
+	const QList<SkillDefinition>& CodingAgentSettings::getSkills() const { return d->Skills; }
+	/*!
+		\since YSS 0.19.0
+
+		设置技能列表。
+	*/
+	void CodingAgentSettings::setSkills(const QList<SkillDefinition>& skills) { d->Skills = skills; }
+	/*!
+		\since YSS 0.19.0
+
+		获取MCP 服务器配置列表。
+	*/
+	QList<McpServerConfig>& CodingAgentSettings::getMcpServers() { return d->McpServers; }
+	/*!
+		\since YSS 0.19.0
+
+		获取MCP 服务器配置列表。
+	*/
+	const QList<McpServerConfig>& CodingAgentSettings::getMcpServers() const { return d->McpServers; }
+	/*!
+		\since YSS 0.19.0
+
+		设置MCP 服务器配置列表。
+	*/
+	void CodingAgentSettings::setMcpServers(const QList<McpServerConfig>& mcpServers) { d->McpServers = mcpServers; }
+	/*!
+		\since YSS 0.19.0
+
+		获取禁用的工具 ID 列表。
+	*/
+	QStringList& CodingAgentSettings::getDisabledTools() { return d->DisabledTools; }
+	/*!
+		\since YSS 0.19.0
+
+		获取禁用的工具 ID 列表。
+	*/
+	const QStringList& CodingAgentSettings::getDisabledTools() const { return d->DisabledTools; }
+	/*!
+		\since YSS 0.19.0
+
+		设置禁用的工具 ID 列表。
+	*/
+	void CodingAgentSettings::setDisabledTools(const QStringList& disabledTools) { d->DisabledTools = disabledTools; }
+	/*!
+		\since YSS 0.19.0
+
+		获取工作区指令。
+	*/
+	QString& CodingAgentSettings::getWorkspaceInstructions() { return d->WorkspaceInstructions; }
+	/*!
+		\since YSS 0.19.0
+
+		获取工作区指令。
+	*/
+	const QString& CodingAgentSettings::getWorkspaceInstructions() const { return d->WorkspaceInstructions; }
+	/*!
+		\since YSS 0.19.0
+
+		设置工作区指令。
+	*/
+	void CodingAgentSettings::setWorkspaceInstructions(const QString& workspaceInstructions) { d->WorkspaceInstructions = workspaceInstructions; }
+	/*!
+		\since YSS 0.19.0
+
+		获取作者注记。
+	*/
+	QString& CodingAgentSettings::getAuthorNote() { return d->AuthorNote; }
+	/*!
+		\since YSS 0.19.0
+
+		获取作者注记。
+	*/
+	const QString& CodingAgentSettings::getAuthorNote() const { return d->AuthorNote; }
+	/*!
+		\since YSS 0.19.0
+
+		设置作者注记。
+	*/
+	void CodingAgentSettings::setAuthorNote(const QString& authorNote) { d->AuthorNote = authorNote; }
+	/*!
+		\since YSS 0.19.0
+
+		获取是否自动批准工具调用。
+	*/
+	bool& CodingAgentSettings::isAutoApprove() { return d->AutoApprove; }
+	/*!
+		\since YSS 0.19.0
+
+		获取是否自动批准工具调用。
+	*/
+	bool CodingAgentSettings::isAutoApprove() const { return d->AutoApprove; }
+	/*!
+		\since YSS 0.19.0
+
+		设置是否自动批准工具调用。
+	*/
+	void CodingAgentSettings::setAutoApprove(bool autoApprove) { d->AutoApprove = autoApprove; }
+	/*!
+		\since YSS 0.19.0
+
+		获取最大步数。
+	*/
+	qint32& CodingAgentSettings::getMaxSteps() { return d->MaxSteps; }
+	/*!
+		\since YSS 0.19.0
+
+		获取最大步数。
+	*/
+	qint32 CodingAgentSettings::getMaxSteps() const { return d->MaxSteps; }
+	/*!
+		\since YSS 0.19.0
+
+		设置最大步数。
+	*/
+	void CodingAgentSettings::setMaxSteps(qint32 maxSteps) { d->MaxSteps = maxSteps; }
+	/*!
+		\since YSS 0.19.0
+
+		获取最大工具调用次数。
+	*/
+	qint32& CodingAgentSettings::getMaxToolCalls() { return d->MaxToolCalls; }
+	/*!
+		\since YSS 0.19.0
+
+		获取最大工具调用次数。
+	*/
+	qint32 CodingAgentSettings::getMaxToolCalls() const { return d->MaxToolCalls; }
+	/*!
+		\since YSS 0.19.0
+
+		设置最大工具调用次数。
+	*/
+	void CodingAgentSettings::setMaxToolCalls(qint32 maxToolCalls) { d->MaxToolCalls = maxToolCalls; }
+	/*!
+		\since YSS 0.19.0
+
+		获取最大子智能体嵌套深度。
+	*/
+	qint32& CodingAgentSettings::getMaxSubagentDepth() { return d->MaxSubagentDepth; }
+	/*!
+		\since YSS 0.19.0
+
+		获取最大子智能体嵌套深度。
+	*/
+	qint32 CodingAgentSettings::getMaxSubagentDepth() const { return d->MaxSubagentDepth; }
+	/*!
+		\since YSS 0.19.0
+
+		设置最大子智能体嵌套深度。
+	*/
+	void CodingAgentSettings::setMaxSubagentDepth(qint32 maxSubagentDepth) { d->MaxSubagentDepth = maxSubagentDepth; }
+	/*!
+		\since YSS 0.19.0
+
+		获取保留的最近消息数。
+	*/
+	qint32& CodingAgentSettings::getKeepRecentMessages() { return d->KeepRecentMessages; }
+	/*!
+		\since YSS 0.19.0
+
+		获取保留的最近消息数。
+	*/
+	qint32 CodingAgentSettings::getKeepRecentMessages() const { return d->KeepRecentMessages; }
+	/*!
+		\since YSS 0.19.0
+
+		设置保留的最近消息数。
+	*/
+	void CodingAgentSettings::setKeepRecentMessages(qint32 keepRecentMessages) { d->KeepRecentMessages = keepRecentMessages; }
+	/*!
+		\since YSS 0.19.0
+
+		获取工具结果最大字符数。
+	*/
+	qint32& CodingAgentSettings::getMaxToolResultChars() { return d->MaxToolResultChars; }
+	/*!
+		\since YSS 0.19.0
+
+		获取工具结果最大字符数。
+	*/
+	qint32 CodingAgentSettings::getMaxToolResultChars() const { return d->MaxToolResultChars; }
+	/*!
+		\since YSS 0.19.0
+
+		设置工具结果最大字符数。
+	*/
+	void CodingAgentSettings::setMaxToolResultChars(qint32 maxToolResultChars) { d->MaxToolResultChars = maxToolResultChars; }
+
+	class ConversationItemPrivate {
+		friend class ConversationItem;
+	protected:
+		QString Id;
+		ConversationItem::Kind Kind = ConversationItem::Kind::Notice;
+		QString RunIdValue;
+		QString ParentRunId;
+		QString RelatedItemId;
+		qint32 Depth = 0;
+		QString ProfileId;
+		QString ModelDisplayName;
+		QString Content;
+		QList<ContentAttachment> Attachments;
+		bool Streaming = false;
+		bool IsSteer = false;
+		QString Code;
+		QString ToolCallId;
+		QString ToolName;
+		QJsonObject Arguments;
+		QString ToolStatus;
+		QString ToolSummary;
+		QString ToolDetail;
+		QString ToolProgress;
+		bool ToolOk = true;
+		QList<FileChange> Changes;
+		QString ApprovalId;
+		QString ApprovalDescription;
+		bool ApprovalResolved = false;
+		QString ApprovalDecision;
+		QString QuestionId;
+		QString QuestionHeader;
+		QString QuestionText;
+		QList<UserQuestionOption> QuestionOptions;
+		bool QuestionAllowMultiple = false;
+		bool QuestionResolved = false;
+		bool QuestionCancelled = false;
+		QString QuestionAnswer;
+		QString RouterModelDisplayName;
+		QString SelectedModelDisplayName;
+		QString RouteReason;
+		bool RouteFallback = false;
+	};
+
+
+	/*!
+		\class YSSCore::YSSAgent::ConversationItem
+		\inheaderfile YSSAgent/Host/CodingAgentHost.h
+		\since YSS 0.19.0
+		\inmodule YSSCore
+		\brief 会话中显示的一条对话条目。
+	*/
+
+/*!
+		\enum YSSCore::YSSAgent::ConversationItem::Kind
+		\since YSS 0.19.0
+		\inmodule YSSCore
+		\brief 会话条目的类型。
+	*/
+
+	/*!
+		\fn YSSCore::YSSAgent::ConversationItem::ConversationItem(const YSSCore::YSSAgent::ConversationItem& other)
+		\since YSS 0.19.0
+
+		复制构造函数，基于 \a other 创建一份独立副本。
+	*/
+	/*!
+		\fn YSSCore::YSSAgent::ConversationItem::ConversationItem(YSSCore::YSSAgent::ConversationItem&& other) noexcept
+		\since YSS 0.19.0
+
+		移动构造函数，接管 \a other 的资源并将其置为空状态。
+	*/
+	/*!
+		\fn YSSCore::YSSAgent::ConversationItem& YSSCore::YSSAgent::ConversationItem::operator=(const YSSCore::YSSAgent::ConversationItem& other)
+		\since YSS 0.19.0
+
+		复制赋值运算符。
+	*/
+	/*!
+		\fn YSSCore::YSSAgent::ConversationItem& YSSCore::YSSAgent::ConversationItem::operator=(YSSCore::YSSAgent::ConversationItem&& other) noexcept
+		\since YSS 0.19.0
+
+		移动赋值运算符。
+	*/
+	/*!
+		\since YSS 0.19.0
+
+		构造一个默认的会话条目对象。
+	*/
+	ConversationItem::ConversationItem() : d(new ConversationItemPrivate()) {
+	}
+
+	/*!
+		\since YSS 0.19.0
+
+		析构函数。
+	*/
+	ConversationItem::~ConversationItem() {
+		delete d;
+		d = nullptr;
+	}
+
+	VICopyable_Impl(ConversationItem);
+	VIMoveable_Impl(ConversationItem);
+
+	/*!
+		\since YSS 0.19.0
+
+		获取条目 ID。
+	*/
+	QString& ConversationItem::getId() { return d->Id; }
+	/*!
+		\since YSS 0.19.0
+
+		获取条目 ID。
+	*/
+	const QString& ConversationItem::getId() const { return d->Id; }
+	/*!
+		\since YSS 0.19.0
+
+		设置条目 ID。
+	*/
+	void ConversationItem::setId(const QString& id) { d->Id = id; }
+	/*!
+		\since YSS 0.19.0
+
+		获取条目类型。
+	*/
+	ConversationItem::Kind& ConversationItem::getKind() { return d->Kind; }
+	/*!
+		\since YSS 0.19.0
+
+		获取条目类型。
+	*/
+	ConversationItem::Kind ConversationItem::getKind() const { return d->Kind; }
+	/*!
+		\since YSS 0.19.0
+
+		设置条目类型。
+	*/
+	void ConversationItem::setKind(ConversationItem::Kind kind) { d->Kind = kind; }
+	/*!
+		\since YSS 0.19.0
+
+		获取所属运行 ID。
+	*/
+	QString& ConversationItem::getRunId() { return d->RunIdValue; }
+	/*!
+		\since YSS 0.19.0
+
+		获取所属运行 ID。
+	*/
+	const QString& ConversationItem::getRunId() const { return d->RunIdValue; }
+	/*!
+		\since YSS 0.19.0
+
+		设置所属运行 ID。
+	*/
+	void ConversationItem::setRunId(const QString& runId) { d->RunIdValue = runId; }
+	/*!
+		\since YSS 0.19.0
+
+		获取父运行 ID。
+	*/
+	QString& ConversationItem::getParentRunId() { return d->ParentRunId; }
+	/*!
+		\since YSS 0.19.0
+
+		获取父运行 ID。
+	*/
+	const QString& ConversationItem::getParentRunId() const { return d->ParentRunId; }
+	/*!
+		\since YSS 0.19.0
+
+		设置父运行 ID。
+	*/
+	void ConversationItem::setParentRunId(const QString& parentRunId) { d->ParentRunId = parentRunId; }
+	/*!
+		\since YSS 0.19.0
+
+		获取关联条目 ID。
+	*/
+	QString& ConversationItem::getRelatedItemId() { return d->RelatedItemId; }
+	/*!
+		\since YSS 0.19.0
+
+		获取关联条目 ID。
+	*/
+	const QString& ConversationItem::getRelatedItemId() const { return d->RelatedItemId; }
+	/*!
+		\since YSS 0.19.0
+
+		设置关联条目 ID。
+	*/
+	void ConversationItem::setRelatedItemId(const QString& relatedItemId) { d->RelatedItemId = relatedItemId; }
+	/*!
+		\since YSS 0.19.0
+
+		获取子智能体嵌套深度。
+	*/
+	qint32& ConversationItem::getDepth() { return d->Depth; }
+	/*!
+		\since YSS 0.19.0
+
+		获取子智能体嵌套深度。
+	*/
+	qint32 ConversationItem::getDepth() const { return d->Depth; }
+	/*!
+		\since YSS 0.19.0
+
+		设置子智能体嵌套深度。
+	*/
+	void ConversationItem::setDepth(qint32 depth) { d->Depth = depth; }
+	/*!
+		\since YSS 0.19.0
+
+		获取智能体配置 ID。
+	*/
+	QString& ConversationItem::getProfileId() { return d->ProfileId; }
+	/*!
+		\since YSS 0.19.0
+
+		获取智能体配置 ID。
+	*/
+	const QString& ConversationItem::getProfileId() const { return d->ProfileId; }
+	/*!
+		\since YSS 0.19.0
+
+		设置智能体配置 ID。
+	*/
+	void ConversationItem::setProfileId(const QString& profileId) { d->ProfileId = profileId; }
+	/*!
+		\since YSS 0.19.0
+
+		获取模型显示名称。
+	*/
+	QString& ConversationItem::getModelDisplayName() { return d->ModelDisplayName; }
+	/*!
+		\since YSS 0.19.0
+
+		获取模型显示名称。
+	*/
+	const QString& ConversationItem::getModelDisplayName() const { return d->ModelDisplayName; }
+	/*!
+		\since YSS 0.19.0
+
+		设置模型显示名称。
+	*/
+	void ConversationItem::setModelDisplayName(const QString& modelDisplayName) { d->ModelDisplayName = modelDisplayName; }
+	/*!
+		\since YSS 0.19.0
+
+		获取正文内容。
+	*/
+	QString& ConversationItem::getContent() { return d->Content; }
+	/*!
+		\since YSS 0.19.0
+
+		获取正文内容。
+	*/
+	const QString& ConversationItem::getContent() const { return d->Content; }
+	/*!
+		\since YSS 0.19.0
+
+		设置正文内容。
+	*/
+	void ConversationItem::setContent(const QString& content) { d->Content = content; }
+	/*!
+		\since YSS 0.19.0
+
+		获取内容附件列表。
+	*/
+	QList<ContentAttachment>& ConversationItem::getAttachments() { return d->Attachments; }
+	/*!
+		\since YSS 0.19.0
+
+		获取内容附件列表。
+	*/
+	const QList<ContentAttachment>& ConversationItem::getAttachments() const { return d->Attachments; }
+	/*!
+		\since YSS 0.19.0
+
+		设置内容附件列表。
+	*/
+	void ConversationItem::setAttachments(const QList<ContentAttachment>& attachments) { d->Attachments = attachments; }
+	/*!
+		\since YSS 0.19.0
+
+		获取是否仍在流式输出。
+	*/
+	bool& ConversationItem::isStreaming() { return d->Streaming; }
+	/*!
+		\since YSS 0.19.0
+
+		获取是否仍在流式输出。
+	*/
+	bool ConversationItem::isStreaming() const { return d->Streaming; }
+	/*!
+		\since YSS 0.19.0
+
+		设置是否仍在流式输出。
+	*/
+	void ConversationItem::setStreaming(bool streaming) { d->Streaming = streaming; }
+	/*!
+		\since YSS 0.19.0
+
+		获取是否为追加引导消息。
+	*/
+	bool& ConversationItem::isSteer() { return d->IsSteer; }
+	/*!
+		\since YSS 0.19.0
+
+		获取是否为追加引导消息。
+	*/
+	bool ConversationItem::isSteer() const { return d->IsSteer; }
+	/*!
+		\since YSS 0.19.0
+
+		设置是否为追加引导消息。
+	*/
+	void ConversationItem::setIsSteer(bool isSteer) { d->IsSteer = isSteer; }
+	/*!
+		\since YSS 0.19.0
+
+		获取错误码。
+	*/
+	QString& ConversationItem::getCode() { return d->Code; }
+	/*!
+		\since YSS 0.19.0
+
+		获取错误码。
+	*/
+	const QString& ConversationItem::getCode() const { return d->Code; }
+	/*!
+		\since YSS 0.19.0
+
+		设置错误码。
+	*/
+	void ConversationItem::setCode(const QString& code) { d->Code = code; }
+	/*!
+		\since YSS 0.19.0
+
+		获取工具调用 ID。
+	*/
+	QString& ConversationItem::getToolCallId() { return d->ToolCallId; }
+	/*!
+		\since YSS 0.19.0
+
+		获取工具调用 ID。
+	*/
+	const QString& ConversationItem::getToolCallId() const { return d->ToolCallId; }
+	/*!
+		\since YSS 0.19.0
+
+		设置工具调用 ID。
+	*/
+	void ConversationItem::setToolCallId(const QString& toolCallId) { d->ToolCallId = toolCallId; }
+	/*!
+		\since YSS 0.19.0
+
+		获取工具名称。
+	*/
+	QString& ConversationItem::getToolName() { return d->ToolName; }
+	/*!
+		\since YSS 0.19.0
+
+		获取工具名称。
+	*/
+	const QString& ConversationItem::getToolName() const { return d->ToolName; }
+	/*!
+		\since YSS 0.19.0
+
+		设置工具名称。
+	*/
+	void ConversationItem::setToolName(const QString& toolName) { d->ToolName = toolName; }
+	/*!
+		\since YSS 0.19.0
+
+		获取工具调用参数。
+	*/
+	QJsonObject& ConversationItem::getArguments() { return d->Arguments; }
+	/*!
+		\since YSS 0.19.0
+
+		获取工具调用参数。
+	*/
+	const QJsonObject& ConversationItem::getArguments() const { return d->Arguments; }
+	/*!
+		\since YSS 0.19.0
+
+		设置工具调用参数。
+	*/
+	void ConversationItem::setArguments(const QJsonObject& arguments) { d->Arguments = arguments; }
+	/*!
+		\since YSS 0.19.0
+
+		获取工具执行状态。
+	*/
+	QString& ConversationItem::getToolStatus() { return d->ToolStatus; }
+	/*!
+		\since YSS 0.19.0
+
+		获取工具执行状态。
+	*/
+	const QString& ConversationItem::getToolStatus() const { return d->ToolStatus; }
+	/*!
+		\since YSS 0.19.0
+
+		设置工具执行状态。
+	*/
+	void ConversationItem::setToolStatus(const QString& toolStatus) { d->ToolStatus = toolStatus; }
+	/*!
+		\since YSS 0.19.0
+
+		获取工具结果摘要。
+	*/
+	QString& ConversationItem::getToolSummary() { return d->ToolSummary; }
+	/*!
+		\since YSS 0.19.0
+
+		获取工具结果摘要。
+	*/
+	const QString& ConversationItem::getToolSummary() const { return d->ToolSummary; }
+	/*!
+		\since YSS 0.19.0
+
+		设置工具结果摘要。
+	*/
+	void ConversationItem::setToolSummary(const QString& toolSummary) { d->ToolSummary = toolSummary; }
+	/*!
+		\since YSS 0.19.0
+
+		获取工具结果详情。
+	*/
+	QString& ConversationItem::getToolDetail() { return d->ToolDetail; }
+	/*!
+		\since YSS 0.19.0
+
+		获取工具结果详情。
+	*/
+	const QString& ConversationItem::getToolDetail() const { return d->ToolDetail; }
+	/*!
+		\since YSS 0.19.0
+
+		设置工具结果详情。
+	*/
+	void ConversationItem::setToolDetail(const QString& toolDetail) { d->ToolDetail = toolDetail; }
+	/*!
+		\since YSS 0.19.0
+
+		获取工具执行进度。
+	*/
+	QString& ConversationItem::getToolProgress() { return d->ToolProgress; }
+	/*!
+		\since YSS 0.19.0
+
+		获取工具执行进度。
+	*/
+	const QString& ConversationItem::getToolProgress() const { return d->ToolProgress; }
+	/*!
+		\since YSS 0.19.0
+
+		设置工具执行进度。
+	*/
+	void ConversationItem::setToolProgress(const QString& toolProgress) { d->ToolProgress = toolProgress; }
+	/*!
+		\since YSS 0.19.0
+
+		获取工具是否执行成功。
+	*/
+	bool& ConversationItem::isToolOk() { return d->ToolOk; }
+	/*!
+		\since YSS 0.19.0
+
+		获取工具是否执行成功。
+	*/
+	bool ConversationItem::isToolOk() const { return d->ToolOk; }
+	/*!
+		\since YSS 0.19.0
+
+		设置工具是否执行成功。
+	*/
+	void ConversationItem::setToolOk(bool toolOk) { d->ToolOk = toolOk; }
+	/*!
+		\since YSS 0.19.0
+
+		获取文件变更列表。
+	*/
+	QList<FileChange>& ConversationItem::getChanges() { return d->Changes; }
+	/*!
+		\since YSS 0.19.0
+
+		获取文件变更列表。
+	*/
+	const QList<FileChange>& ConversationItem::getChanges() const { return d->Changes; }
+	/*!
+		\since YSS 0.19.0
+
+		设置文件变更列表。
+	*/
+	void ConversationItem::setChanges(const QList<FileChange>& changes) { d->Changes = changes; }
+	/*!
+		\since YSS 0.19.0
+
+		获取审批请求 ID。
+	*/
+	QString& ConversationItem::getApprovalId() { return d->ApprovalId; }
+	/*!
+		\since YSS 0.19.0
+
+		获取审批请求 ID。
+	*/
+	const QString& ConversationItem::getApprovalId() const { return d->ApprovalId; }
+	/*!
+		\since YSS 0.19.0
+
+		设置审批请求 ID。
+	*/
+	void ConversationItem::setApprovalId(const QString& approvalId) { d->ApprovalId = approvalId; }
+	/*!
+		\since YSS 0.19.0
+
+		获取审批说明。
+	*/
+	QString& ConversationItem::getApprovalDescription() { return d->ApprovalDescription; }
+	/*!
+		\since YSS 0.19.0
+
+		获取审批说明。
+	*/
+	const QString& ConversationItem::getApprovalDescription() const { return d->ApprovalDescription; }
+	/*!
+		\since YSS 0.19.0
+
+		设置审批说明。
+	*/
+	void ConversationItem::setApprovalDescription(const QString& approvalDescription) { d->ApprovalDescription = approvalDescription; }
+	/*!
+		\since YSS 0.19.0
+
+		获取审批是否已处理。
+	*/
+	bool& ConversationItem::isApprovalResolved() { return d->ApprovalResolved; }
+	/*!
+		\since YSS 0.19.0
+
+		获取审批是否已处理。
+	*/
+	bool ConversationItem::isApprovalResolved() const { return d->ApprovalResolved; }
+	/*!
+		\since YSS 0.19.0
+
+		设置审批是否已处理。
+	*/
+	void ConversationItem::setApprovalResolved(bool approvalResolved) { d->ApprovalResolved = approvalResolved; }
+	/*!
+		\since YSS 0.19.0
+
+		获取审批决定。
+	*/
+	QString& ConversationItem::getApprovalDecision() { return d->ApprovalDecision; }
+	/*!
+		\since YSS 0.19.0
+
+		获取审批决定。
+	*/
+	const QString& ConversationItem::getApprovalDecision() const { return d->ApprovalDecision; }
+	/*!
+		\since YSS 0.19.0
+
+		设置审批决定。
+	*/
+	void ConversationItem::setApprovalDecision(const QString& approvalDecision) { d->ApprovalDecision = approvalDecision; }
+	/*!
+		\since YSS 0.19.0
+
+		获取问题 ID。
+	*/
+	QString& ConversationItem::getQuestionId() { return d->QuestionId; }
+	/*!
+		\since YSS 0.19.0
+
+		获取问题 ID。
+	*/
+	const QString& ConversationItem::getQuestionId() const { return d->QuestionId; }
+	/*!
+		\since YSS 0.19.0
+
+		设置问题 ID。
+	*/
+	void ConversationItem::setQuestionId(const QString& questionId) { d->QuestionId = questionId; }
+	/*!
+		\since YSS 0.19.0
+
+		获取问题标题。
+	*/
+	QString& ConversationItem::getQuestionHeader() { return d->QuestionHeader; }
+	/*!
+		\since YSS 0.19.0
+
+		获取问题标题。
+	*/
+	const QString& ConversationItem::getQuestionHeader() const { return d->QuestionHeader; }
+	/*!
+		\since YSS 0.19.0
+
+		设置问题标题。
+	*/
+	void ConversationItem::setQuestionHeader(const QString& questionHeader) { d->QuestionHeader = questionHeader; }
+	/*!
+		\since YSS 0.19.0
+
+		获取问题正文。
+	*/
+	QString& ConversationItem::getQuestionText() { return d->QuestionText; }
+	/*!
+		\since YSS 0.19.0
+
+		获取问题正文。
+	*/
+	const QString& ConversationItem::getQuestionText() const { return d->QuestionText; }
+	/*!
+		\since YSS 0.19.0
+
+		设置问题正文。
+	*/
+	void ConversationItem::setQuestionText(const QString& questionText) { d->QuestionText = questionText; }
+	/*!
+		\since YSS 0.19.0
+
+		获取问题选项列表。
+	*/
+	QList<UserQuestionOption>& ConversationItem::getQuestionOptions() { return d->QuestionOptions; }
+	/*!
+		\since YSS 0.19.0
+
+		获取问题选项列表。
+	*/
+	const QList<UserQuestionOption>& ConversationItem::getQuestionOptions() const { return d->QuestionOptions; }
+	/*!
+		\since YSS 0.19.0
+
+		设置问题选项列表。
+	*/
+	void ConversationItem::setQuestionOptions(const QList<UserQuestionOption>& questionOptions) { d->QuestionOptions = questionOptions; }
+	/*!
+		\since YSS 0.19.0
+
+		获取问题是否允许多选。
+	*/
+	bool& ConversationItem::isQuestionAllowMultiple() { return d->QuestionAllowMultiple; }
+	/*!
+		\since YSS 0.19.0
+
+		获取问题是否允许多选。
+	*/
+	bool ConversationItem::isQuestionAllowMultiple() const { return d->QuestionAllowMultiple; }
+	/*!
+		\since YSS 0.19.0
+
+		设置问题是否允许多选。
+	*/
+	void ConversationItem::setQuestionAllowMultiple(bool questionAllowMultiple) { d->QuestionAllowMultiple = questionAllowMultiple; }
+	/*!
+		\since YSS 0.19.0
+
+		获取问题是否已回答。
+	*/
+	bool& ConversationItem::isQuestionResolved() { return d->QuestionResolved; }
+	/*!
+		\since YSS 0.19.0
+
+		获取问题是否已回答。
+	*/
+	bool ConversationItem::isQuestionResolved() const { return d->QuestionResolved; }
+	/*!
+		\since YSS 0.19.0
+
+		设置问题是否已回答。
+	*/
+	void ConversationItem::setQuestionResolved(bool questionResolved) { d->QuestionResolved = questionResolved; }
+	/*!
+		\since YSS 0.19.0
+
+		获取问题是否被取消。
+	*/
+	bool& ConversationItem::isQuestionCancelled() { return d->QuestionCancelled; }
+	/*!
+		\since YSS 0.19.0
+
+		获取问题是否被取消。
+	*/
+	bool ConversationItem::isQuestionCancelled() const { return d->QuestionCancelled; }
+	/*!
+		\since YSS 0.19.0
+
+		设置问题是否被取消。
+	*/
+	void ConversationItem::setQuestionCancelled(bool questionCancelled) { d->QuestionCancelled = questionCancelled; }
+	/*!
+		\since YSS 0.19.0
+
+		获取问题回答。
+	*/
+	QString& ConversationItem::getQuestionAnswer() { return d->QuestionAnswer; }
+	/*!
+		\since YSS 0.19.0
+
+		获取问题回答。
+	*/
+	const QString& ConversationItem::getQuestionAnswer() const { return d->QuestionAnswer; }
+	/*!
+		\since YSS 0.19.0
+
+		设置问题回答。
+	*/
+	void ConversationItem::setQuestionAnswer(const QString& questionAnswer) { d->QuestionAnswer = questionAnswer; }
+	/*!
+		\since YSS 0.19.0
+
+		获取路由模型显示名称。
+	*/
+	QString& ConversationItem::getRouterModelDisplayName() { return d->RouterModelDisplayName; }
+	/*!
+		\since YSS 0.19.0
+
+		获取路由模型显示名称。
+	*/
+	const QString& ConversationItem::getRouterModelDisplayName() const { return d->RouterModelDisplayName; }
+	/*!
+		\since YSS 0.19.0
+
+		设置路由模型显示名称。
+	*/
+	void ConversationItem::setRouterModelDisplayName(const QString& routerModelDisplayName) { d->RouterModelDisplayName = routerModelDisplayName; }
+	/*!
+		\since YSS 0.19.0
+
+		获取选中模型显示名称。
+	*/
+	QString& ConversationItem::getSelectedModelDisplayName() { return d->SelectedModelDisplayName; }
+	/*!
+		\since YSS 0.19.0
+
+		获取选中模型显示名称。
+	*/
+	const QString& ConversationItem::getSelectedModelDisplayName() const { return d->SelectedModelDisplayName; }
+	/*!
+		\since YSS 0.19.0
+
+		设置选中模型显示名称。
+	*/
+	void ConversationItem::setSelectedModelDisplayName(const QString& selectedModelDisplayName) { d->SelectedModelDisplayName = selectedModelDisplayName; }
+	/*!
+		\since YSS 0.19.0
+
+		获取路由理由。
+	*/
+	QString& ConversationItem::getRouteReason() { return d->RouteReason; }
+	/*!
+		\since YSS 0.19.0
+
+		获取路由理由。
+	*/
+	const QString& ConversationItem::getRouteReason() const { return d->RouteReason; }
+	/*!
+		\since YSS 0.19.0
+
+		设置路由理由。
+	*/
+	void ConversationItem::setRouteReason(const QString& routeReason) { d->RouteReason = routeReason; }
+	/*!
+		\since YSS 0.19.0
+
+		获取是否回退到默认路由。
+	*/
+	bool& ConversationItem::isRouteFallback() { return d->RouteFallback; }
+	/*!
+		\since YSS 0.19.0
+
+		获取是否回退到默认路由。
+	*/
+	bool ConversationItem::isRouteFallback() const { return d->RouteFallback; }
+	/*!
+		\since YSS 0.19.0
+
+		设置是否回退到默认路由。
+	*/
+	void ConversationItem::setRouteFallback(bool routeFallback) { d->RouteFallback = routeFallback; }
+
+	/*!
+		\since YSS 0.19.0
+
+		判断工具调用是否已进入终态。
+	*/
+	bool ConversationItem::isTerminalToolStatus() const {
+		return d->ToolStatus == QStringLiteral("ok") || d->ToolStatus == QStringLiteral("failed")
+			|| d->ToolStatus == QStringLiteral("denied") || d->ToolStatus == QStringLiteral("interrupted");
+	}
+
+	class CodingAgentConversationPrivate {
+		friend class CodingAgentConversation;
+	protected:
+		QString Id;
+		QString Title = QStringLiteral("New Chat");
+		bool HasCustomTitle = false;
+		qint64 CreatedAtMs = 0;
+		qint64 UpdatedAtMs = 0;
+		QString PersonaId = QStringLiteral("default-coder");
+		QString ProfileId = QStringLiteral("lead");
+		QJsonObject SessionSnapshot;
+		QList<ConversationItem> Items;
+		QString ActiveRunId;
+		QString Status = QStringLiteral("idle");
+		qint32 Steps = 0;
+		TokenUsage LastUsage;
+		TokenUsage TotalUsage;
+		qint64 RunStartedAtMs = 0;
+		qint64 LastRunDurationMs = 0;
+		double LiveOutputTokens = 0.0;
+	};
+
+
+	/*!
+		\class YSSCore::YSSAgent::CodingAgentConversation
+		\inheaderfile YSSAgent/Host/CodingAgentHost.h
+		\since YSS 0.19.0
+		\inmodule YSSCore
+		\brief 一个智能体会话的完整状态。
+	*/
+
+	/*!
+		\fn YSSCore::YSSAgent::CodingAgentConversation::CodingAgentConversation(const YSSCore::YSSAgent::CodingAgentConversation& other)
+		\since YSS 0.19.0
+
+		复制构造函数，基于 \a other 创建一份独立副本。
+	*/
+	/*!
+		\fn YSSCore::YSSAgent::CodingAgentConversation::CodingAgentConversation(YSSCore::YSSAgent::CodingAgentConversation&& other) noexcept
+		\since YSS 0.19.0
+
+		移动构造函数，接管 \a other 的资源并将其置为空状态。
+	*/
+	/*!
+		\fn YSSCore::YSSAgent::CodingAgentConversation& YSSCore::YSSAgent::CodingAgentConversation::operator=(const YSSCore::YSSAgent::CodingAgentConversation& other)
+		\since YSS 0.19.0
+
+		复制赋值运算符。
+	*/
+	/*!
+		\fn YSSCore::YSSAgent::CodingAgentConversation& YSSCore::YSSAgent::CodingAgentConversation::operator=(YSSCore::YSSAgent::CodingAgentConversation&& other) noexcept
+		\since YSS 0.19.0
+
+		移动赋值运算符。
+	*/
+	/*!
+		\since YSS 0.19.0
+
+		构造一个默认的会话对象。
+	*/
+	CodingAgentConversation::CodingAgentConversation() : d(new CodingAgentConversationPrivate()) {
+	}
+
+	/*!
+		\since YSS 0.19.0
+
+		析构函数。
+	*/
+	CodingAgentConversation::~CodingAgentConversation() {
+		delete d;
+		d = nullptr;
+	}
+
+	VICopyable_Impl(CodingAgentConversation);
+	VIMoveable_Impl(CodingAgentConversation);
+
+	/*!
+		\since YSS 0.19.0
+
+		获取会话 ID。
+	*/
+	QString& CodingAgentConversation::getId() { return d->Id; }
+	/*!
+		\since YSS 0.19.0
+
+		获取会话 ID。
+	*/
+	const QString& CodingAgentConversation::getId() const { return d->Id; }
+	/*!
+		\since YSS 0.19.0
+
+		设置会话 ID。
+	*/
+	void CodingAgentConversation::setId(const QString& id) { d->Id = id; }
+	/*!
+		\since YSS 0.19.0
+
+		获取会话标题。
+	*/
+	QString& CodingAgentConversation::getTitle() { return d->Title; }
+	/*!
+		\since YSS 0.19.0
+
+		获取会话标题。
+	*/
+	const QString& CodingAgentConversation::getTitle() const { return d->Title; }
+	/*!
+		\since YSS 0.19.0
+
+		设置会话标题。
+	*/
+	void CodingAgentConversation::setTitle(const QString& title) { d->Title = title; }
+	/*!
+		\since YSS 0.19.0
+
+		获取是否使用自定义标题。
+	*/
+	bool& CodingAgentConversation::hasCustomTitle() { return d->HasCustomTitle; }
+	/*!
+		\since YSS 0.19.0
+
+		获取是否使用自定义标题。
+	*/
+	bool CodingAgentConversation::hasCustomTitle() const { return d->HasCustomTitle; }
+	/*!
+		\since YSS 0.19.0
+
+		设置是否使用自定义标题。
+	*/
+	void CodingAgentConversation::setHasCustomTitle(bool hasCustomTitle) { d->HasCustomTitle = hasCustomTitle; }
+	/*!
+		\since YSS 0.19.0
+
+		获取创建时间（毫秒时间戳）。
+	*/
+	qint64& CodingAgentConversation::getCreatedAtMs() { return d->CreatedAtMs; }
+	/*!
+		\since YSS 0.19.0
+
+		获取创建时间（毫秒时间戳）。
+	*/
+	qint64 CodingAgentConversation::getCreatedAtMs() const { return d->CreatedAtMs; }
+	/*!
+		\since YSS 0.19.0
+
+		设置创建时间（毫秒时间戳）。
+	*/
+	void CodingAgentConversation::setCreatedAtMs(qint64 createdAtMs) { d->CreatedAtMs = createdAtMs; }
+	/*!
+		\since YSS 0.19.0
+
+		获取最近更新时间（毫秒时间戳）。
+	*/
+	qint64& CodingAgentConversation::getUpdatedAtMs() { return d->UpdatedAtMs; }
+	/*!
+		\since YSS 0.19.0
+
+		获取最近更新时间（毫秒时间戳）。
+	*/
+	qint64 CodingAgentConversation::getUpdatedAtMs() const { return d->UpdatedAtMs; }
+	/*!
+		\since YSS 0.19.0
+
+		设置最近更新时间（毫秒时间戳）。
+	*/
+	void CodingAgentConversation::setUpdatedAtMs(qint64 updatedAtMs) { d->UpdatedAtMs = updatedAtMs; }
+	/*!
+		\since YSS 0.19.0
+
+		获取人格 ID。
+	*/
+	QString& CodingAgentConversation::getPersonaId() { return d->PersonaId; }
+	/*!
+		\since YSS 0.19.0
+
+		获取人格 ID。
+	*/
+	const QString& CodingAgentConversation::getPersonaId() const { return d->PersonaId; }
+	/*!
+		\since YSS 0.19.0
+
+		设置人格 ID。
+	*/
+	void CodingAgentConversation::setPersonaId(const QString& personaId) { d->PersonaId = personaId; }
+	/*!
+		\since YSS 0.19.0
+
+		获取智能体配置 ID。
+	*/
+	QString& CodingAgentConversation::getProfileId() { return d->ProfileId; }
+	/*!
+		\since YSS 0.19.0
+
+		获取智能体配置 ID。
+	*/
+	const QString& CodingAgentConversation::getProfileId() const { return d->ProfileId; }
+	/*!
+		\since YSS 0.19.0
+
+		设置智能体配置 ID。
+	*/
+	void CodingAgentConversation::setProfileId(const QString& profileId) { d->ProfileId = profileId; }
+	/*!
+		\since YSS 0.19.0
+
+		获取会话快照。
+	*/
+	QJsonObject& CodingAgentConversation::getSessionSnapshot() { return d->SessionSnapshot; }
+	/*!
+		\since YSS 0.19.0
+
+		获取会话快照。
+	*/
+	const QJsonObject& CodingAgentConversation::getSessionSnapshot() const { return d->SessionSnapshot; }
+	/*!
+		\since YSS 0.19.0
+
+		设置会话快照。
+	*/
+	void CodingAgentConversation::setSessionSnapshot(const QJsonObject& sessionSnapshot) { d->SessionSnapshot = sessionSnapshot; }
+	/*!
+		\since YSS 0.19.0
+
+		获取对话条目列表。
+	*/
+	QList<ConversationItem>& CodingAgentConversation::getItems() { return d->Items; }
+	/*!
+		\since YSS 0.19.0
+
+		获取对话条目列表。
+	*/
+	const QList<ConversationItem>& CodingAgentConversation::getItems() const { return d->Items; }
+	/*!
+		\since YSS 0.19.0
+
+		设置对话条目列表。
+	*/
+	void CodingAgentConversation::setItems(const QList<ConversationItem>& items) { d->Items = items; }
+	/*!
+		\since YSS 0.19.0
+
+		获取当前运行 ID。
+	*/
+	QString& CodingAgentConversation::getActiveRunId() { return d->ActiveRunId; }
+	/*!
+		\since YSS 0.19.0
+
+		获取当前运行 ID。
+	*/
+	const QString& CodingAgentConversation::getActiveRunId() const { return d->ActiveRunId; }
+	/*!
+		\since YSS 0.19.0
+
+		设置当前运行 ID。
+	*/
+	void CodingAgentConversation::setActiveRunId(const QString& activeRunId) { d->ActiveRunId = activeRunId; }
+	/*!
+		\since YSS 0.19.0
+
+		获取会话状态。
+	*/
+	QString& CodingAgentConversation::getStatus() { return d->Status; }
+	/*!
+		\since YSS 0.19.0
+
+		获取会话状态。
+	*/
+	const QString& CodingAgentConversation::getStatus() const { return d->Status; }
+	/*!
+		\since YSS 0.19.0
+
+		设置会话状态。
+	*/
+	void CodingAgentConversation::setStatus(const QString& status) { d->Status = status; }
+	/*!
+		\since YSS 0.19.0
+
+		获取累计步数。
+	*/
+	qint32& CodingAgentConversation::getSteps() { return d->Steps; }
+	/*!
+		\since YSS 0.19.0
+
+		获取累计步数。
+	*/
+	qint32 CodingAgentConversation::getSteps() const { return d->Steps; }
+	/*!
+		\since YSS 0.19.0
+
+		设置累计步数。
+	*/
+	void CodingAgentConversation::setSteps(qint32 steps) { d->Steps = steps; }
+	/*!
+		\since YSS 0.19.0
+
+		获取最近一次用量的 Token 统计。
+	*/
+	TokenUsage& CodingAgentConversation::getLastUsage() { return d->LastUsage; }
+	/*!
+		\since YSS 0.19.0
+
+		获取最近一次用量的 Token 统计。
+	*/
+	const TokenUsage& CodingAgentConversation::getLastUsage() const { return d->LastUsage; }
+	/*!
+		\since YSS 0.19.0
+
+		设置最近一次用量的 Token 统计。
+	*/
+	void CodingAgentConversation::setLastUsage(const TokenUsage& lastUsage) { d->LastUsage = lastUsage; }
+	/*!
+		\since YSS 0.19.0
+
+		获取累计 Token 用量。
+	*/
+	TokenUsage& CodingAgentConversation::getTotalUsage() { return d->TotalUsage; }
+	/*!
+		\since YSS 0.19.0
+
+		获取累计 Token 用量。
+	*/
+	const TokenUsage& CodingAgentConversation::getTotalUsage() const { return d->TotalUsage; }
+	/*!
+		\since YSS 0.19.0
+
+		设置累计 Token 用量。
+	*/
+	void CodingAgentConversation::setTotalUsage(const TokenUsage& totalUsage) { d->TotalUsage = totalUsage; }
+	/*!
+		\since YSS 0.19.0
+
+		获取当前运行开始时间（毫秒时间戳）。
+	*/
+	qint64& CodingAgentConversation::getRunStartedAtMs() { return d->RunStartedAtMs; }
+	/*!
+		\since YSS 0.19.0
+
+		获取当前运行开始时间（毫秒时间戳）。
+	*/
+	qint64 CodingAgentConversation::getRunStartedAtMs() const { return d->RunStartedAtMs; }
+	/*!
+		\since YSS 0.19.0
+
+		设置当前运行开始时间（毫秒时间戳）。
+	*/
+	void CodingAgentConversation::setRunStartedAtMs(qint64 runStartedAtMs) { d->RunStartedAtMs = runStartedAtMs; }
+	/*!
+		\since YSS 0.19.0
+
+		获取最近一次运行耗时（毫秒）。
+	*/
+	qint64& CodingAgentConversation::getLastRunDurationMs() { return d->LastRunDurationMs; }
+	/*!
+		\since YSS 0.19.0
+
+		获取最近一次运行耗时（毫秒）。
+	*/
+	qint64 CodingAgentConversation::getLastRunDurationMs() const { return d->LastRunDurationMs; }
+	/*!
+		\since YSS 0.19.0
+
+		设置最近一次运行耗时（毫秒）。
+	*/
+	void CodingAgentConversation::setLastRunDurationMs(qint64 lastRunDurationMs) { d->LastRunDurationMs = lastRunDurationMs; }
+	/*!
+		\since YSS 0.19.0
+
+		获取实时输出 Token 数。
+	*/
+	double& CodingAgentConversation::getLiveOutputTokens() { return d->LiveOutputTokens; }
+	/*!
+		\since YSS 0.19.0
+
+		获取实时输出 Token 数。
+	*/
+	double CodingAgentConversation::getLiveOutputTokens() const { return d->LiveOutputTokens; }
+	/*!
+		\since YSS 0.19.0
+
+		设置实时输出 Token 数。
+	*/
+	void CodingAgentConversation::setLiveOutputTokens(double liveOutputTokens) { d->LiveOutputTokens = liveOutputTokens; }
+
+
 	class CodingAgentHostPrivate {
-	public:
+		friend class CodingAgentHost;
+	protected:
 		CodingAgentHost* q = nullptr;
 		AgentRuntime* Runtime = nullptr;
 		QString DataDir;
@@ -667,15 +2297,15 @@ namespace YSSCore::YSSAgent {
 		QSet<QString> PendingRewinds;
 
 		struct RunCheckpointEntry {
-			QString path;
-			bool exists = false;
-			QByteArray content;
+			QString Path;
+			bool Exists = false;
+			QByteArray Content;
 		};
 
 		struct RestoreOperation {
-			bool remove = false;
-			QString path;
-			QByteArray content;
+			bool Remove = false;
+			QString Path;
+			QByteArray Content;
 		};
 
 		YSSCore::General::YSSURI ProjectWorkspaceUri;
@@ -698,7 +2328,7 @@ namespace YSSCore::YSSAgent {
 
 		CodingAgentConversation* findConversation(const QString& id) {
 			for (CodingAgentConversation& conversation : Conversations) {
-				if (conversation.id == id) {
+				if (conversation.getId() == id) {
 					return &conversation;
 				}
 			}
@@ -707,7 +2337,7 @@ namespace YSSCore::YSSAgent {
 
 		const CodingAgentConversation* findConversation(const QString& id) const {
 			for (const CodingAgentConversation& conversation : Conversations) {
-				if (conversation.id == id) {
+				if (conversation.getId() == id) {
 					return &conversation;
 				}
 			}
@@ -731,28 +2361,28 @@ namespace YSSCore::YSSAgent {
 		}
 
 		bool saveRunCheckpoint(const QString& conversationId, const QString& runId, const QList<FileChange>& changes) {
-			if (!Runtime || Runtime->workspace(QStringLiteral("current")) == nullptr) {
+			if (!Runtime || Runtime->getWorkspace(QStringLiteral("current")) == nullptr) {
 				return false;
 			}
 			const QString dir = runCheckpointDir(conversationId, runId);
 			if (dir.isEmpty()) {
 				return false;
 			}
-			const WorkspaceSnapshot baseline = Runtime->runBaselineSnapshot(runId);
+			const WorkspaceSnapshot baseline = Runtime->getRunBaselineSnapshot(runId);
 			QSet<QString> affected;
 			for (const FileChange& change : changes) {
-				for (const QString& rawPath : { change.path, change.oldPath }) {
+				for (const QString& rawPath : { change.getPath(), change.getOldPath() }) {
 					if (rawPath.trimmed().isEmpty()) {
 						continue;
 					}
-					const QString path = normalizeRelativePath(rawPath);
-					if (path.isEmpty() || isAgentMetadataPath(path) || !isSafeRelativePath(path)) {
+					const QString path = Workspace::normalizeRelativePath(rawPath);
+					if (path.isEmpty() || isAgentMetadataPath(path) || !Workspace::isSafeRelativePath(path)) {
 						continue;
 					}
 					affected.insert(path);
 				}
 			}
-			if (!affected.isEmpty() && baseline.id.isEmpty()) {
+			if (!affected.isEmpty() && baseline.getId().isEmpty()) {
 				return false;
 			}
 			if (!QDir().mkpath(dir)) {
@@ -766,11 +2396,11 @@ namespace YSSCore::YSSAgent {
 			for (const QString& path : paths) {
 				QJsonObject entry;
 				entry.insert(QStringLiteral("path"), path);
-				const bool exists = baseline.files.contains(path) && !baseline.files.value(path).isDirectory;
+				const bool exists = baseline.getFiles().contains(path) && !baseline.getFiles().value(path).isDirectory();
 				entry.insert(QStringLiteral("exists"), exists);
 				if (exists) {
-					const FileState state = baseline.files.value(path);
-					if (!state.hasContent) {
+					const FileState state = baseline.getFiles().value(path);
+					if (!state.hasContent()) {
 						return false;
 					}
 					if (!QDir().mkpath(filesDir)) {
@@ -779,7 +2409,7 @@ namespace YSSCore::YSSAgent {
 					const QString backupName = QString::number(fileIndex++) + QStringLiteral(".bin");
 					QSaveFile backup(QDir(filesDir).filePath(backupName));
 					if (!backup.open(QIODevice::WriteOnly | QIODevice::Truncate)
-						|| backup.write(state.content) != state.content.size() || !backup.commit()) {
+						|| backup.write(state.getContent()) != state.getContent().size() || !backup.commit()) {
 						return false;
 					}
 					entry.insert(QStringLiteral("file"), backupName);
@@ -823,14 +2453,14 @@ namespace YSSCore::YSSAgent {
 			for (const QJsonValue& value : array) {
 				const QJsonObject object = value.toObject();
 				const QString rawPath = object.value(QStringLiteral("path")).toString();
-				const QString path = normalizeRelativePath(rawPath);
-				if (path.isEmpty() || isAgentMetadataPath(path) || !isSafeRelativePath(path)) {
+				const QString path = Workspace::normalizeRelativePath(rawPath);
+				if (path.isEmpty() || isAgentMetadataPath(path) || !Workspace::isSafeRelativePath(path)) {
 					return false;
 				}
 				RunCheckpointEntry entry;
-				entry.path = path;
-				entry.exists = object.value(QStringLiteral("exists")).toBool(false);
-				if (entry.exists) {
+				entry.Path = path;
+				entry.Exists = object.value(QStringLiteral("exists")).toBool(false);
+				if (entry.Exists) {
 					const QString backupName = object.value(QStringLiteral("file")).toString();
 					if (backupName.isEmpty() || backupName.contains(QLatin1Char('/'))
 						|| backupName.contains(QLatin1Char('\\')) || backupName == QStringLiteral("..")) {
@@ -840,7 +2470,7 @@ namespace YSSCore::YSSAgent {
 					if (!backup.open(QIODevice::ReadOnly)) {
 						return false;
 					}
-					entry.content = backup.readAll();
+					entry.Content = backup.readAll();
 				}
 				if (entries != nullptr) {
 					entries->append(entry);
@@ -852,7 +2482,7 @@ namespace YSSCore::YSSAgent {
 		void restoreCheckpointOperations(const QList<RestoreOperation>& operations,
 			std::function<void(bool ok, const AgentError& error)> callback) {
 			std::shared_ptr<Workspace> workspace = Runtime != nullptr
-				? Runtime->workspace(QStringLiteral("current")) : nullptr;
+				? Runtime->getWorkspace(QStringLiteral("current")) : nullptr;
 			if (!workspace) {
 				callback(false, AgentError::make(QStringLiteral("workspace_unavailable"),
 					QStringLiteral("Workspace is unavailable")));
@@ -871,17 +2501,17 @@ namespace YSSCore::YSSAgent {
 				}
 				const RestoreOperation operation = operations.at((*index)++);
 				auto done = [index, step, callback](bool ok, const AgentError& error) {
-					if (!ok && error.code != QStringLiteral("not_found")) {
+					if (!ok && error.getCode() != QStringLiteral("not_found")) {
 						callback(false, error);
 						return;
 					}
 					(*step)();
 				};
-				if (operation.remove) {
-					workspace->deleteFile(operation.path, false, done);
+				if (operation.Remove) {
+					workspace->deleteFile(operation.Path, false, done);
 				}
 				else {
-					workspace->writeFile(operation.path, operation.content, done);
+					workspace->writeFile(operation.Path, operation.Content, done);
 				}
 			};
 			(*step)();
@@ -890,10 +2520,10 @@ namespace YSSCore::YSSAgent {
 		void sortConversations() {
 			std::stable_sort(Conversations.begin(), Conversations.end(), [](const CodingAgentConversation& left,
 				const CodingAgentConversation& right) {
-				if (left.updatedAtMs != right.updatedAtMs) {
-					return left.updatedAtMs > right.updatedAtMs;
+				if (left.getUpdatedAtMs() != right.getUpdatedAtMs()) {
+					return left.getUpdatedAtMs() > right.getUpdatedAtMs();
 				}
-				return left.createdAtMs > right.createdAtMs;
+				return left.getCreatedAtMs() > right.getCreatedAtMs();
 			});
 		}
 
@@ -912,13 +2542,13 @@ namespace YSSCore::YSSAgent {
 
 		bool saveConversation(const CodingAgentConversation& conversation) const {
 			if (ConversationDirectory.isEmpty() || ConversationWorkspaceRoot.isEmpty()
-				|| !QDir(ConversationWorkspaceRoot).exists() || !isValidConversationIndex(conversation.id)) {
+				|| !QDir(ConversationWorkspaceRoot).exists() || !isValidConversationIndex(conversation.getId())) {
 				return false;
 			}
 			if (!QDir().mkpath(ConversationDirectory)) {
 				return false;
 			}
-			const QString folderPath = QDir(ConversationDirectory).filePath(conversation.id);
+			const QString folderPath = QDir(ConversationDirectory).filePath(conversation.getId());
 			if (!QDir().mkpath(folderPath)) {
 				return false;
 			}
@@ -950,7 +2580,7 @@ namespace YSSCore::YSSAgent {
 		void syncConversationStore() {
 			QString targetRoot;
 			QString targetDirectory;
-			const YSSCore::General::YSSURI uri = q->resolvedWorkspaceUri();
+			const YSSCore::General::YSSURI uri = q->getResolvedWorkspaceUri();
 			if (uri.isValid() && uri.isLocal()) {
 				const QString root = QDir::cleanPath(QDir(uri.getLocalPath()).absolutePath());
 				if (!root.isEmpty() && QDir(root).exists()) {
@@ -964,13 +2594,13 @@ namespace YSSCore::YSSAgent {
 			const QSet<QString> oldIds = [this]() {
 				QSet<QString> ids;
 				for (const CodingAgentConversation& conversation : Conversations) {
-					ids.insert(conversation.id);
+					ids.insert(conversation.getId());
 				}
 				return ids;
 			}();
 			for (CodingAgentConversation& conversation : Conversations) {
-				if (!conversation.activeRunId.isEmpty() && Runtime->isRunActive(conversation.activeRunId)) {
-					Runtime->cancelRun(conversation.activeRunId);
+				if (!conversation.getActiveRunId().isEmpty() && Runtime->isRunActive(conversation.getActiveRunId())) {
+					Runtime->cancelRun(conversation.getActiveRunId());
 				}
 			}
 			if (!Conversations.isEmpty()) {
@@ -1011,14 +2641,14 @@ namespace YSSCore::YSSAgent {
 		}
 
 		void applyWorkspace() {
-			const YSSCore::General::YSSURI uri = q->resolvedWorkspaceUri();
+			const YSSCore::General::YSSURI uri = q->getResolvedWorkspaceUri();
 			bool usable = uri.isValid();
 			if (usable && uri.isLocal()) {
 				usable = QDir(uri.getLocalPath()).exists();
 			}
 			if (usable) {
 				auto workspace = std::make_shared<UfsWorkspace>(uri);
-				QSet<QString> ignored = workspace->ignoredDirectoryNames();
+				QSet<QString> ignored = workspace->getIgnoredDirectoryNames();
 				ignored.insert(QStringLiteral(".yss"));
 				ignored.insert(QStringLiteral(".yss-agent"));
 				workspace->setIgnoredDirectoryNames(ignored);
@@ -1031,8 +2661,8 @@ namespace YSSCore::YSSAgent {
 
 		void applySkills() {
 			QSet<QString> desired;
-			for (const SkillDefinition& skill : Settings.skills) {
-				const QString id = skill.id.trimmed().isEmpty() ? skill.name.trimmed() : skill.id.trimmed();
+			for (const SkillDefinition& skill : Settings.getSkills()) {
+				const QString id = skill.getId().trimmed().isEmpty() ? skill.getName().trimmed() : skill.getId().trimmed();
 				if (id.isEmpty()) {
 					continue;
 				}
@@ -1050,10 +2680,10 @@ namespace YSSCore::YSSAgent {
 		void autoApprovePending(bool all) {
 			QList<QPair<QString, QString>> pending;
 			for (const CodingAgentConversation& conversation : Conversations) {
-				for (const ConversationItem& item : conversation.items) {
-					if (item.kind == ConversationItemKind::ToolCall && item.toolStatus == QStringLiteral("waiting_for_approval")
-						&& !item.approvalResolved && !item.approvalId.isEmpty()) {
-						pending.append(qMakePair(conversation.id, item.approvalId));
+				for (const ConversationItem& item : conversation.getItems()) {
+					if (item.getKind() == ConversationItem::Kind::ToolCall && item.getToolStatus() == QStringLiteral("waiting_for_approval")
+						&& !item.isApprovalResolved() && !item.getApprovalId().isEmpty()) {
+						pending.append(qMakePair(conversation.getId(), item.getApprovalId()));
 						if (!all) {
 							break;
 						}
@@ -1079,12 +2709,12 @@ namespace YSSCore::YSSAgent {
 					self->ApproveOnce = false;
 					emit guard->approvalModeChanged();
 				}
-				else if (!self->Settings.autoApprove) {
+				else if (!self->Settings.isAutoApprove()) {
 					return;
 				}
 				for (const auto& entry : pending) {
 					if (self->findConversation(entry.first) != nullptr) {
-						guard->resolveApproval(entry.first, entry.second, ApprovalDecision::AllowOnce);
+						guard->resolveApproval(entry.first, entry.second, ApprovalService::Decision::AllowOnce);
 					}
 				}
 			});
@@ -1094,13 +2724,13 @@ namespace YSSCore::YSSAgent {
 			if (!q || !Runtime) {
 				return;
 			}
-			const QStringList builtinTools = CodingAgentHost::builtinToolIds();
+			const QStringList builtinTools = CodingAgentHost::getBuiltinToolIds();
 			QSet<QString> desiredTools;
-			for (const std::shared_ptr<Tool>& tool : AgentExtensionRegistry::instance().tools()) {
+			for (const std::shared_ptr<Tool>& tool : AgentExtensionRegistry::getInstance()->getTools()) {
 				if (!tool) {
 					continue;
 				}
-				const QString id = tool->descriptor().id.trimmed();
+				const QString id = tool->descriptor().getId().trimmed();
 				if (id.isEmpty() || builtinTools.contains(id) || id.startsWith(QStringLiteral("mcp_"))
 					|| desiredTools.contains(id)) {
 					continue;
@@ -1116,12 +2746,12 @@ namespace YSSCore::YSSAgent {
 			AppliedPluginToolIds = desiredTools;
 
 			QSet<QString> configuredSkills;
-			for (const SkillDefinition& skill : Settings.skills) {
-				configuredSkills.insert(skill.id.trimmed());
+			for (const SkillDefinition& skill : Settings.getSkills()) {
+				configuredSkills.insert(skill.getId().trimmed());
 			}
 			QSet<QString> desiredSkills;
-			for (const SkillDefinition& skill : AgentExtensionRegistry::instance().skills()) {
-				const QString id = skill.id.trimmed().isEmpty() ? skill.name.trimmed() : skill.id.trimmed();
+			for (const SkillDefinition& skill : AgentExtensionRegistry::getInstance()->getSkills()) {
+				const QString id = skill.getId().trimmed().isEmpty() ? skill.getName().trimmed() : skill.getId().trimmed();
 				if (id.isEmpty() || configuredSkills.contains(id) || desiredSkills.contains(id)) {
 					continue;
 				}
@@ -1138,9 +2768,9 @@ namespace YSSCore::YSSAgent {
 
 		void applyMcpServers() {
 			QMap<QString, McpServerConfig> desired;
-			for (const McpServerConfig& server : Settings.mcpServers) {
-				if (server.enabled && !server.name.trimmed().isEmpty()) {
-					desired.insert(server.name.trimmed(), server);
+			for (const McpServerConfig& server : Settings.getMcpServers()) {
+				if (server.isEnabled() && !server.getName().trimmed().isEmpty()) {
+					desired.insert(server.getName().trimmed(), server);
 				}
 			}
 			const QStringList appliedNames = AppliedMcpSignatures.keys();
@@ -1193,54 +2823,54 @@ namespace YSSCore::YSSAgent {
 
 		void applyRuntimeSettings() {
 			Runtime->registerBuiltinTools();
-			for (const QString& toolId : Settings.disabledTools) {
+			for (const QString& toolId : Settings.getDisabledTools()) {
 				Runtime->removeTool(toolId);
 			}
-			for (const ModelBinding& binding : Settings.models) {
+			for (const ModelBinding& binding : Settings.getModels()) {
 				Runtime->addModelBinding(binding);
 			}
-			Runtime->setImageGenerationModelId(Settings.imageModelId);
+			Runtime->setImageGenerationModelId(Settings.getImageModelId());
 			Runtime->clearCompositeModels();
-			for (const CompositeModel& composite : Settings.compositeModels) {
+			for (const CompositeModel& composite : Settings.getCompositeModels()) {
 				Runtime->addCompositeModel(composite);
 			}
-			auto compaction = std::make_shared<SlidingWindowCompactionPolicy>(Settings.keepRecentMessages, Settings.maxToolResultChars);
+			auto compaction = std::make_shared<SlidingWindowCompactionPolicy>(Settings.getKeepRecentMessages(), Settings.getMaxToolResultChars());
 			Runtime->setCompactionPolicy(compaction);
-			Runtime->setPermissionPolicy(std::make_shared<DefaultPermissionPolicy>(Settings.autoApprove));
-			Runtime->setMaxSubagentDepth(Settings.maxSubagentDepth);
-			Runtime->installStandardProfiles(Settings.leadModelId, Settings.workerModelId);
+			Runtime->setPermissionPolicy(std::make_shared<DefaultPermissionPolicy>(Settings.isAutoApprove()));
+			Runtime->setMaxSubagentDepth(Settings.getMaxSubagentDepth());
+			Runtime->installStandardProfiles(Settings.getLeadModelId(), Settings.getWorkerModelId());
 
 			auto adjustProfile = [this](const QString& id, qint32 maxSteps, qint32 maxToolCalls) {
-				AgentProfile profile = Runtime->agentProfile(id);
-				if (profile.id.isEmpty()) {
+				AgentProfile profile = Runtime->getAgentProfile(id);
+				if (profile.getId().isEmpty()) {
 					return;
 				}
-				profile.maxSteps = qMax<qint32>(1, maxSteps);
-				profile.maxToolCalls = qMax<qint32>(1, maxToolCalls);
-				profile.maxSubagentDepth = Settings.maxSubagentDepth;
+				profile.getMaxSteps() = qMax<qint32>(1, maxSteps);
+				profile.getMaxToolCalls() = qMax<qint32>(1, maxToolCalls);
+				profile.getMaxSubagentDepth() = Settings.getMaxSubagentDepth();
 				Runtime->addAgentProfile(profile);
 			};
-			adjustProfile(QStringLiteral("lead"), Settings.maxSteps, Settings.maxToolCalls);
-			adjustProfile(QStringLiteral("explorer"), Settings.maxSteps, Settings.maxToolCalls);
-			adjustProfile(QStringLiteral("implementer"), Settings.maxSteps, Settings.maxToolCalls);
-			adjustProfile(QStringLiteral("reviewer"), Settings.maxSteps, Settings.maxToolCalls);
+			adjustProfile(QStringLiteral("lead"), Settings.getMaxSteps(), Settings.getMaxToolCalls());
+			adjustProfile(QStringLiteral("explorer"), Settings.getMaxSteps(), Settings.getMaxToolCalls());
+			adjustProfile(QStringLiteral("implementer"), Settings.getMaxSteps(), Settings.getMaxToolCalls());
+			adjustProfile(QStringLiteral("reviewer"), Settings.getMaxSteps(), Settings.getMaxToolCalls());
 
-			for (const PersonaProfile& persona : Settings.personas) {
+			for (const PersonaProfile& persona : Settings.getPersonas()) {
 				if (persona.isValid()) {
 					Runtime->addPersona(persona);
 				}
 			}
 			applySkills();
 			applyWorkspace();
-			Runtime->setWorkspaceInstructions(Settings.workspaceInstructions);
-			Runtime->setAuthorNote(Settings.authorNote);
+			Runtime->setWorkspaceInstructions(Settings.getWorkspaceInstructions());
+			Runtime->setAuthorNote(Settings.getAuthorNote());
 			applyMcpServers();
 			applyPluginExtensions();
 		}
 
 		bool findPersona(const QString& id, PersonaProfile* out = nullptr) const {
-			for (const PersonaProfile& persona : Settings.personas) {
-				if (persona.id == id) {
+			for (const PersonaProfile& persona : Settings.getPersonas()) {
+				if (persona.getId() == id) {
 					if (out != nullptr) {
 						*out = persona;
 					}
@@ -1255,10 +2885,10 @@ namespace YSSCore::YSSAgent {
 			if (findPersona(preferredId, &persona)) {
 				return persona;
 			}
-			if (findPersona(Settings.defaultPersonaId, &persona)) {
+			if (findPersona(Settings.getDefaultPersonaId(), &persona)) {
 				return persona;
 			}
-			return CodingAgentHost::defaultPersona();
+			return CodingAgentHost::getDefaultPersona();
 		}
 
 		void loadConversations() {
@@ -1287,60 +2917,60 @@ namespace YSSCore::YSSAgent {
 					conversationObject = rootObject;
 				}
 				CodingAgentConversation conversation = conversationFromJson(conversationObject);
-				conversation.id = index;
-				if (!findPersona(conversation.personaId)) {
-					conversation.personaId = Settings.defaultPersonaId;
+				conversation.getId() = index;
+				if (!findPersona(conversation.getPersonaId())) {
+					conversation.getPersonaId() = Settings.getDefaultPersonaId();
 				}
-				if (conversation.createdAtMs <= 0) {
+				if (conversation.getCreatedAtMs() <= 0) {
 					QDateTime parsed = QDateTime::fromString(index.left(23), QStringLiteral("yyyy-MM-dd_HH-mm-ss-zzz"));
 					if (!parsed.isValid()) {
 						parsed = folderInfo.lastModified();
 					}
-					conversation.createdAtMs = parsed.isValid()
+					conversation.getCreatedAtMs() = parsed.isValid()
 						? parsed.toMSecsSinceEpoch() : QDateTime::currentMSecsSinceEpoch();
 				}
-				if (conversation.updatedAtMs <= 0) {
-					conversation.updatedAtMs = conversation.createdAtMs;
+				if (conversation.getUpdatedAtMs() <= 0) {
+					conversation.getUpdatedAtMs() = conversation.getCreatedAtMs();
 				}
-				if (conversation.status == QStringLiteral("running") || conversation.status == QStringLiteral("waiting_for_approval")
-					|| !conversation.activeRunId.isEmpty()) {
-					conversation.status = QStringLiteral("interrupted");
-					conversation.activeRunId.clear();
+				if (conversation.getStatus() == QStringLiteral("running") || conversation.getStatus() == QStringLiteral("waiting_for_approval")
+					|| !conversation.getActiveRunId().isEmpty()) {
+					conversation.getStatus() = QStringLiteral("interrupted");
+					conversation.getActiveRunId().clear();
 				}
-				for (ConversationItem& item : conversation.items) {
-					if (item.kind == ConversationItemKind::ToolCall && !item.isTerminalToolStatus()) {
-						item.toolStatus = QStringLiteral("interrupted");
-						item.approvalResolved = true;
-						item.approvalDecision = QStringLiteral("cancelled");
+				for (ConversationItem& item : conversation.getItems()) {
+					if (item.getKind() == ConversationItem::Kind::ToolCall && !item.isTerminalToolStatus()) {
+						item.getToolStatus() = QStringLiteral("interrupted");
+						item.isApprovalResolved() = true;
+						item.getApprovalDecision() = QStringLiteral("cancelled");
 					}
 				}
-				if (conversation.status == QStringLiteral("completed") && !conversation.items.isEmpty()
-					&& conversation.items.last().kind == ConversationItemKind::UserMessage
-					&& conversation.items.last().depth == 0) {
-					conversation.status = QStringLiteral("interrupted");
+				if (conversation.getStatus() == QStringLiteral("completed") && !conversation.getItems().isEmpty()
+					&& conversation.getItems().last().getKind() == ConversationItem::Kind::UserMessage
+					&& conversation.getItems().last().getDepth() == 0) {
+					conversation.getStatus() = QStringLiteral("interrupted");
 				}
-				for (ConversationItem& item : conversation.items) {
-					item.streaming = false;
+				for (ConversationItem& item : conversation.getItems()) {
+					item.isStreaming() = false;
 				}
-				if (conversation.sessionSnapshot.isEmpty()) {
+				if (conversation.getSessionSnapshot().isEmpty()) {
 					QJsonObject snapshot;
-					snapshot.insert(QStringLiteral("id"), conversation.id);
+					snapshot.insert(QStringLiteral("id"), conversation.getId());
 					snapshot.insert(QStringLiteral("workspaceId"), QStringLiteral("current"));
-					snapshot.insert(QStringLiteral("profileId"), conversation.profileId.isEmpty() ? QStringLiteral("lead") : conversation.profileId);
-					snapshot.insert(QStringLiteral("personaId"), conversation.personaId);
+					snapshot.insert(QStringLiteral("profileId"), conversation.getProfileId().isEmpty() ? QStringLiteral("lead") : conversation.getProfileId());
+					snapshot.insert(QStringLiteral("personaId"), conversation.getPersonaId());
 					QJsonArray messages;
-					for (const ConversationItem& item : conversation.items) {
-						if (item.depth != 0) {
+					for (const ConversationItem& item : conversation.getItems()) {
+						if (item.getDepth() != 0) {
 							continue;
 						}
 						QJsonObject message;
-						if (item.kind == ConversationItemKind::UserMessage) {
+						if (item.getKind() == ConversationItem::Kind::UserMessage) {
 							message.insert(QStringLiteral("role"), QStringLiteral("user"));
-							message.insert(QStringLiteral("content"), item.content);
+							message.insert(QStringLiteral("content"), item.getContent());
 						}
-						else if (item.kind == ConversationItemKind::AssistantMessage) {
+						else if (item.getKind() == ConversationItem::Kind::AssistantMessage) {
 							message.insert(QStringLiteral("role"), QStringLiteral("assistant"));
-							message.insert(QStringLiteral("content"), item.content);
+							message.insert(QStringLiteral("content"), item.getContent());
 						}
 						else {
 							continue;
@@ -1348,10 +2978,10 @@ namespace YSSCore::YSSAgent {
 						messages.append(message);
 					}
 					snapshot.insert(QStringLiteral("messages"), messages);
-					conversation.sessionSnapshot = snapshot;
+					conversation.getSessionSnapshot() = snapshot;
 				}
-				QJsonObject snapshot = conversation.sessionSnapshot;
-				snapshot.insert(QStringLiteral("id"), conversation.id);
+				QJsonObject snapshot = conversation.getSessionSnapshot();
+				snapshot.insert(QStringLiteral("id"), conversation.getId());
 				if (!snapshot.contains(QStringLiteral("workspaceId"))) {
 					snapshot.insert(QStringLiteral("workspaceId"), QStringLiteral("current"));
 				}
@@ -1359,20 +2989,20 @@ namespace YSSCore::YSSAgent {
 					snapshot.insert(QStringLiteral("profileId"), QStringLiteral("lead"));
 				}
 				if (!snapshot.contains(QStringLiteral("personaId"))) {
-					snapshot.insert(QStringLiteral("personaId"), conversation.personaId);
+					snapshot.insert(QStringLiteral("personaId"), conversation.getPersonaId());
 				}
 				SessionId restored = Runtime->restoreSessionFromJson(snapshot);
-				if (restored != conversation.id) {
+				if (restored != conversation.getId()) {
 					if (!restored.isEmpty()) {
 						Runtime->removeSession(restored);
 					}
-					snapshot.insert(QStringLiteral("id"), conversation.id);
+					snapshot.insert(QStringLiteral("id"), conversation.getId());
 					restored = Runtime->restoreSessionFromJson(snapshot);
 				}
-				conversation.sessionSnapshot = snapshot;
+				conversation.getSessionSnapshot() = snapshot;
 				if (!restored.isEmpty()) {
-					conversation.id = restored;
-					conversation.sessionSnapshot.insert(QStringLiteral("id"), restored);
+					conversation.getId() = restored;
+					conversation.getSessionSnapshot().insert(QStringLiteral("id"), restored);
 				}
 				Conversations.append(conversation);
 			}
@@ -1380,41 +3010,41 @@ namespace YSSCore::YSSAgent {
 		}
 
 		void finishStreamingItems(CodingAgentConversation& conversation, const RunId& runId) {
-			for (ConversationItem& item : conversation.items) {
-				if (item.runId == runId) {
-					item.streaming = false;
+			for (ConversationItem& item : conversation.getItems()) {
+				if (item.getRunId() == runId) {
+					item.isStreaming() = false;
 				}
 			}
 		}
 
 		ConversationItem* findToolItem(CodingAgentConversation& conversation, const QString& toolCallId) {
-			for (ConversationItem& item : conversation.items) {
-				if (item.kind == ConversationItemKind::ToolCall && item.toolCallId == toolCallId) {
+			for (ConversationItem& item : conversation.getItems()) {
+				if (item.getKind() == ConversationItem::Kind::ToolCall && item.getToolCallId() == toolCallId) {
 					return &item;
 				}
 			}
 			return nullptr;
 		}
 
-		ConversationItem& appendItem(CodingAgentConversation& conversation, ConversationItemKind kind, qint32 depth,
+		ConversationItem& appendItem(CodingAgentConversation& conversation, ConversationItem::Kind kind, qint32 depth,
 			const QString& runId, const QString& profileId) {
 			ConversationItem item;
-			item.id = newAgentId(QStringLiteral("item"));
-			item.kind = kind;
-			item.runId = runId;
-			item.depth = depth;
-			item.profileId = profileId;
-			item.modelDisplayName = RunModelNames.value(runId);
-			conversation.items.append(item);
-			return conversation.items.last();
+			item.getId() = AgentId::create(QStringLiteral("item"));
+			item.getKind() = kind;
+			item.getRunId() = runId;
+			item.getDepth() = depth;
+			item.getProfileId() = profileId;
+			item.getModelDisplayName() = RunModelNames.value(runId);
+			conversation.getItems().append(item);
+			return conversation.getItems().last();
 		}
 
 		QString saveArtifact(const ContentAttachment& attachment, const QString& runId) {
-			if (attachment.dataBase64.isEmpty()) {
-				return attachment.path;
+			if (attachment.getDataBase64().isEmpty()) {
+				return attachment.getPath();
 			}
 			QString baseDir;
-			const YSSCore::General::YSSURI uri = q->resolvedWorkspaceUri();
+			const YSSCore::General::YSSURI uri = q->getResolvedWorkspaceUri();
 			if (uri.isValid() && uri.isLocal()) {
 				baseDir = QDir(uri.getLocalPath()).filePath(QStringLiteral(".yss-agent/artifacts"));
 			}
@@ -1424,17 +3054,17 @@ namespace YSSCore::YSSAgent {
 			if (baseDir.isEmpty() || !QDir().mkpath(baseDir)) {
 				return QString();
 			}
-			QString name = QFileInfo(attachment.fileName).fileName().trimmed();
+			QString name = QFileInfo(attachment.getFileName()).fileName().trimmed();
 			if (name.isEmpty()) {
-				name = attachment.kind == ContentAttachmentKind::Image ? QStringLiteral("image.png")
-					: attachment.kind == ContentAttachmentKind::Audio ? QStringLiteral("audio.bin") : QStringLiteral("artifact.bin");
+				name = attachment.getKind() == ContentAttachment::Kind::Image ? QStringLiteral("image.png")
+					: attachment.getKind() == ContentAttachment::Kind::Audio ? QStringLiteral("audio.bin") : QStringLiteral("artifact.bin");
 			}
 			const QString uniqueName = QStringLiteral("%1_%2_%3")
 				.arg(QDateTime::currentMSecsSinceEpoch())
 				.arg(runId.right(8))
 				.arg(name);
 			const QString fullPath = QDir(baseDir).filePath(uniqueName);
-			const QByteArray bytes = QByteArray::fromBase64(attachment.dataBase64.toLatin1());
+			const QByteArray bytes = QByteArray::fromBase64(attachment.getDataBase64().toLatin1());
 			QSaveFile file(fullPath);
 			if (!file.open(QIODevice::WriteOnly)) {
 				return QString();
@@ -1454,54 +3084,54 @@ namespace YSSCore::YSSAgent {
 				return;
 			}
 			QString owner;
-			if (!event.runId.isEmpty()) {
-				owner = RunOwners.value(event.runId);
+			if (!event.getRunId().isEmpty()) {
+				owner = RunOwners.value(event.getRunId());
 			}
-			if (owner.isEmpty() && !event.sessionId.isEmpty() && findConversation(event.sessionId)) {
-				owner = event.sessionId;
+			if (owner.isEmpty() && !event.getSessionId().isEmpty() && findConversation(event.getSessionId())) {
+				owner = event.getSessionId();
 			}
-			if (owner.isEmpty() && !event.parentRunId.isEmpty()) {
-				owner = RunOwners.value(event.parentRunId);
+			if (owner.isEmpty() && !event.getParentRunId().isEmpty()) {
+				owner = RunOwners.value(event.getParentRunId());
 			}
 
-			if (event.type == RunEventType::RunStarted) {
+			if (event.getType() == RunEvent::Type::RunStarted) {
 				QString startedOwner;
-				if (event.parentRunId.isEmpty() && findConversation(event.sessionId)) {
-					startedOwner = event.sessionId;
+				if (event.getParentRunId().isEmpty() && findConversation(event.getSessionId())) {
+					startedOwner = event.getSessionId();
 				}
-				else if (!event.parentRunId.isEmpty()) {
-					startedOwner = RunOwners.value(event.parentRunId);
+				else if (!event.getParentRunId().isEmpty()) {
+					startedOwner = RunOwners.value(event.getParentRunId());
 				}
 				if (startedOwner.isEmpty()) {
 					return;
 				}
-				RunOwners.insert(event.runId, startedOwner);
-				RunDepths.insert(event.runId, event.depth);
-				const ModelBinding binding = Runtime->modelBinding(event.modelBindingId);
-				const QString modelDisplayName = binding.displayName.trimmed().isEmpty()
-					? binding.modelName.trimmed() : binding.displayName.trimmed();
+				RunOwners.insert(event.getRunId(), startedOwner);
+				RunDepths.insert(event.getRunId(), event.getDepth());
+				const ModelBinding binding = Runtime->getModelBinding(event.getModelBindingId());
+				const QString modelDisplayName = binding.getDisplayName().trimmed().isEmpty()
+					? binding.getModelName().trimmed() : binding.getDisplayName().trimmed();
 				if (!modelDisplayName.isEmpty()) {
-					RunModelNames.insert(event.runId, modelDisplayName);
+					RunModelNames.insert(event.getRunId(), modelDisplayName);
 				}
 				else {
-					RunModelNames.remove(event.runId);
+					RunModelNames.remove(event.getRunId());
 				}
-				RunProducedReply.remove(event.runId);
+				RunProducedReply.remove(event.getRunId());
 				CodingAgentConversation* conversation = findConversation(startedOwner);
 				if (!conversation) {
 					return;
 				}
-				if (event.depth == 0 && event.parentRunId.isEmpty()) {
-					conversation->activeRunId = event.runId;
-					conversation->status = QStringLiteral("running");
-					conversation->steps = 0;
-					conversation->lastUsage = TokenUsage();
-					conversation->runStartedAtMs = QDateTime::currentMSecsSinceEpoch();
-					conversation->lastRunDurationMs = 0;
-					conversation->liveOutputTokens = 0.0;
-					conversation->updatedAtMs = QDateTime::currentMSecsSinceEpoch();
+				if (event.getDepth() == 0 && event.getParentRunId().isEmpty()) {
+					conversation->getActiveRunId() = event.getRunId();
+					conversation->getStatus() = QStringLiteral("running");
+					conversation->getSteps() = 0;
+					conversation->getLastUsage() = TokenUsage();
+					conversation->getRunStartedAtMs() = QDateTime::currentMSecsSinceEpoch();
+					conversation->getLastRunDurationMs() = 0;
+					conversation->getLiveOutputTokens() = 0.0;
+					conversation->getUpdatedAtMs() = QDateTime::currentMSecsSinceEpoch();
 					emit q->conversationListChanged();
-					emit q->runStateChanged(startedOwner, true, conversation->status);
+					emit q->runStateChanged(startedOwner, true, conversation->getStatus());
 				}
 				emit q->conversationChanged(startedOwner);
 				return;
@@ -1510,171 +3140,171 @@ namespace YSSCore::YSSAgent {
 			if (owner.isEmpty()) {
 				return;
 			}
-			if (!event.runId.isEmpty()) {
-				RunOwners.insert(event.runId, owner);
-				if (!RunDepths.contains(event.runId)) {
-					RunDepths.insert(event.runId, event.depth);
+			if (!event.getRunId().isEmpty()) {
+				RunOwners.insert(event.getRunId(), owner);
+				if (!RunDepths.contains(event.getRunId())) {
+					RunDepths.insert(event.getRunId(), event.getDepth());
 				}
 			}
 			CodingAgentConversation* conversation = findConversation(owner);
 			if (!conversation) {
 				return;
 			}
-			const bool isRoot = event.depth == 0 && event.parentRunId.isEmpty();
+			const bool isRoot = event.getDepth() == 0 && event.getParentRunId().isEmpty();
 
-			switch (event.type) {
-			case RunEventType::RouteDecided: {
-				const ModelBinding selected = Runtime->modelBinding(event.selectedModelId);
-				const QString selectedName = selected.displayName.trimmed().isEmpty()
-					? selected.modelName.trimmed() : selected.displayName.trimmed();
-				const ModelBinding router = Runtime->modelBinding(event.routerModelId);
-				const QString routerName = router.displayName.trimmed().isEmpty()
-					? router.modelName.trimmed() : router.displayName.trimmed();
+			switch (event.getType()) {
+			case RunEvent::Type::RouteDecided: {
+				const ModelBinding selected = Runtime->getModelBinding(event.getSelectedModelId());
+				const QString selectedName = selected.getDisplayName().trimmed().isEmpty()
+					? selected.getModelName().trimmed() : selected.getDisplayName().trimmed();
+				const ModelBinding router = Runtime->getModelBinding(event.getRouterModelId());
+				const QString routerName = router.getDisplayName().trimmed().isEmpty()
+					? router.getModelName().trimmed() : router.getDisplayName().trimmed();
 				if (!selectedName.isEmpty()) {
-					RunModelNames.insert(event.runId, selectedName);
+					RunModelNames.insert(event.getRunId(), selectedName);
 				}
-				ConversationItem& item = appendItem(*conversation, ConversationItemKind::Notice, event.depth, event.runId, event.profileId);
-				item.code = QStringLiteral("route_decision");
-				item.content = event.routeReason;
-				item.routerModelDisplayName = routerName;
-				item.selectedModelDisplayName = selectedName;
-				item.routeReason = event.routeReason;
-				item.routeFallback = event.routeFallback;
+				ConversationItem& item = appendItem(*conversation, ConversationItem::Kind::Notice, event.getDepth(), event.getRunId(), event.getProfileId());
+				item.getCode() = QStringLiteral("route_decision");
+				item.getContent() = event.getRouteReason();
+				item.getRouterModelDisplayName() = routerName;
+				item.getSelectedModelDisplayName() = selectedName;
+				item.getRouteReason() = event.getRouteReason();
+				item.isRouteFallback() = event.isRouteFallback();
 				emit q->conversationChanged(owner);
 				break;
 			}
-			case RunEventType::StepStarted:
-				finishStreamingItems(*conversation, event.runId);
+			case RunEvent::Type::StepStarted:
+				finishStreamingItems(*conversation, event.getRunId());
 				if (isRoot) {
-					conversation->steps = event.stepNumber;
-					if (!conversation->activeRunId.isEmpty()) {
-						conversation->status = QStringLiteral("running");
+					conversation->getSteps() = event.getStepNumber();
+					if (!conversation->getActiveRunId().isEmpty()) {
+						conversation->getStatus() = QStringLiteral("running");
 					}
 				}
 				emit q->conversationChanged(owner);
 				break;
-			case RunEventType::TextDelta: {
-				if (event.text.isEmpty()) {
+			case RunEvent::Type::TextDelta: {
+				if (event.getText().isEmpty()) {
 					break;
 				}
-				RunProducedReply.insert(event.runId);
+				RunProducedReply.insert(event.getRunId());
 				ConversationItem* target = nullptr;
-				if (!conversation->items.isEmpty()) {
-					ConversationItem& last = conversation->items.last();
-					if (last.kind == ConversationItemKind::AssistantMessage && last.runId == event.runId && last.streaming) {
+				if (!conversation->getItems().isEmpty()) {
+					ConversationItem& last = conversation->getItems().last();
+					if (last.getKind() == ConversationItem::Kind::AssistantMessage && last.getRunId() == event.getRunId() && last.isStreaming()) {
 						target = &last;
 					}
 				}
 				if (target == nullptr) {
-					target = &appendItem(*conversation, ConversationItemKind::AssistantMessage, event.depth, event.runId, event.profileId);
-					target->streaming = true;
-					target->parentRunId = event.parentRunId;
+					target = &appendItem(*conversation, ConversationItem::Kind::AssistantMessage, event.getDepth(), event.getRunId(), event.getProfileId());
+					target->isStreaming() = true;
+					target->getParentRunId() = event.getParentRunId();
 				}
-				target->content += event.text;
+				target->getContent() += event.getText();
 				if (isRoot) {
-					conversation->liveOutputTokens += estimateTokenUnits(event.text);
+					conversation->getLiveOutputTokens() += estimateTokenUnits(event.getText());
 				}
 				emit q->conversationChanged(owner);
 				break;
 			}
-			case RunEventType::TextReplaced: {
+			case RunEvent::Type::TextReplaced: {
 				ConversationItem* target = nullptr;
-				if (!conversation->items.isEmpty()) {
-					ConversationItem& last = conversation->items.last();
-					if (last.kind == ConversationItemKind::AssistantMessage && last.runId == event.runId && last.streaming) {
+				if (!conversation->getItems().isEmpty()) {
+					ConversationItem& last = conversation->getItems().last();
+					if (last.getKind() == ConversationItem::Kind::AssistantMessage && last.getRunId() == event.getRunId() && last.isStreaming()) {
 						target = &last;
 					}
 				}
 				if (target == nullptr) {
-					target = &appendItem(*conversation, ConversationItemKind::AssistantMessage, event.depth, event.runId, event.profileId);
-					target->streaming = true;
-					target->parentRunId = event.parentRunId;
+					target = &appendItem(*conversation, ConversationItem::Kind::AssistantMessage, event.getDepth(), event.getRunId(), event.getProfileId());
+					target->isStreaming() = true;
+					target->getParentRunId() = event.getParentRunId();
 				}
-				target->content = event.text;
+				target->getContent() = event.getText();
 				emit q->conversationChanged(owner);
 				break;
 			}
-			case RunEventType::ReasoningDelta: {
-				if (event.text.isEmpty()) {
+			case RunEvent::Type::ReasoningDelta: {
+				if (event.getText().isEmpty()) {
 					break;
 				}
 				ConversationItem* target = nullptr;
-				if (!conversation->items.isEmpty()) {
-					ConversationItem& last = conversation->items.last();
-					if (last.kind == ConversationItemKind::Reasoning && last.runId == event.runId && last.streaming) {
+				if (!conversation->getItems().isEmpty()) {
+					ConversationItem& last = conversation->getItems().last();
+					if (last.getKind() == ConversationItem::Kind::Reasoning && last.getRunId() == event.getRunId() && last.isStreaming()) {
 						target = &last;
 					}
 				}
 				if (target == nullptr) {
-					target = &appendItem(*conversation, ConversationItemKind::Reasoning, event.depth, event.runId, event.profileId);
-					target->streaming = true;
-					target->parentRunId = event.parentRunId;
+					target = &appendItem(*conversation, ConversationItem::Kind::Reasoning, event.getDepth(), event.getRunId(), event.getProfileId());
+					target->isStreaming() = true;
+					target->getParentRunId() = event.getParentRunId();
 				}
-				target->content += event.text;
+				target->getContent() += event.getText();
 				if (isRoot) {
-					conversation->liveOutputTokens += estimateTokenUnits(event.text);
+					conversation->getLiveOutputTokens() += estimateTokenUnits(event.getText());
 				}
 				emit q->conversationChanged(owner);
 				break;
 			}
-			case RunEventType::MediaOutput: {
-				if (!event.attachment.isValid()) {
+			case RunEvent::Type::MediaOutput: {
+				if (!event.getAttachment().isValid()) {
 					break;
 				}
-				RunProducedReply.insert(event.runId);
+				RunProducedReply.insert(event.getRunId());
 				ConversationItem* target = nullptr;
-				if (!conversation->items.isEmpty()) {
-					ConversationItem& last = conversation->items.last();
-					if (last.kind == ConversationItemKind::AssistantMessage && last.runId == event.runId && last.streaming) {
+				if (!conversation->getItems().isEmpty()) {
+					ConversationItem& last = conversation->getItems().last();
+					if (last.getKind() == ConversationItem::Kind::AssistantMessage && last.getRunId() == event.getRunId() && last.isStreaming()) {
 						target = &last;
 					}
 				}
 				if (target == nullptr) {
-					target = &appendItem(*conversation, ConversationItemKind::AssistantMessage, event.depth, event.runId, event.profileId);
-					target->streaming = true;
-					target->parentRunId = event.parentRunId;
+					target = &appendItem(*conversation, ConversationItem::Kind::AssistantMessage, event.getDepth(), event.getRunId(), event.getProfileId());
+					target->isStreaming() = true;
+					target->getParentRunId() = event.getParentRunId();
 				}
-				ContentAttachment attachment = event.attachment;
-				const QString savedPath = saveArtifact(attachment, event.runId);
+				ContentAttachment attachment = event.getAttachment();
+				const QString savedPath = saveArtifact(attachment, event.getRunId());
 				if (!savedPath.isEmpty()) {
-					attachment.path = savedPath;
+					attachment.getPath() = savedPath;
 				}
-				target->attachments.append(attachment);
+				target->getAttachments().append(attachment);
 				emit q->conversationChanged(owner);
 				break;
 			}
-			case RunEventType::ToolCallRequested: {
-				RunProducedReply.insert(event.runId);
-				ConversationItem* tool = findToolItem(*conversation, event.toolCallId);
+			case RunEvent::Type::ToolCallRequested: {
+				RunProducedReply.insert(event.getRunId());
+				ConversationItem* tool = findToolItem(*conversation, event.getToolCallId());
 				if (tool == nullptr) {
-					tool = &appendItem(*conversation, ConversationItemKind::ToolCall, event.depth, event.runId, event.profileId);
-					tool->toolCallId = event.toolCallId;
+					tool = &appendItem(*conversation, ConversationItem::Kind::ToolCall, event.getDepth(), event.getRunId(), event.getProfileId());
+					tool->getToolCallId() = event.getToolCallId();
 				}
-				tool->parentRunId = event.parentRunId;
-				tool->toolName = event.toolName;
-				tool->arguments = event.toolArguments;
-				tool->toolStatus = QStringLiteral("requested");
-				tool->toolOk = true;
+				tool->getParentRunId() = event.getParentRunId();
+				tool->getToolName() = event.getToolName();
+				tool->getArguments() = event.getToolArguments();
+				tool->getToolStatus() = QStringLiteral("requested");
+				tool->isToolOk() = true;
 				emit q->conversationChanged(owner);
 				break;
 			}
-			case RunEventType::ToolCallApprovalRequested: {
-				ConversationItem* tool = findToolItem(*conversation, event.toolCallId);
+			case RunEvent::Type::ToolCallApprovalRequested: {
+				ConversationItem* tool = findToolItem(*conversation, event.getToolCallId());
 				if (tool == nullptr) {
-					tool = &appendItem(*conversation, ConversationItemKind::ToolCall, event.depth, event.runId, event.profileId);
-					tool->toolCallId = event.toolCallId;
-					tool->toolName = event.toolName;
-					tool->arguments = event.toolArguments;
+					tool = &appendItem(*conversation, ConversationItem::Kind::ToolCall, event.getDepth(), event.getRunId(), event.getProfileId());
+					tool->getToolCallId() = event.getToolCallId();
+					tool->getToolName() = event.getToolName();
+					tool->getArguments() = event.getToolArguments();
 				}
-				tool->toolStatus = QStringLiteral("waiting_for_approval");
-				tool->approvalId = event.approvalId;
-				tool->approvalDescription = event.approvalRequest.description;
-				tool->approvalResolved = false;
-				tool->approvalDecision.clear();
+				tool->getToolStatus() = QStringLiteral("waiting_for_approval");
+				tool->getApprovalId() = event.getApprovalId();
+				tool->getApprovalDescription() = event.getApprovalRequest().getDescription();
+				tool->isApprovalResolved() = false;
+				tool->getApprovalDecision().clear();
 				if (isRoot) {
-					conversation->status = QStringLiteral("waiting_for_approval");
+					conversation->getStatus() = QStringLiteral("waiting_for_approval");
 					emit q->conversationListChanged();
-					emit q->runStateChanged(owner, true, conversation->status);
+					emit q->runStateChanged(owner, true, conversation->getStatus());
 				}
 				emit q->conversationChanged(owner);
 				if (ApproveOnce) {
@@ -1682,201 +3312,201 @@ namespace YSSCore::YSSAgent {
 				}
 				break;
 			}
-			case RunEventType::UserQuestionRequested: {
-				ConversationItem* tool = findToolItem(*conversation, event.toolCallId);
+			case RunEvent::Type::UserQuestionRequested: {
+				ConversationItem* tool = findToolItem(*conversation, event.getToolCallId());
 				if (tool == nullptr) {
-					tool = &appendItem(*conversation, ConversationItemKind::ToolCall, event.depth, event.runId, event.profileId);
-					tool->toolCallId = event.toolCallId;
-					tool->toolName = event.toolName;
+					tool = &appendItem(*conversation, ConversationItem::Kind::ToolCall, event.getDepth(), event.getRunId(), event.getProfileId());
+					tool->getToolCallId() = event.getToolCallId();
+					tool->getToolName() = event.getToolName();
 				}
-				tool->toolStatus = QStringLiteral("waiting_for_input");
-				tool->questionId = event.question.id;
-				tool->questionHeader = event.question.header;
-				tool->questionText = event.question.question;
-				tool->questionOptions = event.question.options;
-				tool->questionAllowMultiple = event.question.allowMultiple;
-				tool->questionResolved = false;
-				tool->questionCancelled = false;
-				tool->questionAnswer.clear();
+				tool->getToolStatus() = QStringLiteral("waiting_for_input");
+				tool->getQuestionId() = event.getQuestion().getId();
+				tool->getQuestionHeader() = event.getQuestion().getHeader();
+				tool->getQuestionText() = event.getQuestion().getQuestion();
+				tool->getQuestionOptions() = event.getQuestion().getOptions();
+				tool->isQuestionAllowMultiple() = event.getQuestion().allowMultiple();
+				tool->isQuestionResolved() = false;
+				tool->isQuestionCancelled() = false;
+				tool->getQuestionAnswer().clear();
 				if (isRoot) {
-					conversation->status = QStringLiteral("waiting_for_user_input");
+					conversation->getStatus() = QStringLiteral("waiting_for_user_input");
 					emit q->conversationListChanged();
-					emit q->runStateChanged(owner, true, conversation->status);
+					emit q->runStateChanged(owner, true, conversation->getStatus());
 				}
 				emit q->conversationChanged(owner);
 				break;
 			}
-			case RunEventType::ToolCallStarted: {
-				if (ConversationItem* tool = findToolItem(*conversation, event.toolCallId)) {
-					tool->toolStatus = QStringLiteral("running");
-					tool->toolOk = true;
-					if (isRoot && !conversation->activeRunId.isEmpty()) {
-						conversation->status = QStringLiteral("running");
+			case RunEvent::Type::ToolCallStarted: {
+				if (ConversationItem* tool = findToolItem(*conversation, event.getToolCallId())) {
+					tool->getToolStatus() = QStringLiteral("running");
+					tool->isToolOk() = true;
+					if (isRoot && !conversation->getActiveRunId().isEmpty()) {
+						conversation->getStatus() = QStringLiteral("running");
 					}
 				}
 				emit q->conversationChanged(owner);
 				break;
 			}
-			case RunEventType::ToolCallProgress: {
-				if (ConversationItem* tool = findToolItem(*conversation, event.toolCallId)) {
-					if (!event.text.isEmpty()) {
-						tool->toolProgress += event.text;
-						if (tool->toolProgress.size() > MaxToolProgressChars) {
-							tool->toolProgress = tool->toolProgress.right(MaxToolProgressChars);
+			case RunEvent::Type::ToolCallProgress: {
+				if (ConversationItem* tool = findToolItem(*conversation, event.getToolCallId())) {
+					if (!event.getText().isEmpty()) {
+						tool->getToolProgress() += event.getText();
+						if (tool->getToolProgress().size() > MaxToolProgressChars) {
+							tool->getToolProgress() = tool->getToolProgress().right(MaxToolProgressChars);
 						}
 					}
 				}
 				emit q->conversationChanged(owner);
 				break;
 			}
-			case RunEventType::ToolCallFinished: {
-				if (ConversationItem* tool = findToolItem(*conversation, event.toolCallId)) {
-					const ToolResult& result = event.toolResult;
-					tool->toolOk = result.ok;
-					if (result.ok) {
-						tool->toolStatus = QStringLiteral("ok");
+			case RunEvent::Type::ToolCallFinished: {
+				if (ConversationItem* tool = findToolItem(*conversation, event.getToolCallId())) {
+					const ToolResult& result = event.getToolResult();
+					tool->isToolOk() = result.isOk();
+					if (result.isOk()) {
+						tool->getToolStatus() = QStringLiteral("ok");
 					}
-					else if (result.error.code == QStringLiteral("permission_denied")) {
-						tool->toolStatus = QStringLiteral("denied");
+					else if (result.getError().getCode() == QStringLiteral("permission_denied")) {
+						tool->getToolStatus() = QStringLiteral("denied");
 					}
 					else {
-						tool->toolStatus = QStringLiteral("failed");
+						tool->getToolStatus() = QStringLiteral("failed");
 					}
-					tool->toolSummary = firstSummary(result);
-					if (result.ok) {
-						tool->toolDetail = !result.text.isEmpty() ? result.text
-							: QString::fromUtf8(QJsonDocument(result.data).toJson(QJsonDocument::Indented));
+					tool->getToolSummary() = firstSummary(result);
+					if (result.isOk()) {
+						tool->getToolDetail() = !result.getText().isEmpty() ? result.getText()
+							: QString::fromUtf8(QJsonDocument(result.getData()).toJson(QJsonDocument::Indented));
 					}
 					else {
-						tool->toolDetail = result.error.toString();
-						if (!result.text.isEmpty()) {
-							tool->toolDetail += QStringLiteral("\n\n") + result.text;
+						tool->getToolDetail() = result.getError().toString();
+						if (!result.getText().isEmpty()) {
+							tool->getToolDetail() += QStringLiteral("\n\n") + result.getText();
 						}
-						else if (!result.data.isEmpty()) {
-							tool->toolDetail += QStringLiteral("\n\n")
-								+ QString::fromUtf8(QJsonDocument(result.data).toJson(QJsonDocument::Indented));
+						else if (!result.getData().isEmpty()) {
+							tool->getToolDetail() += QStringLiteral("\n\n")
+								+ QString::fromUtf8(QJsonDocument(result.getData()).toJson(QJsonDocument::Indented));
 						}
 					}
-					tool->toolDetail = truncateText(tool->toolDetail, MaxToolDetailChars);
-					tool->changes = event.changes.changes;
-					if (tool->approvalId.isEmpty() && tool->toolStatus == QStringLiteral("denied")) {
-						tool->approvalResolved = true;
-						tool->approvalDecision = QStringLiteral("denied");
+					tool->getToolDetail() = truncateText(tool->getToolDetail(), MaxToolDetailChars);
+					tool->getChanges() = event.getChanges().getChanges();
+					if (tool->getApprovalId().isEmpty() && tool->getToolStatus() == QStringLiteral("denied")) {
+						tool->isApprovalResolved() = true;
+						tool->getApprovalDecision() = QStringLiteral("denied");
 					}
-					if (!tool->questionId.isEmpty() && !tool->questionResolved && !result.ok) {
-						tool->questionResolved = true;
-						tool->questionCancelled = true;
+					if (!tool->getQuestionId().isEmpty() && !tool->isQuestionResolved() && !result.isOk()) {
+						tool->isQuestionResolved() = true;
+						tool->isQuestionCancelled() = true;
 					}
-					for (const ContentAttachment& attachment : result.attachments) {
+					for (const ContentAttachment& attachment : result.getAttachments()) {
 						ContentAttachment copy = attachment;
-						const QString savedPath = saveArtifact(copy, event.runId);
+						const QString savedPath = saveArtifact(copy, event.getRunId());
 						if (!savedPath.isEmpty()) {
-							copy.path = savedPath;
+							copy.getPath() = savedPath;
 						}
-						tool->attachments.append(copy);
+						tool->getAttachments().append(copy);
 					}
 				}
 				emit q->conversationChanged(owner);
 				break;
 			}
-			case RunEventType::WorkspaceChanged: {
-				if (!event.changes.isEmpty()) {
-					RunProducedReply.insert(event.runId);
+			case RunEvent::Type::WorkspaceChanged: {
+				if (!event.getChanges().isEmpty()) {
+					RunProducedReply.insert(event.getRunId());
 				}
-				if (ConversationItem* tool = findToolItem(*conversation, event.toolCallId)) {
-					tool->changes = event.changes.changes;
+				if (ConversationItem* tool = findToolItem(*conversation, event.getToolCallId())) {
+					tool->getChanges() = event.getChanges().getChanges();
 				}
 				emit q->conversationChanged(owner);
 				break;
 			}
-			case RunEventType::UsageUpdated:
+			case RunEvent::Type::UsageUpdated:
 				if (isRoot) {
-					conversation->lastUsage = event.usage;
-					conversation->liveOutputTokens = qMax(conversation->liveOutputTokens,
-						static_cast<double>(outputTokenCount(event.usage)));
+					conversation->getLastUsage() = event.getUsage();
+					conversation->getLiveOutputTokens() = qMax(conversation->getLiveOutputTokens(),
+						static_cast<double>(outputTokenCount(event.getUsage())));
 				}
 				emit q->conversationChanged(owner);
 				break;
-			case RunEventType::StepFinished:
-				finishStreamingItems(*conversation, event.runId);
+			case RunEvent::Type::StepFinished:
+				finishStreamingItems(*conversation, event.getRunId());
 				if (isRoot) {
-					conversation->steps = event.stepNumber;
+					conversation->getSteps() = event.getStepNumber();
 				}
 				emit q->conversationChanged(owner);
 				break;
-			case RunEventType::Error: {
-				const AgentError& error = event.error;
-				if (error.code == QStringLiteral("cancelled")) {
+			case RunEvent::Type::Error: {
+				const AgentError& error = event.getError();
+				if (error.getCode() == QStringLiteral("cancelled")) {
 					break;
 				}
-				if (isRoot && isNetworkInterruptionError(error) && !RunProducedReply.contains(event.runId)) {
+				if (isRoot && isNetworkInterruptionError(error) && !RunProducedReply.contains(event.getRunId())) {
 					QString relatedItemId;
-					for (qsizetype i = conversation->items.size() - 1; i >= 0; --i) {
-						const ConversationItem& candidate = conversation->items.at(i);
-						if (candidate.kind == ConversationItemKind::UserMessage && candidate.depth == 0) {
-							relatedItemId = candidate.id;
+					for (qsizetype i = conversation->getItems().size() - 1; i >= 0; --i) {
+						const ConversationItem& candidate = conversation->getItems().at(i);
+						if (candidate.getKind() == ConversationItem::Kind::UserMessage && candidate.getDepth() == 0) {
+							relatedItemId = candidate.getId();
 							break;
 						}
 					}
-					ConversationItem& item = appendItem(*conversation, ConversationItemKind::Error, 0, event.runId, event.profileId);
-					item.code = QStringLiteral("network_interrupted");
-					item.content = error.message.isEmpty() ? error.code : error.message;
-					item.relatedItemId = relatedItemId;
-					Runtime->appendSystemMessage(conversation->id, networkInterruptionContextMessage(error));
+					ConversationItem& item = appendItem(*conversation, ConversationItem::Kind::Error, 0, event.getRunId(), event.getProfileId());
+					item.getCode() = QStringLiteral("network_interrupted");
+					item.getContent() = error.getMessage().isEmpty() ? error.getCode() : error.getMessage();
+					item.getRelatedItemId() = relatedItemId;
+					Runtime->appendSystemMessage(conversation->getId(), networkInterruptionContextMessage(error));
 				}
 				else {
-					ConversationItem& item = appendItem(*conversation, ConversationItemKind::Error, event.depth, event.runId, event.profileId);
-					item.content = error.toString();
-					item.code = error.code;
-					item.parentRunId = event.parentRunId;
+					ConversationItem& item = appendItem(*conversation, ConversationItem::Kind::Error, event.getDepth(), event.getRunId(), event.getProfileId());
+					item.getContent() = error.toString();
+					item.getCode() = error.getCode();
+					item.getParentRunId() = event.getParentRunId();
 				}
 				emit q->conversationChanged(owner);
 				break;
 			}
-			case RunEventType::RunFinished: {
-				finishStreamingItems(*conversation, event.runId);
+			case RunEvent::Type::RunFinished: {
+				finishStreamingItems(*conversation, event.getRunId());
 				if (isRoot) {
-					saveRunCheckpoint(conversation->id, event.runId, event.result.changes.changes);
+					saveRunCheckpoint(conversation->getId(), event.getRunId(), event.getResult().getChanges().getChanges());
 					const qint64 finishedAtMs = QDateTime::currentMSecsSinceEpoch();
-					if (conversation->runStartedAtMs > 0) {
-						conversation->lastRunDurationMs = qMax<qint64>(0, finishedAtMs - conversation->runStartedAtMs);
+					if (conversation->getRunStartedAtMs() > 0) {
+						conversation->getLastRunDurationMs() = qMax<qint64>(0, finishedAtMs - conversation->getRunStartedAtMs());
 					}
-					conversation->runStartedAtMs = 0;
-					conversation->activeRunId.clear();
-					conversation->status = runStatusName(event.result.status);
-					conversation->steps = event.result.steps;
-					conversation->lastUsage = event.result.usage;
-					conversation->liveOutputTokens = qMax(conversation->liveOutputTokens,
-						static_cast<double>(outputTokenCount(event.result.usage)));
-					conversation->totalUsage.add(event.result.usage);
-					conversation->updatedAtMs = finishedAtMs;
-					conversation->sessionSnapshot = Runtime->sessionToJson(conversation->id);
-					if (conversation->sessionSnapshot.isEmpty()) {
-						conversation->sessionSnapshot = QJsonObject();
+					conversation->getRunStartedAtMs() = 0;
+					conversation->getActiveRunId().clear();
+					conversation->getStatus() = RunResult::statusName(event.getResult().getStatus());
+					conversation->getSteps() = event.getResult().getSteps();
+					conversation->getLastUsage() = event.getResult().getUsage();
+					conversation->getLiveOutputTokens() = qMax(conversation->getLiveOutputTokens(),
+						static_cast<double>(outputTokenCount(event.getResult().getUsage())));
+					conversation->getTotalUsage().add(event.getResult().getUsage());
+					conversation->getUpdatedAtMs() = finishedAtMs;
+					conversation->getSessionSnapshot() = Runtime->sessionToJson(conversation->getId());
+					if (conversation->getSessionSnapshot().isEmpty()) {
+						conversation->getSessionSnapshot() = QJsonObject();
 					}
 					saveConversations();
 					emit q->conversationChanged(owner);
 					emit q->conversationListChanged();
-					emit q->runStateChanged(owner, false, conversation->status);
+					emit q->runStateChanged(owner, false, conversation->getStatus());
 				}
 				else {
 					emit q->conversationChanged(owner);
 				}
-				RunModelNames.remove(event.runId);
+				RunModelNames.remove(event.getRunId());
 				break;
 			}
-			case RunEventType::SessionChanged: {
-				if (!event.runId.isEmpty() && !event.text.trimmed().isEmpty()) {
-					ConversationItem& item = appendItem(*conversation, ConversationItemKind::UserMessage, 0, event.runId, QString());
-					item.content = event.text.trimmed();
-					item.isSteer = true;
+			case RunEvent::Type::SessionChanged: {
+				if (!event.getRunId().isEmpty() && !event.getText().trimmed().isEmpty()) {
+					ConversationItem& item = appendItem(*conversation, ConversationItem::Kind::UserMessage, 0, event.getRunId(), QString());
+					item.getContent() = event.getText().trimmed();
+					item.isSteer() = true;
 					emit q->conversationChanged(owner);
 				}
 				break;
 			}
-			case RunEventType::PersonaChanged:
-				if (!event.personaId.isEmpty() && findPersona(event.personaId) && conversation->personaId != event.personaId) {
-					conversation->personaId = event.personaId;
+			case RunEvent::Type::PersonaChanged:
+				if (!event.getPersonaId().isEmpty() && findPersona(event.getPersonaId()) && conversation->getPersonaId() != event.getPersonaId()) {
+					conversation->getPersonaId() = event.getPersonaId();
 					emit q->conversationChanged(owner);
 				}
 				break;
@@ -1886,6 +3516,64 @@ namespace YSSCore::YSSAgent {
 		}
 	};
 
+	/*!
+		\class YSSCore::YSSAgent::CodingAgentHost
+		\inheaderfile YSSAgent/Host/CodingAgentHost.h
+		\since YSS 0.19.0
+		\inmodule YSSCore
+		\brief 面向编程助手的会话级智能体宿主。
+
+		负责设置持久化、会话存储、运行调度以及将运行事件转换为可展示的会话条目。
+	*/
+
+/*!
+		\enum YSSCore::YSSAgent::CodingAgentHost::ApprovalMode
+		\since YSS 0.19.0
+		\inmodule YSSCore
+		\brief 工具调用审批模式。
+	*/
+
+	/*!
+		\fn void YSSCore::YSSAgent::CodingAgentHost::settingsChanged()
+		\since YSS 0.19.0
+
+		当设置被成功更新时发出。
+	*/
+	/*!
+		\fn void YSSCore::YSSAgent::CodingAgentHost::approvalModeChanged()
+		\since YSS 0.19.0
+
+		当审批模式改变时发出。
+	*/
+	/*!
+		\fn void YSSCore::YSSAgent::CodingAgentHost::mcpServerStatusChanged(const QString& name, const QString& status)
+		\since YSS 0.19.0
+
+		当指定 MCP 服务器的连接状态改变时发出。
+	*/
+	/*!
+		\fn void YSSCore::YSSAgent::CodingAgentHost::conversationListChanged()
+		\since YSS 0.19.0
+
+		当会话列表发生变化时发出。
+	*/
+	/*!
+		\fn void YSSCore::YSSAgent::CodingAgentHost::conversationChanged(const QString& conversationId)
+		\since YSS 0.19.0
+
+		当指定会话的内容发生变化时发出。
+	*/
+	/*!
+		\fn void YSSCore::YSSAgent::CodingAgentHost::runStateChanged(const QString& conversationId, bool running, const QString& status)
+		\since YSS 0.19.0
+
+		当指定会话的运行状态改变时发出。
+	*/
+	/*!
+		\since YSS 0.19.0
+
+		构造编码智能体宿主；\a parent 为父对象。
+	*/
 	CodingAgentHost::CodingAgentHost(QObject* parent) : QObject(parent) {
 		d = new CodingAgentHostPrivate();
 		d->q = this;
@@ -1894,7 +3582,7 @@ namespace YSSCore::YSSAgent {
 		connect(d->Runtime, &AgentRuntime::eventEmitted, this, [this](const RunEvent& event) {
 			d->handleEvent(event);
 		});
-		connect(&AgentExtensionRegistry::instance(), &AgentExtensionRegistry::extensionsChanged,
+		connect(AgentExtensionRegistry::getInstance(), &AgentExtensionRegistry::extensionsChanged,
 			this, [this]() {
 				if (d->Initialized) {
 					d->applyPluginExtensions();
@@ -1902,6 +3590,11 @@ namespace YSSCore::YSSAgent {
 			});
 	}
 
+	/*!
+		\since YSS 0.19.0
+
+		析构函数。
+	*/
 	CodingAgentHost::~CodingAgentHost() {
 		if (d != nullptr) {
 			if (d->Initialized) {
@@ -1913,38 +3606,53 @@ namespace YSSCore::YSSAgent {
 		}
 	}
 
-	QString CodingAgentHost::defaultPersonaId() {
+	/*!
+		\since YSS 0.19.0
+
+		返回默认人格的 ID。
+	*/
+	QString CodingAgentHost::getDefaultPersonaId() {
 		return QStringLiteral("default-coder");
 	}
 
-	PersonaProfile CodingAgentHost::defaultPersona() {
+	/*!
+		\since YSS 0.19.0
+
+		返回默认人格配置。
+	*/
+	PersonaProfile CodingAgentHost::getDefaultPersona() {
 		PersonaProfile coder;
-		coder.id = defaultPersonaId();
-		coder.name = QStringLiteral("Default Coding Partner");
-		coder.description = QStringLiteral("A clear, pragmatic coding partner. Be concise, explicit about uncertainty, and prefer verified changes.");
+		coder.getId() = getDefaultPersonaId();
+		coder.getName() = QStringLiteral("Default Coding Partner");
+		coder.getDescription() = QStringLiteral("A clear, pragmatic coding partner. Be concise, explicit about uncertainty, and prefer verified changes.");
 		PromptSection collaboration;
-		collaboration.id = QStringLiteral("collaboration-style");
-		collaboration.title = QStringLiteral("Collaboration Style");
-		collaboration.content = QStringLiteral("Explain decisions briefly, keep responses focused on the task, and distinguish facts observed from tools from assumptions. Prefer small, verifiable changes and state what was verified.");
-		coder.sections.append(collaboration);
+		collaboration.getId() = QStringLiteral("collaboration-style");
+		collaboration.getTitle() = QStringLiteral("Collaboration Style");
+		collaboration.getContent() = QStringLiteral("Explain decisions briefly, keep responses focused on the task, and distinguish facts observed from tools from assumptions. Prefer small, verifiable changes and state what was verified.");
+		coder.getSections().append(collaboration);
 		return coder;
 	}
 
-	QList<PersonaProfile> CodingAgentHost::defaultPersonas() {
+	/*!
+		\since YSS 0.19.0
+
+		返回内置人格配置列表。
+	*/
+	QList<PersonaProfile> CodingAgentHost::getDefaultPersonas() {
 		QList<PersonaProfile> personas;
-		personas.append(defaultPersona());
+		personas.append(getDefaultPersona());
 
 		auto makePersona = [](const QString& id, const QString& name, const QString& description,
 			const QString& sectionTitle, const QString& content) {
 			PersonaProfile persona;
-			persona.id = id;
-			persona.name = name;
-			persona.description = description;
+			persona.getId() = id;
+			persona.getName() = name;
+			persona.getDescription() = description;
 			PromptSection section;
-			section.id = QStringLiteral("style");
-			section.title = sectionTitle;
-			section.content = content;
-			persona.sections.append(section);
+			section.getId() = QStringLiteral("style");
+			section.getTitle() = sectionTitle;
+			section.getContent() = content;
+			persona.getSections().append(section);
 			return persona;
 		};
 
@@ -1969,7 +3677,12 @@ namespace YSSCore::YSSAgent {
 		return personas;
 	}
 
-	QStringList CodingAgentHost::builtinToolIds() {
+	/*!
+		\since YSS 0.19.0
+
+		返回内置工具的 ID 列表。
+	*/
+	QStringList CodingAgentHost::getBuiltinToolIds() {
 		return {
 			QStringLiteral("read_file"),
 			QStringLiteral("list_files"),
@@ -1987,22 +3700,37 @@ namespace YSSCore::YSSAgent {
 		};
 	}
 
-	QString CodingAgentHost::mcpServerStatus(const QString& name) const {
+	/*!
+		\since YSS 0.19.0
+
+		返回指定 MCP 服务器的当前状态。
+	*/
+	QString CodingAgentHost::getMcpServerStatus(const QString& name) const {
 		return d != nullptr ? d->McpStatuses.value(name) : QString();
 	}
 
-	CodingAgentApprovalMode CodingAgentHost::approvalMode() const {
-		if (d != nullptr && d->Settings.autoApprove) {
-			return CodingAgentApprovalMode::AllowAll;
+	/*!
+		\since YSS 0.19.0
+
+		返回当前的工具审批模式。
+	*/
+	CodingAgentHost::ApprovalMode CodingAgentHost::getApprovalMode() const {
+		if (d != nullptr && d->Settings.isAutoApprove()) {
+			return CodingAgentHost::ApprovalMode::AllowAll;
 		}
-		return d != nullptr && d->ApproveOnce ? CodingAgentApprovalMode::Once : CodingAgentApprovalMode::Manual;
+		return d != nullptr && d->ApproveOnce ? CodingAgentHost::ApprovalMode::Once : CodingAgentHost::ApprovalMode::Manual;
 	}
 
-	void CodingAgentHost::setApprovalMode(CodingAgentApprovalMode mode) {
-		const bool autoApprove = mode == CodingAgentApprovalMode::AllowAll;
-		const bool changedSetting = d->Settings.autoApprove != autoApprove;
-		d->ApproveOnce = mode == CodingAgentApprovalMode::Once;
-		d->Settings.autoApprove = autoApprove;
+	/*!
+		\since YSS 0.19.0
+
+		设置工具审批模式。
+	*/
+	void CodingAgentHost::setApprovalMode(CodingAgentHost::ApprovalMode mode) {
+		const bool autoApprove = mode == CodingAgentHost::ApprovalMode::AllowAll;
+		const bool changedSetting = d->Settings.isAutoApprove() != autoApprove;
+		d->ApproveOnce = mode == CodingAgentHost::ApprovalMode::Once;
+		d->Settings.isAutoApprove() = autoApprove;
 		d->Runtime->setPermissionPolicy(std::make_shared<DefaultPermissionPolicy>(autoApprove));
 		if (changedSetting) {
 			d->saveSettings();
@@ -2011,14 +3739,19 @@ namespace YSSCore::YSSAgent {
 		if (changedSetting) {
 			emit settingsChanged();
 		}
-		if (mode == CodingAgentApprovalMode::Once) {
+		if (mode == CodingAgentHost::ApprovalMode::Once) {
 			d->autoApprovePending(false);
 		}
-		else if (mode == CodingAgentApprovalMode::AllowAll) {
+		else if (mode == CodingAgentHost::ApprovalMode::AllowAll) {
 			d->autoApprovePending(true);
 		}
 	}
 
+	/*!
+		\since YSS 0.19.0
+
+		根据时间戳为会话目录分配一个可用的数字索引。
+	*/
 	QString CodingAgentHost::allocateConversationIndex(const QString& conversationsDirectory, qint64 timestampMs) {
 		if (conversationsDirectory.trimmed().isEmpty()) {
 			return QString();
@@ -2036,6 +3769,11 @@ namespace YSSCore::YSSAgent {
 		return QString();
 	}
 
+	/*!
+		\since YSS 0.19.0
+
+		使用数据目录与可选的模型客户端初始化宿主并恢复持久化设置。
+	*/
 	void CodingAgentHost::initialize(const QString& dataDir, std::shared_ptr<ModelClient> modelClient) {
 		if (d->Initialized) {
 			return;
@@ -2054,18 +3792,38 @@ namespace YSSCore::YSSAgent {
 		d->Initialized = true;
 	}
 
+	/*!
+		\since YSS 0.19.0
+
+		判断宿主是否已完成初始化。
+	*/
 	bool CodingAgentHost::isInitialized() const {
 		return d->Initialized;
 	}
 
-	QString CodingAgentHost::dataDir() const {
+	/*!
+		\since YSS 0.19.0
+
+		返回宿主使用的数据目录。
+	*/
+	QString CodingAgentHost::getDataDir() const {
 		return d->DataDir;
 	}
 
-	AgentRuntime* CodingAgentHost::runtime() const {
+	/*!
+		\since YSS 0.19.0
+
+		返回宿主管理的智能体运行时。
+	*/
+	AgentRuntime* CodingAgentHost::getRuntime() const {
 		return d->Runtime;
 	}
 
+	/*!
+		\since YSS 0.19.0
+
+		设置当前项目的工作区 URI。
+	*/
 	void CodingAgentHost::setProjectWorkspaceUri(const YSSCore::General::YSSURI& uri) {
 		if (d->ProjectWorkspaceUri.toString() == uri.toString()) {
 			return;
@@ -2078,20 +3836,35 @@ namespace YSSCore::YSSAgent {
 		}
 	}
 
-	YSSCore::General::YSSURI CodingAgentHost::projectWorkspaceUri() const {
+	/*!
+		\since YSS 0.19.0
+
+		返回当前项目的工作区 URI。
+	*/
+	YSSCore::General::YSSURI CodingAgentHost::getProjectWorkspaceUri() const {
 		return d->ProjectWorkspaceUri;
 	}
 
-	YSSCore::General::YSSURI CodingAgentHost::resolvedWorkspaceUri() const {
-		const QString raw = d->Settings.workspacePath.trimmed();
+	/*!
+		\since YSS 0.19.0
+
+		返回实际生效的工作区 URI。
+	*/
+	YSSCore::General::YSSURI CodingAgentHost::getResolvedWorkspaceUri() const {
+		const QString raw = d->Settings.getWorkspacePath().trimmed();
 		if (!raw.isEmpty()) {
 			return YSSCore::General::YSSURI::fromString(raw);
 		}
 		return d->ProjectWorkspaceUri;
 	}
 
-	QString CodingAgentHost::resolvedWorkspaceDescription() const {
-		const YSSCore::General::YSSURI uri = resolvedWorkspaceUri();
+	/*!
+		\since YSS 0.19.0
+
+		返回实际生效工作区的可读描述。
+	*/
+	QString CodingAgentHost::getResolvedWorkspaceDescription() const {
+		const YSSCore::General::YSSURI uri = getResolvedWorkspaceUri();
 		if (!uri.isValid()) {
 			return QString();
 		}
@@ -2101,61 +3874,71 @@ namespace YSSCore::YSSAgent {
 		return uri.toString();
 	}
 
-	const CodingAgentSettings& CodingAgentHost::settings() const {
+	/*!
+		\since YSS 0.19.0
+
+		返回当前设置。
+	*/
+	const CodingAgentSettings& CodingAgentHost::getSettings() const {
 		return d->Settings;
 	}
 
+	/*!
+		\since YSS 0.19.0
+
+		校验并更新设置；校验失败时通过 \a error 返回原因。
+	*/
 	bool CodingAgentHost::updateSettings(const CodingAgentSettings& settings, QString* error) {
-		const CodingAgentApprovalMode previousMode = approvalMode();
+		const CodingAgentHost::ApprovalMode previousMode = getApprovalMode();
 		CodingAgentSettings normalized = settings;
 		normalizeSettings(normalized);
-		for (const ModelBinding& model : normalized.models) {
-			if (model.id.isEmpty() || model.modelName.trimmed().isEmpty() || model.baseUrl.trimmed().isEmpty()) {
+		for (const ModelBinding& model : normalized.getModels()) {
+			if (model.getId().isEmpty() || model.getModelName().trimmed().isEmpty() || model.getBaseUrl().trimmed().isEmpty()) {
 				if (error != nullptr) {
 					*error = QStringLiteral("Every model binding needs an id, a model name and a base URL.");
 				}
 				return false;
 			}
 		}
-		for (const CompositeModel& composite : normalized.compositeModels) {
-			if (composite.id.isEmpty() || composite.memberIds.isEmpty()) {
+		for (const CompositeModel& composite : normalized.getCompositeModels()) {
+			if (composite.getId().isEmpty() || composite.getMemberIds().isEmpty()) {
 				if (error != nullptr) {
 					*error = QStringLiteral("Every composite model needs an id and at least one member model.");
 				}
 				return false;
 			}
 			bool routerValid = false;
-			for (const ModelBinding& model : normalized.models) {
-				if (model.id == composite.routerModelId) {
+			for (const ModelBinding& model : normalized.getModels()) {
+				if (model.getId() == composite.getRouterModelId()) {
 					routerValid = true;
 					break;
 				}
 			}
 			if (!routerValid) {
 				if (error != nullptr) {
-					*error = QStringLiteral("Composite model '%1' needs a valid router model.").arg(composite.displayName.isEmpty() ? composite.id : composite.displayName);
+					*error = QStringLiteral("Composite model '%1' needs a valid router model.").arg(composite.getDisplayName().isEmpty() ? composite.getId() : composite.getDisplayName());
 				}
 				return false;
 			}
 		}
-		for (const PersonaProfile& persona : normalized.personas) {
-			if (persona.id.isEmpty() || persona.name.trimmed().isEmpty()) {
+		for (const PersonaProfile& persona : normalized.getPersonas()) {
+			if (persona.getId().isEmpty() || persona.getName().trimmed().isEmpty()) {
 				if (error != nullptr) {
 					*error = QStringLiteral("Every persona needs an id and a name.");
 				}
 				return false;
 			}
 		}
-		for (const SkillDefinition& skill : normalized.skills) {
-			if (skill.id.isEmpty() || skill.name.trimmed().isEmpty()) {
+		for (const SkillDefinition& skill : normalized.getSkills()) {
+			if (skill.getId().isEmpty() || skill.getName().trimmed().isEmpty()) {
 				if (error != nullptr) {
 					*error = QStringLiteral("Every skill needs an id and a name.");
 				}
 				return false;
 			}
 		}
-		for (const McpServerConfig& server : normalized.mcpServers) {
-			if (server.name.isEmpty() || server.command.trimmed().isEmpty()) {
+		for (const McpServerConfig& server : normalized.getMcpServers()) {
+			if (server.getName().isEmpty() || server.getCommand().trimmed().isEmpty()) {
 				if (error != nullptr) {
 					*error = QStringLiteral("Every MCP server needs a name and a command.");
 				}
@@ -2163,7 +3946,7 @@ namespace YSSCore::YSSAgent {
 			}
 		}
 		d->Settings = normalized;
-		if (d->Settings.autoApprove) {
+		if (d->Settings.isAutoApprove()) {
 			d->ApproveOnce = false;
 		}
 		d->applyRuntimeSettings();
@@ -2171,9 +3954,9 @@ namespace YSSCore::YSSAgent {
 		d->syncConversationStore();
 		bool conversationsUpdated = false;
 		for (CodingAgentConversation& conversation : d->Conversations) {
-			if (!d->findPersona(conversation.personaId)) {
-				conversation.personaId = d->Settings.defaultPersonaId;
-				d->Runtime->setSessionPersona(conversation.id, conversation.personaId);
+			if (!d->findPersona(conversation.getPersonaId())) {
+				conversation.getPersonaId() = d->Settings.getDefaultPersonaId();
+				d->Runtime->setSessionPersona(conversation.getId(), conversation.getPersonaId());
 				conversationsUpdated = true;
 			}
 		}
@@ -2181,65 +3964,95 @@ namespace YSSCore::YSSAgent {
 			d->saveConversations();
 			emit conversationListChanged();
 			for (const CodingAgentConversation& conversation : d->Conversations) {
-				emit conversationChanged(conversation.id);
+				emit conversationChanged(conversation.getId());
 			}
 		}
 		emit settingsChanged();
-		if (previousMode != approvalMode()) {
+		if (previousMode != getApprovalMode()) {
 			emit approvalModeChanged();
 		}
 		return true;
 	}
 
-	ModelBinding CodingAgentHost::leadBinding() const {
-		for (const ModelBinding& binding : d->Settings.models) {
-			if (binding.id == d->Settings.leadModelId) {
+	/*!
+		\since YSS 0.19.0
+
+		返回主控模型对应的模型绑定。
+	*/
+	ModelBinding CodingAgentHost::getLeadBinding() const {
+		for (const ModelBinding& binding : d->Settings.getModels()) {
+			if (binding.getId() == d->Settings.getLeadModelId()) {
 				return binding;
 			}
 		}
 		return ModelBinding();
 	}
 
-	ModelBinding CodingAgentHost::workerBinding() const {
-		const QString id = d->Settings.workerModelId.isEmpty() ? d->Settings.leadModelId : d->Settings.workerModelId;
-		for (const ModelBinding& binding : d->Settings.models) {
-			if (binding.id == id) {
+	/*!
+		\since YSS 0.19.0
+
+		返回子智能体模型对应的模型绑定。
+	*/
+	ModelBinding CodingAgentHost::getWorkerBinding() const {
+		const QString id = d->Settings.getWorkerModelId().isEmpty() ? d->Settings.getLeadModelId() : d->Settings.getWorkerModelId();
+		for (const ModelBinding& binding : d->Settings.getModels()) {
+			if (binding.getId() == id) {
 				return binding;
 			}
 		}
 		return ModelBinding();
 	}
 
-	CompositeModel CodingAgentHost::compositeModel(const QString& id) const {
-		for (const CompositeModel& composite : d->Settings.compositeModels) {
-			if (composite.id == id) {
+	/*!
+		\since YSS 0.19.0
+
+		按 ID 返回复合模型定义。
+	*/
+	CompositeModel CodingAgentHost::getCompositeModel(const QString& id) const {
+		for (const CompositeModel& composite : d->Settings.getCompositeModels()) {
+			if (composite.getId() == id) {
 				return composite;
 			}
 		}
 		return CompositeModel();
 	}
 
+	/*!
+		\since YSS 0.19.0
+
+		判断给定 ID 是否指向一个复合模型。
+	*/
 	bool CodingAgentHost::isCompositeModelId(const QString& id) const {
-		return !id.isEmpty() && !compositeModel(id).id.isEmpty();
+		return !id.isEmpty() && !getCompositeModel(id).getId().isEmpty();
 	}
 
+	/*!
+		\since YSS 0.19.0
+
+		判断当前是否配置了可用的主控模型绑定。
+	*/
 	bool CodingAgentHost::hasValidLeadBinding() const {
-		if (isCompositeModelId(d->Settings.leadModelId)) {
-			const CompositeModel composite = compositeModel(d->Settings.leadModelId);
-			for (const QString& memberId : composite.memberIds) {
-				for (const ModelBinding& binding : d->Settings.models) {
-					if (binding.id == memberId && binding.isValid()) {
+		if (isCompositeModelId(d->Settings.getLeadModelId())) {
+			const CompositeModel composite = getCompositeModel(d->Settings.getLeadModelId());
+			for (const QString& memberId : composite.getMemberIds()) {
+				for (const ModelBinding& binding : d->Settings.getModels()) {
+					if (binding.getId() == memberId && binding.isValid()) {
 						return true;
 					}
 				}
 			}
 			return false;
 		}
-		return leadBinding().isValid();
+		return getLeadBinding().isValid();
 	}
 
+	/*!
+		\since YSS 0.19.0
+
+		判断当前是否已经解析出可用工作区。
+	*/
 	bool CodingAgentHost::hasWorkspace() const {
-		const YSSCore::General::YSSURI uri = resolvedWorkspaceUri();
+		const YSSCore::General::YSSURI uri = getResolvedWorkspaceUri();
 		if (!uri.isValid()) {
 			return false;
 		}
@@ -2249,7 +4062,12 @@ namespace YSSCore::YSSAgent {
 		return true;
 	}
 
-	bool CodingAgentHost::runtimeReady(QString* reasonCode) const {
+	/*!
+		\since YSS 0.19.0
+
+		判断宿主是否已满足运行条件；不满足时通过 \a reasonCode 返回原因。
+	*/
+	bool CodingAgentHost::isRuntimeReady(QString* reasonCode) const {
 		if (!hasValidLeadBinding()) {
 			if (reasonCode != nullptr) {
 				*reasonCode = QStringLiteral("no_model");
@@ -2268,27 +4086,47 @@ namespace YSSCore::YSSAgent {
 		return true;
 	}
 
-	QList<CodingAgentConversation> CodingAgentHost::conversations() const {
+	/*!
+		\since YSS 0.19.0
+
+		返回全部会话列表。
+	*/
+	QList<CodingAgentConversation> CodingAgentHost::getConversations() const {
 		return d->Conversations;
 	}
 
+	/*!
+		\since YSS 0.19.0
+
+		按 ID 查找会话；不存在时返回空指针。
+	*/
 	const CodingAgentConversation* CodingAgentHost::findConversation(const QString& conversationId) const {
 		return d->findConversation(conversationId);
 	}
 
+	/*!
+		\since YSS 0.19.0
+
+		在指定会话中按 ID 查找条目；不存在时返回空指针。
+	*/
 	const ConversationItem* CodingAgentHost::findItem(const QString& conversationId, const QString& itemId) const {
 		const CodingAgentConversation* conversation = d->findConversation(conversationId);
 		if (conversation == nullptr) {
 			return nullptr;
 		}
-		for (const ConversationItem& item : conversation->items) {
-			if (item.id == itemId) {
+		for (const ConversationItem& item : conversation->getItems()) {
+			if (item.getId() == itemId) {
 				return &item;
 			}
 		}
 		return nullptr;
 	}
 
+	/*!
+		\since YSS 0.19.0
+
+		创建一个新会话并返回其 ID。
+	*/
 	QString CodingAgentHost::createConversation() {
 		if (!d->Initialized || d->ConversationDirectory.isEmpty()) {
 			return QString();
@@ -2298,21 +4136,21 @@ namespace YSSCore::YSSAgent {
 		if (index.isEmpty()) {
 			return QString();
 		}
-		const PersonaProfile persona = d->effectivePersona(d->Settings.defaultPersonaId);
+		const PersonaProfile persona = d->effectivePersona(d->Settings.getDefaultPersonaId());
 		const SessionId sessionId = d->Runtime->createSession(QStringLiteral("current"), QStringLiteral("lead"),
-			persona.id, QString(), index);
+			persona.getId(), QString(), index);
 		if (sessionId.isEmpty()) {
 			return QString();
 		}
 		CodingAgentConversation conversation;
-		conversation.id = sessionId;
-		conversation.title = QStringLiteral("New Chat");
-		conversation.createdAtMs = now;
-		conversation.updatedAtMs = now;
-		conversation.personaId = persona.id;
-		conversation.profileId = QStringLiteral("lead");
-		conversation.sessionSnapshot = d->Runtime->sessionToJson(sessionId);
-		conversation.status = QStringLiteral("idle");
+		conversation.getId() = sessionId;
+		conversation.getTitle() = QStringLiteral("New Chat");
+		conversation.getCreatedAtMs() = now;
+		conversation.getUpdatedAtMs() = now;
+		conversation.getPersonaId() = persona.getId();
+		conversation.getProfileId() = QStringLiteral("lead");
+		conversation.getSessionSnapshot() = d->Runtime->sessionToJson(sessionId);
+		conversation.getStatus() = QStringLiteral("idle");
 		if (!d->saveConversation(conversation)) {
 			d->Runtime->removeSession(sessionId);
 			return QString();
@@ -2324,18 +4162,23 @@ namespace YSSCore::YSSAgent {
 		return sessionId;
 	}
 
+	/*!
+		\since YSS 0.19.0
+
+		删除指定会话。
+	*/
 	bool CodingAgentHost::deleteConversation(const QString& conversationId) {
 		CodingAgentConversation* conversation = d->findConversation(conversationId);
 		if (conversation == nullptr) {
 			return false;
 		}
-		if (!conversation->activeRunId.isEmpty() && d->Runtime->isRunActive(conversation->activeRunId)) {
+		if (!conversation->getActiveRunId().isEmpty() && d->Runtime->isRunActive(conversation->getActiveRunId())) {
 			cancelActiveRun(conversationId);
 		}
 		QString id = conversationId;
 		for (qsizetype i = 0; i < d->Conversations.size(); ++i) {
-			if (d->Conversations.at(i).id == conversationId) {
-				id = d->Conversations.at(i).id;
+			if (d->Conversations.at(i).getId() == conversationId) {
+				id = d->Conversations.at(i).getId();
 				d->Conversations.removeAt(i);
 				break;
 			}
@@ -2363,6 +4206,11 @@ namespace YSSCore::YSSAgent {
 		return true;
 	}
 
+	/*!
+		\since YSS 0.19.0
+
+		修改指定会话的标题。
+	*/
 	bool CodingAgentHost::renameConversation(const QString& conversationId, const QString& title) {
 		const QString trimmed = title.trimmed();
 		if (trimmed.isEmpty()) {
@@ -2372,9 +4220,9 @@ namespace YSSCore::YSSAgent {
 		if (conversation == nullptr) {
 			return false;
 		}
-		conversation->title = trimmed;
-		conversation->hasCustomTitle = true;
-		conversation->updatedAtMs = QDateTime::currentMSecsSinceEpoch();
+		conversation->getTitle() = trimmed;
+		conversation->hasCustomTitle() = true;
+		conversation->getUpdatedAtMs() = QDateTime::currentMSecsSinceEpoch();
 		d->sortConversations();
 		d->saveConversations();
 		emit conversationListChanged();
@@ -2382,19 +4230,29 @@ namespace YSSCore::YSSAgent {
 		return true;
 	}
 
+	/*!
+		\since YSS 0.19.0
+
+		为指定会话设置人格。
+	*/
 	bool CodingAgentHost::setConversationPersona(const QString& conversationId, const QString& personaId) {
 		CodingAgentConversation* conversation = d->findConversation(conversationId);
 		if (conversation == nullptr || !d->findPersona(personaId)) {
 			return false;
 		}
-		conversation->personaId = personaId;
-		conversation->updatedAtMs = QDateTime::currentMSecsSinceEpoch();
+		conversation->getPersonaId() = personaId;
+		conversation->getUpdatedAtMs() = QDateTime::currentMSecsSinceEpoch();
 		d->Runtime->setSessionPersona(conversationId, personaId);
 		d->saveConversations();
 		emit conversationChanged(conversationId);
 		return true;
 	}
 
+	/*!
+		\since YSS 0.19.0
+
+		向指定会话提交一条用户消息并启动运行。
+	*/
 	bool CodingAgentHost::submitMessage(const QString& conversationId, const QString& text,
 		const QList<ContentAttachment>& attachments) {
 		if (!d->Initialized) {
@@ -2408,37 +4266,37 @@ namespace YSSCore::YSSAgent {
 		if (conversation == nullptr || d->PendingRewinds.contains(conversationId)) {
 			return false;
 		}
-		if (!conversation->activeRunId.isEmpty() && d->Runtime->isRunActive(conversation->activeRunId)) {
+		if (!conversation->getActiveRunId().isEmpty() && d->Runtime->isRunActive(conversation->getActiveRunId())) {
 			return steerActiveRun(conversationId, trimmed);
 		}
-		conversation->activeRunId.clear();
+		conversation->getActiveRunId().clear();
 		const qint64 now = QDateTime::currentMSecsSinceEpoch();
 		bool hadUserMessage = false;
-		for (const ConversationItem& item : conversation->items) {
-			if (item.kind == ConversationItemKind::UserMessage && item.depth == 0) {
+		for (const ConversationItem& item : conversation->getItems()) {
+			if (item.getKind() == ConversationItem::Kind::UserMessage && item.getDepth() == 0) {
 				hadUserMessage = true;
 				break;
 			}
 		}
 		ConversationItem userItem;
-		userItem.id = newAgentId(QStringLiteral("item"));
-		userItem.kind = ConversationItemKind::UserMessage;
-		userItem.content = trimmed;
-		userItem.attachments = attachments;
-		conversation->items.append(userItem);
-		if (!conversation->hasCustomTitle && !hadUserMessage) {
+		userItem.getId() = AgentId::create(QStringLiteral("item"));
+		userItem.getKind() = ConversationItem::Kind::UserMessage;
+		userItem.getContent() = trimmed;
+		userItem.getAttachments() = attachments;
+		conversation->getItems().append(userItem);
+		if (!conversation->hasCustomTitle() && !hadUserMessage) {
 			QString title = trimmed.simplified();
 			if (title.isEmpty()) {
-				title = !attachments.isEmpty() && !attachments.first().fileName.isEmpty()
-					? attachments.first().fileName : QStringLiteral("Attachment");
+				title = !attachments.isEmpty() && !attachments.first().getFileName().isEmpty()
+					? attachments.first().getFileName() : QStringLiteral("Attachment");
 			}
 			if (title.size() > 40) {
 				title = title.left(40) + QStringLiteral("…");
 			}
-			conversation->title = title;
+			conversation->getTitle() = title;
 		}
-		conversation->updatedAtMs = now;
-		conversation->status = QStringLiteral("running");
+		conversation->getUpdatedAtMs() = now;
+		conversation->getStatus() = QStringLiteral("running");
 		emit conversationChanged(conversationId);
 		emit conversationListChanged();
 
@@ -2446,16 +4304,16 @@ namespace YSSCore::YSSAgent {
 		if (runId.isEmpty()) {
 			conversation = d->findConversation(conversationId);
 			if (conversation != nullptr) {
-				ConversationItem& item = d->appendItem(*conversation, ConversationItemKind::Error, 0, QString(), QString());
-				item.code = QStringLiteral("start_failed");
-				item.content = QStringLiteral("Failed to start run: the session or agent profile is unavailable.");
-				conversation->status = QStringLiteral("failed");
-				conversation->activeRunId.clear();
-				conversation->updatedAtMs = QDateTime::currentMSecsSinceEpoch();
+				ConversationItem& item = d->appendItem(*conversation, ConversationItem::Kind::Error, 0, QString(), QString());
+				item.getCode() = QStringLiteral("start_failed");
+				item.getContent() = QStringLiteral("Failed to start run: the session or agent profile is unavailable.");
+				conversation->getStatus() = QStringLiteral("failed");
+				conversation->getActiveRunId().clear();
+				conversation->getUpdatedAtMs() = QDateTime::currentMSecsSinceEpoch();
 				d->saveConversations();
 				emit conversationChanged(conversationId);
 				emit conversationListChanged();
-				emit runStateChanged(conversationId, false, conversation->status);
+				emit runStateChanged(conversationId, false, conversation->getStatus());
 			}
 			return false;
 		}
@@ -2463,35 +4321,45 @@ namespace YSSCore::YSSAgent {
 		if (conversation != nullptr) {
 			const bool stillActive = d->Runtime->isRunActive(runId);
 			if (stillActive) {
-				conversation->activeRunId = runId;
-				conversation->status = QStringLiteral("running");
+				conversation->getActiveRunId() = runId;
+				conversation->getStatus() = QStringLiteral("running");
 			}
-			conversation->sessionSnapshot = d->Runtime->sessionToJson(conversationId);
-			conversation->updatedAtMs = QDateTime::currentMSecsSinceEpoch();
+			conversation->getSessionSnapshot() = d->Runtime->sessionToJson(conversationId);
+			conversation->getUpdatedAtMs() = QDateTime::currentMSecsSinceEpoch();
 			d->saveConversations();
 			emit conversationChanged(conversationId);
 			emit conversationListChanged();
-			emit runStateChanged(conversationId, stillActive, conversation->status);
+			emit runStateChanged(conversationId, stillActive, conversation->getStatus());
 		}
 		return true;
 	}
 
+	/*!
+		\since YSS 0.19.0
+
+		向指定会话中正在进行的运行追加引导消息。
+	*/
 	bool CodingAgentHost::steerActiveRun(const QString& conversationId, const QString& text) {
 		const QString trimmed = text.trimmed();
 		if (trimmed.isEmpty()) {
 			return false;
 		}
 		CodingAgentConversation* conversation = d->findConversation(conversationId);
-		if (conversation == nullptr || conversation->activeRunId.isEmpty()) {
+		if (conversation == nullptr || conversation->getActiveRunId().isEmpty()) {
 			return false;
 		}
-		if (!d->Runtime->isRunActive(conversation->activeRunId)) {
+		if (!d->Runtime->isRunActive(conversation->getActiveRunId())) {
 			return false;
 		}
-		d->Runtime->steerRun(conversation->activeRunId, trimmed);
+		d->Runtime->steerRun(conversation->getActiveRunId(), trimmed);
 		return true;
 	}
 
+	/*!
+		\since YSS 0.19.0
+
+		重试指定会话中因网络中断失败的条目。
+	*/
 	bool CodingAgentHost::retryNetworkInterrupted(const QString& conversationId, const QString& itemId) {
 		if (!d->Initialized) {
 			return false;
@@ -2500,34 +4368,34 @@ namespace YSSCore::YSSAgent {
 		if (conversation == nullptr || d->PendingRewinds.contains(conversationId)) {
 			return false;
 		}
-		if (!conversation->activeRunId.isEmpty() && d->Runtime->isRunActive(conversation->activeRunId)) {
+		if (!conversation->getActiveRunId().isEmpty() && d->Runtime->isRunActive(conversation->getActiveRunId())) {
 			return false;
 		}
-		if (conversation->items.isEmpty() || conversation->items.last().id != itemId) {
+		if (conversation->getItems().isEmpty() || conversation->getItems().last().getId() != itemId) {
 			return false;
 		}
-		const ConversationItem& interrupted = conversation->items.last();
-		if (interrupted.kind != ConversationItemKind::Error || interrupted.code != QStringLiteral("network_interrupted")) {
+		const ConversationItem& interrupted = conversation->getItems().last();
+		if (interrupted.getKind() != ConversationItem::Kind::Error || interrupted.getCode() != QStringLiteral("network_interrupted")) {
 			return false;
 		}
-		QString relatedId = interrupted.relatedItemId;
+		QString relatedId = interrupted.getRelatedItemId();
 		const ConversationItem* related = nullptr;
-		for (const ConversationItem& item : conversation->items) {
-			if (item.id == relatedId) {
+		for (const ConversationItem& item : conversation->getItems()) {
+			if (item.getId() == relatedId) {
 				related = &item;
 				break;
 			}
 		}
-		if (related == nullptr || related->kind != ConversationItemKind::UserMessage || related->depth != 0) {
-			for (qsizetype i = conversation->items.size() - 2; i >= 0; --i) {
-				const ConversationItem& candidate = conversation->items.at(i);
-				if (candidate.kind == ConversationItemKind::UserMessage && candidate.depth == 0) {
+		if (related == nullptr || related->getKind() != ConversationItem::Kind::UserMessage || related->getDepth() != 0) {
+			for (qsizetype i = conversation->getItems().size() - 2; i >= 0; --i) {
+				const ConversationItem& candidate = conversation->getItems().at(i);
+				if (candidate.getKind() == ConversationItem::Kind::UserMessage && candidate.getDepth() == 0) {
 					related = &candidate;
 					break;
 				}
 			}
 		}
-		if (related == nullptr || related->kind != ConversationItemKind::UserMessage || related->depth != 0) {
+		if (related == nullptr || related->getKind() != ConversationItem::Kind::UserMessage || related->getDepth() != 0) {
 			return false;
 		}
 		if (!d->Runtime->appendSystemMessage(conversationId,
@@ -2542,19 +4410,24 @@ namespace YSSCore::YSSAgent {
 		if (conversation != nullptr) {
 			const bool stillActive = d->Runtime->isRunActive(runId);
 			if (stillActive) {
-				conversation->activeRunId = runId;
-				conversation->status = QStringLiteral("running");
+				conversation->getActiveRunId() = runId;
+				conversation->getStatus() = QStringLiteral("running");
 			}
-			conversation->sessionSnapshot = d->Runtime->sessionToJson(conversationId);
-			conversation->updatedAtMs = QDateTime::currentMSecsSinceEpoch();
+			conversation->getSessionSnapshot() = d->Runtime->sessionToJson(conversationId);
+			conversation->getUpdatedAtMs() = QDateTime::currentMSecsSinceEpoch();
 			d->saveConversations();
 			emit conversationChanged(conversationId);
 			emit conversationListChanged();
-			emit runStateChanged(conversationId, stillActive, conversation->status);
+			emit runStateChanged(conversationId, stillActive, conversation->getStatus());
 		}
 		return true;
 	}
 
+	/*!
+		\since YSS 0.19.0
+
+		编辑一条用户消息并重新生成后续内容。
+	*/
 	bool CodingAgentHost::editUserMessage(const QString& conversationId, const QString& itemId, const QString& text,
 		const QList<ContentAttachment>& attachments,
 		std::function<void(bool ok, const AgentError& error)> callback) {
@@ -2573,12 +4446,12 @@ namespace YSSCore::YSSAgent {
 			return fail(QStringLiteral("no_conversation"), QStringLiteral("Conversation not found"));
 		}
 		if (d->PendingRewinds.contains(conversationId)
-			|| (!conversation->activeRunId.isEmpty() && d->Runtime->isRunActive(conversation->activeRunId))) {
+			|| (!conversation->getActiveRunId().isEmpty() && d->Runtime->isRunActive(conversation->getActiveRunId()))) {
 			return fail(QStringLiteral("conversation_running"), QStringLiteral("Conversation is still running"));
 		}
 		qsizetype targetIndex = -1;
-		for (qsizetype i = 0; i < conversation->items.size(); ++i) {
-			if (conversation->items.at(i).id == itemId) {
+		for (qsizetype i = 0; i < conversation->getItems().size(); ++i) {
+			if (conversation->getItems().at(i).getId() == itemId) {
 				targetIndex = i;
 				break;
 			}
@@ -2586,28 +4459,28 @@ namespace YSSCore::YSSAgent {
 		if (targetIndex < 0) {
 			return fail(QStringLiteral("item_not_found"), QStringLiteral("Message not found"));
 		}
-		const ConversationItem& target = conversation->items.at(targetIndex);
-		if (target.kind != ConversationItemKind::UserMessage || target.depth != 0) {
+		const ConversationItem& target = conversation->getItems().at(targetIndex);
+		if (target.getKind() != ConversationItem::Kind::UserMessage || target.getDepth() != 0) {
 			return fail(QStringLiteral("not_user_message"), QStringLiteral("Only user messages can be edited"));
 		}
-		if (target.isSteer) {
+		if (target.isSteer()) {
 			return fail(QStringLiteral("cannot_edit_steer"), QStringLiteral("Steering messages cannot be edited"));
 		}
-		const QList<ContentAttachment> replacementAttachments = attachments.isEmpty() ? target.attachments : attachments;
+		const QList<ContentAttachment> replacementAttachments = attachments.isEmpty() ? target.getAttachments() : attachments;
 		if (trimmed.isEmpty() && replacementAttachments.isEmpty()) {
 			return fail(QStringLiteral("empty_message"), QStringLiteral("Edited message cannot be empty"));
 		}
 		qint32 userOrdinal = 0;
 		for (qsizetype i = 0; i <= targetIndex; ++i) {
-			const ConversationItem& item = conversation->items.at(i);
-			if (item.kind == ConversationItemKind::UserMessage && item.depth == 0) {
+			const ConversationItem& item = conversation->getItems().at(i);
+			if (item.getKind() == ConversationItem::Kind::UserMessage && item.getDepth() == 0) {
 				++userOrdinal;
 			}
 		}
 		const qint32 runtimeOrdinal = userOrdinal - 1;
 		qint32 runtimeUsers = 0;
-		for (const ChatMessage& message : d->Runtime->sessionMessages(conversationId)) {
-			if (message.role == MessageRole::User) {
+		for (const ChatMessage& message : d->Runtime->getSessionMessages(conversationId)) {
+			if (message.getRole() == ChatMessage::Role::User) {
 				++runtimeUsers;
 			}
 		}
@@ -2618,19 +4491,19 @@ namespace YSSCore::YSSAgent {
 		QStringList rootRunIds;
 		QStringList cleanupRunIds;
 		QSet<QString> runsWithRecordedChanges;
-		for (qsizetype i = targetIndex; i < conversation->items.size(); ++i) {
-			const ConversationItem& item = conversation->items.at(i);
-			if (!item.runId.isEmpty() && !cleanupRunIds.contains(item.runId)) {
-				cleanupRunIds.append(item.runId);
+		for (qsizetype i = targetIndex; i < conversation->getItems().size(); ++i) {
+			const ConversationItem& item = conversation->getItems().at(i);
+			if (!item.getRunId().isEmpty() && !cleanupRunIds.contains(item.getRunId())) {
+				cleanupRunIds.append(item.getRunId());
 			}
-			if (item.depth != 0 || item.runId.isEmpty()) {
+			if (item.getDepth() != 0 || item.getRunId().isEmpty()) {
 				continue;
 			}
-			if (!rootRunIds.contains(item.runId)) {
-				rootRunIds.append(item.runId);
+			if (!rootRunIds.contains(item.getRunId())) {
+				rootRunIds.append(item.getRunId());
 			}
-			if (!item.changes.isEmpty()) {
-				runsWithRecordedChanges.insert(item.runId);
+			if (!item.getChanges().isEmpty()) {
+				runsWithRecordedChanges.insert(item.getRunId());
 			}
 		}
 
@@ -2650,18 +4523,18 @@ namespace YSSCore::YSSAgent {
 				continue;
 			}
 			for (const auto& entry : entries) {
-				if (!entry.exists) {
+				if (!entry.Exists) {
 					CodingAgentHostPrivate::RestoreOperation operation;
-					operation.remove = true;
-					operation.path = entry.path;
+					operation.Remove = true;
+					operation.Path = entry.Path;
 					operations.append(operation);
 				}
 			}
 			for (const auto& entry : entries) {
-				if (entry.exists) {
+				if (entry.Exists) {
 					CodingAgentHostPrivate::RestoreOperation operation;
-					operation.path = entry.path;
-					operation.content = entry.content;
+					operation.Path = entry.Path;
+					operation.Content = entry.Content;
 					operations.append(operation);
 				}
 			}
@@ -2684,8 +4557,8 @@ namespace YSSCore::YSSAgent {
 				return;
 			}
 			qsizetype index = -1;
-			for (qsizetype i = 0; i < current->items.size(); ++i) {
-				if (current->items.at(i).id == itemId) {
+			for (qsizetype i = 0; i < current->getItems().size(); ++i) {
+				if (current->getItems().at(i).getId() == itemId) {
 					index = i;
 					break;
 				}
@@ -2702,7 +4575,7 @@ namespace YSSCore::YSSAgent {
 				}
 				return;
 			}
-			current->items.erase(current->items.begin() + index, current->items.end());
+			current->getItems().erase(current->getItems().begin() + index, current->getItems().end());
 			for (const QString& runId : cleanupRunIds) {
 				if (d->RunOwners.value(runId) == conversationId) {
 					d->RunOwners.remove(runId);
@@ -2715,15 +4588,15 @@ namespace YSSCore::YSSAgent {
 					QDir(checkpointDir).removeRecursively();
 				}
 			}
-			current->activeRunId.clear();
-			current->status = QStringLiteral("idle");
-			current->steps = 0;
-			current->lastUsage = TokenUsage();
-			current->liveOutputTokens = 0.0;
-			current->runStartedAtMs = 0;
-			current->lastRunDurationMs = 0;
-			current->updatedAtMs = QDateTime::currentMSecsSinceEpoch();
-			current->sessionSnapshot = d->Runtime->sessionToJson(conversationId);
+			current->getActiveRunId().clear();
+			current->getStatus() = QStringLiteral("idle");
+			current->getSteps() = 0;
+			current->getLastUsage() = TokenUsage();
+			current->getLiveOutputTokens() = 0.0;
+			current->getRunStartedAtMs() = 0;
+			current->getLastRunDurationMs() = 0;
+			current->getUpdatedAtMs() = QDateTime::currentMSecsSinceEpoch();
+			current->getSessionSnapshot() = d->Runtime->sessionToJson(conversationId);
 			d->saveConversation(*current);
 			const bool started = this->submitMessage(conversationId, trimmed, replacementAttachments);
 			if (callback) {
@@ -2735,24 +4608,34 @@ namespace YSSCore::YSSAgent {
 		return true;
 	}
 
+	/*!
+		\since YSS 0.19.0
+
+		取消指定会话中正在进行的运行。
+	*/
 	void CodingAgentHost::cancelActiveRun(const QString& conversationId) {
 		CodingAgentConversation* conversation = d->findConversation(conversationId);
-		if (conversation == nullptr || conversation->activeRunId.isEmpty()) {
+		if (conversation == nullptr || conversation->getActiveRunId().isEmpty()) {
 			return;
 		}
-		d->Runtime->cancelRun(conversation->activeRunId);
+		d->Runtime->cancelRun(conversation->getActiveRunId());
 	}
 
-	bool CodingAgentHost::resolveApproval(const QString& conversationId, const QString& approvalId, ApprovalDecision decision) {
+	/*!
+		\since YSS 0.19.0
+
+		替用户对指定会话中的审批请求作出决定。
+	*/
+	bool CodingAgentHost::resolveApproval(const QString& conversationId, const QString& approvalId, ApprovalService::Decision decision) {
 		CodingAgentConversation* conversation = d->findConversation(conversationId);
 		if (conversation == nullptr || approvalId.isEmpty()) {
 			return false;
 		}
 		bool found = false;
-		for (ConversationItem& item : conversation->items) {
-			if (item.kind == ConversationItemKind::ToolCall && item.approvalId == approvalId) {
-				item.approvalResolved = true;
-				item.approvalDecision = approvalDecisionName(decision);
+		for (ConversationItem& item : conversation->getItems()) {
+			if (item.getKind() == ConversationItem::Kind::ToolCall && item.getApprovalId() == approvalId) {
+				item.isApprovalResolved() = true;
+				item.getApprovalDecision() = approvalDecisionName(decision);
 				found = true;
 				break;
 			}
@@ -2764,6 +4647,11 @@ namespace YSSCore::YSSAgent {
 		return found;
 	}
 
+	/*!
+		\since YSS 0.19.0
+
+		替用户回答指定会话中的提问。
+	*/
 	bool CodingAgentHost::resolveUserQuestion(const QString& conversationId, const QString& questionId,
 		const QString& answer, bool cancelled) {
 		CodingAgentConversation* conversation = d->findConversation(conversationId);
@@ -2771,11 +4659,11 @@ namespace YSSCore::YSSAgent {
 			return false;
 		}
 		bool found = false;
-		for (ConversationItem& item : conversation->items) {
-			if (item.kind == ConversationItemKind::ToolCall && item.questionId == questionId) {
-				item.questionResolved = true;
-				item.questionCancelled = cancelled;
-				item.questionAnswer = cancelled ? QString() : answer;
+		for (ConversationItem& item : conversation->getItems()) {
+			if (item.getKind() == ConversationItem::Kind::ToolCall && item.getQuestionId() == questionId) {
+				item.isQuestionResolved() = true;
+				item.isQuestionCancelled() = cancelled;
+				item.getQuestionAnswer() = cancelled ? QString() : answer;
 				found = true;
 				break;
 			}
@@ -2787,6 +4675,11 @@ namespace YSSCore::YSSAgent {
 		return found;
 	}
 
+	/*!
+		\since YSS 0.19.0
+
+		将指定会话的工作区恢复到最近一次运行前的基线快照。
+	*/
 	bool CodingAgentHost::restoreLastRunBaseline(const QString& conversationId,
 		std::function<void(bool, const AgentError&)> callback) {
 		CodingAgentConversation* conversation = d->findConversation(conversationId);
@@ -2797,10 +4690,10 @@ namespace YSSCore::YSSAgent {
 			return false;
 		}
 		QString runId;
-		for (qsizetype i = conversation->items.size() - 1; i >= 0; --i) {
-			const ConversationItem& item = conversation->items.at(i);
-			if (item.depth == 0 && !item.runId.isEmpty()) {
-				runId = item.runId;
+		for (qsizetype i = conversation->getItems().size() - 1; i >= 0; --i) {
+			const ConversationItem& item = conversation->getItems().at(i);
+			if (item.getDepth() == 0 && !item.getRunId().isEmpty()) {
+				runId = item.getRunId();
 				break;
 			}
 		}
@@ -2813,11 +4706,11 @@ namespace YSSCore::YSSAgent {
 		d->Runtime->restoreRunBaseline(runId, [this, conversationId, callback](bool ok, const AgentError& error) {
 			if (ok) {
 				if (CodingAgentConversation* current = d->findConversation(conversationId)) {
-					ConversationItem& item = d->appendItem(*current, ConversationItemKind::Notice, 0, QString(), QString());
-					item.code = QStringLiteral("workspace_restored");
-					item.content = QStringLiteral("Workspace restored to the state before the last run.");
-					current->updatedAtMs = QDateTime::currentMSecsSinceEpoch();
-					current->sessionSnapshot = d->Runtime->sessionToJson(conversationId);
+					ConversationItem& item = d->appendItem(*current, ConversationItem::Kind::Notice, 0, QString(), QString());
+					item.getCode() = QStringLiteral("workspace_restored");
+					item.getContent() = QStringLiteral("Workspace restored to the state before the last run.");
+					current->getUpdatedAtMs() = QDateTime::currentMSecsSinceEpoch();
+					current->getSessionSnapshot() = d->Runtime->sessionToJson(conversationId);
 					d->saveConversations();
 					emit conversationChanged(conversationId);
 				}
@@ -2829,11 +4722,16 @@ namespace YSSCore::YSSAgent {
 		return true;
 	}
 
+	/*!
+		\since YSS 0.19.0
+
+		判断指定会话是否正在运行。
+	*/
 	bool CodingAgentHost::isConversationRunning(const QString& conversationId) const {
 		const CodingAgentConversation* conversation = d->findConversation(conversationId);
-		if (conversation == nullptr || conversation->activeRunId.isEmpty()) {
+		if (conversation == nullptr || conversation->getActiveRunId().isEmpty()) {
 			return false;
 		}
-		return d->Runtime->isRunActive(conversation->activeRunId);
+		return d->Runtime->isRunActive(conversation->getActiveRunId());
 	}
 }

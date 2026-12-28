@@ -15,43 +15,30 @@
 #include "YSSCoreCompileMacro.h"
 #include "YSSAgent/Common/ContextTypes.h"
 #include <memory>
-
+// Main
 namespace YSSCore::YSSAgent {
 	class YSSCoreAPI SlidingWindowCompactionPolicy : public CompactionPolicy {
-	public:
-		explicit SlidingWindowCompactionPolicy(qint32 keepRecentMessages = 8, qint32 maxToolResultChars = 4000);
-		CompactionResult compact(const CompactionInput& input, const TokenEstimator& estimator) const override;
-
-		void setKeepRecentMessages(qint32 count) {
-			KeepRecentMessages = count;
-		}
-
-		void setMaxToolResultChars(qint32 count) {
-			MaxToolResultChars = count;
-		}
-
 	private:
 		qint32 KeepRecentMessages = 8;
 		qint32 MaxToolResultChars = 4000;
+	public:
+		explicit SlidingWindowCompactionPolicy(qint32 keepRecentMessages = 8, qint32 maxToolResultChars = 4000);
+		void setKeepRecentMessages(qint32 count);
+		void setMaxToolResultChars(qint32 count);
+	public:
+		virtual CompactionResult compact(const CompactionInput& input, const TokenEstimator& estimator) const override;
 	};
 
 	class YSSCoreAPI DefaultContextPolicy : public ContextPolicy {
-	public:
-		explicit DefaultContextPolicy(std::shared_ptr<CompactionPolicy> compactionPolicy = nullptr);
-		ContextPlan build(const ContextSnapshot& snapshot, const TokenEstimator& estimator) const override;
-
-		void setCompactionPolicy(std::shared_ptr<CompactionPolicy> compactionPolicy) {
-			Compaction = std::move(compactionPolicy);
-		}
-
-		std::shared_ptr<CompactionPolicy> compactionPolicy() const {
-			return Compaction;
-		}
-
-		static QString defaultHarnessContract();
-
 	private:
 		std::shared_ptr<CompactionPolicy> Compaction;
+	public:
+		explicit DefaultContextPolicy(std::shared_ptr<CompactionPolicy> compactionPolicy = nullptr);
+		void setCompactionPolicy(std::shared_ptr<CompactionPolicy> compactionPolicy);
+		std::shared_ptr<CompactionPolicy> getCompactionPolicy() const;
+		static QString defaultHarnessContract();
+	public:
+		virtual ContextPlan build(const ContextSnapshot& snapshot, const TokenEstimator& estimator) const override;
 	};
 }
 #endif // YSSCore_YSSAgent_Runtime_Context_ContextPolicies_h

@@ -24,18 +24,659 @@
 #include <functional>
 
 namespace YSSCore::YSSAgent {
-	bool isProbablyTextBytes(const QByteArray& data) {
+	/*!
+		\since YSS 0.19.0
+
+		判断工作区是否位于远程文件系统，默认返回 false。
+	*/
+	bool Workspace::isRemote() const {
+		return false;
+	}
+
+	/*!
+		\since YSS 0.19.0
+
+		判断工作区是否支持在本机直接执行命令，默认返回 false。
+	*/
+	bool Workspace::supportsLocalCommands() const {
+		return false;
+	}
+
+	/*!
+		\since YSS 0.19.0
+
+		返回工作区在本机可用的根路径；远程工作区返回空字符串。
+	*/
+	QString Workspace::getLocalRootPath() const {
+		return QString();
+	}
+
+	/*!
+		\since YSS 0.19.0
+
+		捕获适合用于差异比较的工作区快照，默认包含内容快照。
+	*/
+	void Workspace::snapshotForDiff(SnapshotCallback callback) {
+		snapshot(true, callback);
+	}
+
+	/*!
+		\since YSS 0.19.0
+
+		判断字节内容是否像文本。
+	*/
+	bool Workspace::isProbablyText(const QByteArray& data) {
+		return Workspace::isProbablyTextBytes(data);
+	}
+
+	/*!
+		\since YSS 0.19.0
+
+		返回字节内容的 SHA-256 十六进制摘要。
+	*/
+	QString Workspace::digestBytes(const QByteArray& data) {
+		return Workspace::digestBytesValue(data);
+	}
+
+	/*!
+		\since YSS 0.19.0
+
+		将路径规范化为标准的相对路径形式。
+	*/
+	QString Workspace::normalizeRelativePath(const QString& path) {
+		return Workspace::normalizeRelativePathValue(path);
+	}
+
+	/*!
+		\since YSS 0.19.0
+
+		判断路径是否为不会逃逸出工作区根的安全相对路径。
+	*/
+	bool Workspace::isSafeRelativePath(const QString& path) {
+		return Workspace::isSafeRelativePathValue(path);
+	}
+	/*!
+		\since YSS 0.19.0
+
+		返回内存工作区的根 URI 字符串。
+	*/
+	QString InMemoryWorkspace::getRootUriString() const {
+		return Root;
+	}
+
+	/*!
+		\since YSS 0.19.0
+
+		内存工作区不支持本地命令，始终返回 false。
+	*/
+	bool InMemoryWorkspace::supportsLocalCommands() const {
+		return false;
+	}
+
+	class WorkspaceFilePrivate {
+		friend class WorkspaceFile;
+	protected:
+		QString Path;
+		bool IsDirectory = false;
+		qint64 Size = 0;
+		qint64 ModifiedMs = 0;
+	};
+
+	/*!
+		\class YSSCore::YSSAgent::WorkspaceFile
+		\inheaderfile YSSAgent/Execution/Workspace/Workspace.h
+		\since YSS 0.19.0
+		\inmodule YSSCore
+		\brief 工作区目录中的一项文件或目录信息。
+	*/
+
+	/*!
+		\fn YSSCore::YSSAgent::WorkspaceFile::WorkspaceFile(const YSSCore::YSSAgent::WorkspaceFile& other)
+		\since YSS 0.19.0
+
+		复制构造函数，基于 \a other 创建一份独立副本。
+	*/
+	/*!
+		\fn YSSCore::YSSAgent::WorkspaceFile::WorkspaceFile(YSSCore::YSSAgent::WorkspaceFile&& other) noexcept
+		\since YSS 0.19.0
+
+		移动构造函数，接管 \a other 的资源并将其置为空状态。
+	*/
+	/*!
+		\fn YSSCore::YSSAgent::WorkspaceFile& YSSCore::YSSAgent::WorkspaceFile::operator=(const YSSCore::YSSAgent::WorkspaceFile& other)
+		\since YSS 0.19.0
+
+		复制赋值运算符。
+	*/
+	/*!
+		\fn YSSCore::YSSAgent::WorkspaceFile& YSSCore::YSSAgent::WorkspaceFile::operator=(YSSCore::YSSAgent::WorkspaceFile&& other) noexcept
+		\since YSS 0.19.0
+
+		移动赋值运算符。
+	*/
+	/*!
+		\since YSS 0.19.0
+
+		构造一个默认的工作区文件对象。
+	*/
+	WorkspaceFile::WorkspaceFile() : d(new WorkspaceFilePrivate()) {
+	}
+
+	/*!
+		\since YSS 0.19.0
+
+		析构函数。
+	*/
+	WorkspaceFile::~WorkspaceFile() {
+		delete d;
+		d = nullptr;
+	}
+
+	VICopyable_Impl(WorkspaceFile);
+	VIMoveable_Impl(WorkspaceFile);
+
+	/*!
+		\since YSS 0.19.0
+
+		获取文件路径。
+	*/
+	QString& WorkspaceFile::getPath() { return d->Path; }
+	/*!
+		\since YSS 0.19.0
+
+		获取文件路径。
+	*/
+	const QString& WorkspaceFile::getPath() const { return d->Path; }
+	/*!
+		\since YSS 0.19.0
+
+		设置文件路径。
+	*/
+	void WorkspaceFile::setPath(const QString& path) { d->Path = path; }
+	/*!
+		\since YSS 0.19.0
+
+		获取是否为目录。
+	*/
+	bool& WorkspaceFile::isDirectory() { return d->IsDirectory; }
+	/*!
+		\since YSS 0.19.0
+
+		获取是否为目录。
+	*/
+	bool WorkspaceFile::isDirectory() const { return d->IsDirectory; }
+	/*!
+		\since YSS 0.19.0
+
+		设置是否为目录。
+	*/
+	void WorkspaceFile::setIsDirectory(bool isDirectory) { d->IsDirectory = isDirectory; }
+	/*!
+		\since YSS 0.19.0
+
+		获取文件大小（字节）。
+	*/
+	qint64& WorkspaceFile::getSize() { return d->Size; }
+	/*!
+		\since YSS 0.19.0
+
+		获取文件大小（字节）。
+	*/
+	qint64 WorkspaceFile::getSize() const { return d->Size; }
+	/*!
+		\since YSS 0.19.0
+
+		设置文件大小（字节）。
+	*/
+	void WorkspaceFile::setSize(qint64 size) { d->Size = size; }
+	/*!
+		\since YSS 0.19.0
+
+		获取修改时间（毫秒时间戳）。
+	*/
+	qint64& WorkspaceFile::getModifiedMs() { return d->ModifiedMs; }
+	/*!
+		\since YSS 0.19.0
+
+		获取修改时间（毫秒时间戳）。
+	*/
+	qint64 WorkspaceFile::getModifiedMs() const { return d->ModifiedMs; }
+	/*!
+		\since YSS 0.19.0
+
+		设置修改时间（毫秒时间戳）。
+	*/
+	void WorkspaceFile::setModifiedMs(qint64 modifiedMs) { d->ModifiedMs = modifiedMs; }
+
+	class FileStatePrivate {
+		friend class FileState;
+	protected:
+		QString Path;
+		bool Exists = false;
+		bool IsDirectory = false;
+		qint64 Size = 0;
+		qint64 ModifiedMs = 0;
+		QString Digest;
+		QByteArray Content;
+		bool HasContent = false;
+		bool IsText = true;
+	};
+
+	/*!
+		\class YSSCore::YSSAgent::FileState
+		\inheaderfile YSSAgent/Execution/Workspace/Workspace.h
+		\since YSS 0.19.0
+		\inmodule YSSCore
+		\brief 工作区单个文件在快照中的状态。
+	*/
+
+	/*!
+		\fn YSSCore::YSSAgent::FileState::FileState(const YSSCore::YSSAgent::FileState& other)
+		\since YSS 0.19.0
+
+		复制构造函数，基于 \a other 创建一份独立副本。
+	*/
+	/*!
+		\fn YSSCore::YSSAgent::FileState::FileState(YSSCore::YSSAgent::FileState&& other) noexcept
+		\since YSS 0.19.0
+
+		移动构造函数，接管 \a other 的资源并将其置为空状态。
+	*/
+	/*!
+		\fn YSSCore::YSSAgent::FileState& YSSCore::YSSAgent::FileState::operator=(const YSSCore::YSSAgent::FileState& other)
+		\since YSS 0.19.0
+
+		复制赋值运算符。
+	*/
+	/*!
+		\fn YSSCore::YSSAgent::FileState& YSSCore::YSSAgent::FileState::operator=(YSSCore::YSSAgent::FileState&& other) noexcept
+		\since YSS 0.19.0
+
+		移动赋值运算符。
+	*/
+
+	/*!
+		\since YSS 0.19.0
+
+		构造一个默认的文件状态对象。
+	*/
+	FileState::FileState() : d(new FileStatePrivate()) {
+	}
+
+	/*!
+		\since YSS 0.19.0
+
+		析构函数。
+	*/
+	FileState::~FileState() {
+		delete d;
+		d = nullptr;
+	}
+
+	VICopyable_Impl(FileState);
+	VIMoveable_Impl(FileState);
+
+	/*!
+		\since YSS 0.19.0
+
+		获取文件路径。
+	*/
+	QString& FileState::getPath() { return d->Path; }
+	/*!
+		\since YSS 0.19.0
+
+		获取文件路径。
+	*/
+	const QString& FileState::getPath() const { return d->Path; }
+	/*!
+		\since YSS 0.19.0
+
+		设置文件路径。
+	*/
+	void FileState::setPath(const QString& path) { d->Path = path; }
+	/*!
+		\since YSS 0.19.0
+
+		获取文件是否存在。
+	*/
+	bool& FileState::isExists() { return d->Exists; }
+	/*!
+		\since YSS 0.19.0
+
+		获取文件是否存在。
+	*/
+	bool FileState::isExists() const { return d->Exists; }
+	/*!
+		\since YSS 0.19.0
+
+		设置文件是否存在。
+	*/
+	void FileState::setExists(bool exists) { d->Exists = exists; }
+	/*!
+		\since YSS 0.19.0
+
+		获取是否为目录。
+	*/
+	bool& FileState::isDirectory() { return d->IsDirectory; }
+	/*!
+		\since YSS 0.19.0
+
+		获取是否为目录。
+	*/
+	bool FileState::isDirectory() const { return d->IsDirectory; }
+	/*!
+		\since YSS 0.19.0
+
+		设置是否为目录。
+	*/
+	void FileState::setIsDirectory(bool isDirectory) { d->IsDirectory = isDirectory; }
+	/*!
+		\since YSS 0.19.0
+
+		获取文件大小（字节）。
+	*/
+	qint64& FileState::getSize() { return d->Size; }
+	/*!
+		\since YSS 0.19.0
+
+		获取文件大小（字节）。
+	*/
+	qint64 FileState::getSize() const { return d->Size; }
+	/*!
+		\since YSS 0.19.0
+
+		设置文件大小（字节）。
+	*/
+	void FileState::setSize(qint64 size) { d->Size = size; }
+	/*!
+		\since YSS 0.19.0
+
+		获取修改时间（毫秒时间戳）。
+	*/
+	qint64& FileState::getModifiedMs() { return d->ModifiedMs; }
+	/*!
+		\since YSS 0.19.0
+
+		获取修改时间（毫秒时间戳）。
+	*/
+	qint64 FileState::getModifiedMs() const { return d->ModifiedMs; }
+	/*!
+		\since YSS 0.19.0
+
+		设置修改时间（毫秒时间戳）。
+	*/
+	void FileState::setModifiedMs(qint64 modifiedMs) { d->ModifiedMs = modifiedMs; }
+	/*!
+		\since YSS 0.19.0
+
+		获取内容摘要。
+	*/
+	QString& FileState::getDigest() { return d->Digest; }
+	/*!
+		\since YSS 0.19.0
+
+		获取内容摘要。
+	*/
+	const QString& FileState::getDigest() const { return d->Digest; }
+	/*!
+		\since YSS 0.19.0
+
+		设置内容摘要。
+	*/
+	void FileState::setDigest(const QString& digest) { d->Digest = digest; }
+	/*!
+		\since YSS 0.19.0
+
+		获取文件内容。
+	*/
+	QByteArray& FileState::getContent() { return d->Content; }
+	/*!
+		\since YSS 0.19.0
+
+		获取文件内容。
+	*/
+	const QByteArray& FileState::getContent() const { return d->Content; }
+	/*!
+		\since YSS 0.19.0
+
+		设置文件内容。
+	*/
+	void FileState::setContent(const QByteArray& content) { d->Content = content; }
+	/*!
+		\since YSS 0.19.0
+
+		获取是否包含内容快照。
+	*/
+	bool& FileState::hasContent() { return d->HasContent; }
+	/*!
+		\since YSS 0.19.0
+
+		获取是否包含内容快照。
+	*/
+	bool FileState::hasContent() const { return d->HasContent; }
+	/*!
+		\since YSS 0.19.0
+
+		设置是否包含内容快照。
+	*/
+	void FileState::setHasContent(bool hasContent) { d->HasContent = hasContent; }
+	/*!
+		\since YSS 0.19.0
+
+		获取是否为文本文件。
+	*/
+	bool& FileState::isText() { return d->IsText; }
+	/*!
+		\since YSS 0.19.0
+
+		获取是否为文本文件。
+	*/
+	bool FileState::isText() const { return d->IsText; }
+	/*!
+		\since YSS 0.19.0
+
+		设置是否为文本文件。
+	*/
+	void FileState::setIsText(bool isText) { d->IsText = isText; }
+
+	class WorkspaceSnapshotPrivate {
+		friend class WorkspaceSnapshot;
+	protected:
+		QString Id;
+		QString Root;
+		QDateTime CapturedAt;
+		QMap<QString, FileState> Files;
+	};
+
+
+	/*!
+		\class YSSCore::YSSAgent::WorkspaceSnapshot
+		\inheaderfile YSSAgent/Execution/Workspace/Workspace.h
+		\since YSS 0.19.0
+		\inmodule YSSCore
+		\brief 工作区在某一时刻的文件状态快照。
+	*/
+
+	/*!
+		\fn YSSCore::YSSAgent::WorkspaceSnapshot::WorkspaceSnapshot(const YSSCore::YSSAgent::WorkspaceSnapshot& other)
+		\since YSS 0.19.0
+
+		复制构造函数，基于 \a other 创建一份独立副本。
+	*/
+	/*!
+		\fn YSSCore::YSSAgent::WorkspaceSnapshot::WorkspaceSnapshot(YSSCore::YSSAgent::WorkspaceSnapshot&& other) noexcept
+		\since YSS 0.19.0
+
+		移动构造函数，接管 \a other 的资源并将其置为空状态。
+	*/
+	/*!
+		\fn YSSCore::YSSAgent::WorkspaceSnapshot& YSSCore::YSSAgent::WorkspaceSnapshot::operator=(const YSSCore::YSSAgent::WorkspaceSnapshot& other)
+		\since YSS 0.19.0
+
+		复制赋值运算符。
+	*/
+	/*!
+		\fn YSSCore::YSSAgent::WorkspaceSnapshot& YSSCore::YSSAgent::WorkspaceSnapshot::operator=(YSSCore::YSSAgent::WorkspaceSnapshot&& other) noexcept
+		\since YSS 0.19.0
+
+		移动赋值运算符。
+	*/
+	/*!
+		\since YSS 0.19.0
+
+		构造一个默认的工作区快照对象。
+	*/
+	WorkspaceSnapshot::WorkspaceSnapshot() : d(new WorkspaceSnapshotPrivate()) {
+	}
+
+	/*!
+		\since YSS 0.19.0
+
+		析构函数。
+	*/
+	WorkspaceSnapshot::~WorkspaceSnapshot() {
+		delete d;
+		d = nullptr;
+	}
+
+	VICopyable_Impl(WorkspaceSnapshot);
+	VIMoveable_Impl(WorkspaceSnapshot);
+
+	/*!
+		\since YSS 0.19.0
+
+		获取快照 ID。
+	*/
+	QString& WorkspaceSnapshot::getId() { return d->Id; }
+	/*!
+		\since YSS 0.19.0
+
+		获取快照 ID。
+	*/
+	const QString& WorkspaceSnapshot::getId() const { return d->Id; }
+	/*!
+		\since YSS 0.19.0
+
+		设置快照 ID。
+	*/
+	void WorkspaceSnapshot::setId(const QString& id) { d->Id = id; }
+	/*!
+		\since YSS 0.19.0
+
+		获取工作区根路径。
+	*/
+	QString& WorkspaceSnapshot::getRoot() { return d->Root; }
+	/*!
+		\since YSS 0.19.0
+
+		获取工作区根路径。
+	*/
+	const QString& WorkspaceSnapshot::getRoot() const { return d->Root; }
+	/*!
+		\since YSS 0.19.0
+
+		设置工作区根路径。
+	*/
+	void WorkspaceSnapshot::setRoot(const QString& root) { d->Root = root; }
+	/*!
+		\since YSS 0.19.0
+
+		获取快照捕获时间。
+	*/
+	QDateTime& WorkspaceSnapshot::getCapturedAt() { return d->CapturedAt; }
+	/*!
+		\since YSS 0.19.0
+
+		获取快照捕获时间。
+	*/
+	const QDateTime& WorkspaceSnapshot::getCapturedAt() const { return d->CapturedAt; }
+	/*!
+		\since YSS 0.19.0
+
+		设置快照捕获时间。
+	*/
+	void WorkspaceSnapshot::setCapturedAt(const QDateTime& capturedAt) { d->CapturedAt = capturedAt; }
+	/*!
+		\since YSS 0.19.0
+
+		获取文件状态映射。
+	*/
+	QMap<QString, FileState>& WorkspaceSnapshot::getFiles() { return d->Files; }
+	/*!
+		\since YSS 0.19.0
+
+		获取文件状态映射。
+	*/
+	const QMap<QString, FileState>& WorkspaceSnapshot::getFiles() const { return d->Files; }
+	/*!
+		\since YSS 0.19.0
+
+		设置文件状态映射。
+	*/
+	void WorkspaceSnapshot::setFiles(const QMap<QString, FileState>& files) { d->Files = files; }
+
+	/*!
+		\since YSS 0.19.0
+
+		判断快照是否不含任何文件记录。
+	*/
+	bool WorkspaceSnapshot::isEmpty() const {
+		return d->Files.isEmpty();
+	}
+
+	/*!
+		\since YSS 0.19.0
+
+		设置需要忽略的目录名称集合。
+	*/
+	void Workspace::setIgnoredDirectoryNames(const QSet<QString>& names) {
+		IgnoredDirectories = names;
+	}
+
+	/*!
+		\since YSS 0.19.0
+
+		获取需要忽略的目录名称集合。
+	*/
+	QSet<QString> Workspace::getIgnoredDirectoryNames() const {
+		return IgnoredDirectories;
+	}
+
+	/*!
+		\since YSS 0.19.0
+
+		获取该工作区对应的根 URI。
+	*/
+	YSSCore::General::YSSURI UfsWorkspace::getRootUri() const {
+		return RootUri;
+	}
+	/*!
+		\since YSS 0.19.0
+
+		判断字节内容是否像文本（不含空字节）。
+	*/
+	bool Workspace::isProbablyTextBytes(const QByteArray& data) {
 		if (data.contains('\0')) {
 			return false;
 		}
 		return true;
 	}
 
-	QString digestBytesValue(const QByteArray& data) {
+	/*!
+		\since YSS 0.19.0
+
+		返回字节内容的 SHA-256 十六进制摘要。
+	*/
+	QString Workspace::digestBytesValue(const QByteArray& data) {
 		return QString::fromLatin1(QCryptographicHash::hash(data, QCryptographicHash::Sha256).toHex());
 	}
 
-	QString normalizeRelativePathValue(const QString& path) {
+	/*!
+		\since YSS 0.19.0
+
+		将路径规范化为以斜杠分隔、无冗余段的相对路径。
+	*/
+	QString Workspace::normalizeRelativePathValue(const QString& path) {
 		QString normalized = path;
 		normalized.replace(QLatin1Char('\\'), QLatin1Char('/'));
 		QStringList parts;
@@ -48,7 +689,12 @@ namespace YSSCore::YSSAgent {
 		return parts.join(QLatin1Char('/'));
 	}
 
-	bool isSafeRelativePathValue(const QString& path) {
+	/*!
+		\since YSS 0.19.0
+
+		判断路径是否为不会逃逸出工作区根的安全相对路径。
+	*/
+	bool Workspace::isSafeRelativePathValue(const QString& path) {
 		const QString raw = path.trimmed();
 		if (raw.isEmpty()) {
 			return false;
@@ -84,8 +730,13 @@ namespace YSSCore::YSSAgent {
 		}
 	}
 
-	QString makeUnifiedDiff(const QString& path, const QByteArray& before, const QByteArray& after) {
-		if (!isProbablyTextBytes(before) || !isProbablyTextBytes(after)) {
+	/*!
+		\since YSS 0.19.0
+
+		为同一路径的新旧内容生成统一差异文本。
+	*/
+	QString Workspace::makeUnifiedDiff(const QString& path, const QByteArray& before, const QByteArray& after) {
+		if (!Workspace::isProbablyTextBytes(before) || !Workspace::isProbablyTextBytes(after)) {
 			return QString();
 		}
 		const QString oldText = QString::fromUtf8(before);
@@ -149,16 +800,21 @@ namespace YSSCore::YSSAgent {
 		return header.join(QLatin1Char('\n')) + QLatin1Char('\n') + body.join(QLatin1Char('\n'));
 	}
 
-	ChangeSet diffSnapshots(const WorkspaceSnapshot& before, const WorkspaceSnapshot& after) {
+	/*!
+		\since YSS 0.19.0
+
+		比较两个工作区快照并返回文件变更集合。
+	*/
+	ChangeSet Workspace::diffSnapshots(const WorkspaceSnapshot& before, const WorkspaceSnapshot& after) {
 		ChangeSet result;
 		QMap<QString, FileChange> added;
 		QMap<QString, FileChange> deleted;
 		const QList<QString> paths = [&]() {
 			QSet<QString> set;
-			for (auto it = before.files.constBegin(); it != before.files.constEnd(); ++it) {
+			for (auto it = before.getFiles().constBegin(); it != before.getFiles().constEnd(); ++it) {
 				set.insert(it.key());
 			}
-			for (auto it = after.files.constBegin(); it != after.files.constEnd(); ++it) {
+			for (auto it = after.getFiles().constBegin(); it != after.getFiles().constEnd(); ++it) {
 				set.insert(it.key());
 			}
 			QList<QString> list = set.values();
@@ -166,73 +822,73 @@ namespace YSSCore::YSSAgent {
 			return list;
 		}();
 		for (const QString& path : paths) {
-			const bool hadBefore = before.files.contains(path);
-			const bool hasAfter = after.files.contains(path);
-			const FileState oldState = before.files.value(path);
-			const FileState newState = after.files.value(path);
+			const bool hadBefore = before.getFiles().contains(path);
+			const bool hasAfter = after.getFiles().contains(path);
+			const FileState oldState = before.getFiles().value(path);
+			const FileState newState = after.getFiles().value(path);
 			if (hadBefore && hasAfter) {
-				if (oldState.isDirectory != newState.isDirectory) {
+				if (oldState.isDirectory() != newState.isDirectory()) {
 					FileChange change;
-					change.path = path;
-					change.kind = FileChangeKind::TypeChanged;
-					change.oldDigest = oldState.digest;
-					change.newDigest = newState.digest;
-					change.oldSize = oldState.size;
-					change.newSize = newState.size;
-					result.changes.append(change);
+					change.getPath() = path;
+					change.getKind() = FileChange::Kind::TypeChanged;
+					change.getOldDigest() = oldState.getDigest();
+					change.getNewDigest() = newState.getDigest();
+					change.getOldSize() = oldState.getSize();
+					change.getNewSize() = newState.getSize();
+					result.getChanges().append(change);
 					continue;
 				}
-				if (oldState.isDirectory && newState.isDirectory) {
+				if (oldState.isDirectory() && newState.isDirectory()) {
 					continue;
 				}
-				if (oldState.digest == newState.digest && oldState.size == newState.size) {
+				if (oldState.getDigest() == newState.getDigest() && oldState.getSize() == newState.getSize()) {
 					continue;
 				}
 				FileChange change;
-				change.path = path;
-				change.kind = FileChangeKind::Modified;
-				change.oldDigest = oldState.digest;
-				change.newDigest = newState.digest;
-				change.oldSize = oldState.size;
-				change.newSize = newState.size;
-				change.isText = oldState.isText && newState.isText;
-				if (change.isText) {
-					if (oldState.hasContent && newState.hasContent) {
-						change.diff = makeUnifiedDiff(path, oldState.content, newState.content);
+				change.getPath() = path;
+				change.getKind() = FileChange::Kind::Modified;
+				change.getOldDigest() = oldState.getDigest();
+				change.getNewDigest() = newState.getDigest();
+				change.getOldSize() = oldState.getSize();
+				change.getNewSize() = newState.getSize();
+				change.isText() = oldState.isText() && newState.isText();
+				if (change.isText()) {
+					if (oldState.hasContent() && newState.hasContent()) {
+						change.getDiff() = Workspace::makeUnifiedDiff(path, oldState.getContent(), newState.getContent());
 					}
 				}
 				else {
-					change.kind = FileChangeKind::BinaryChanged;
+					change.getKind() = FileChange::Kind::BinaryChanged;
 				}
-				result.changes.append(change);
+				result.getChanges().append(change);
 			}
 			else if (!hadBefore && hasAfter) {
-				if (newState.isDirectory) {
+				if (newState.isDirectory()) {
 					continue;
 				}
 				FileChange change;
-				change.path = path;
-				change.kind = FileChangeKind::Added;
-				change.newDigest = newState.digest;
-				change.newSize = newState.size;
-				change.isText = newState.isText;
-				if (change.isText && newState.hasContent) {
-					change.diff = makeUnifiedDiff(path, QByteArray(), newState.content);
+				change.getPath() = path;
+				change.getKind() = FileChange::Kind::Added;
+				change.getNewDigest() = newState.getDigest();
+				change.getNewSize() = newState.getSize();
+				change.isText() = newState.isText();
+				if (change.isText() && newState.hasContent()) {
+					change.getDiff() = Workspace::makeUnifiedDiff(path, QByteArray(), newState.getContent());
 				}
 				added.insert(path, change);
 			}
 			else if (hadBefore && !hasAfter) {
-				if (oldState.isDirectory) {
+				if (oldState.isDirectory()) {
 					continue;
 				}
 				FileChange change;
-				change.path = path;
-				change.kind = FileChangeKind::Deleted;
-				change.oldDigest = oldState.digest;
-				change.oldSize = oldState.size;
-				change.isText = oldState.isText;
-				if (change.isText && oldState.hasContent) {
-					change.diff = makeUnifiedDiff(path, oldState.content, QByteArray());
+				change.getPath() = path;
+				change.getKind() = FileChange::Kind::Deleted;
+				change.getOldDigest() = oldState.getDigest();
+				change.getOldSize() = oldState.getSize();
+				change.isText() = oldState.isText();
+				if (change.isText() && oldState.hasContent()) {
+					change.getDiff() = Workspace::makeUnifiedDiff(path, oldState.getContent(), QByteArray());
 				}
 				deleted.insert(path, change);
 			}
@@ -240,20 +896,20 @@ namespace YSSCore::YSSAgent {
 		QSet<QString> consumedAdded;
 		QSet<QString> consumedDeleted;
 		for (auto delIt = deleted.constBegin(); delIt != deleted.constEnd(); ++delIt) {
-			if (delIt.value().oldDigest.isEmpty() || consumedDeleted.contains(delIt.key())) {
+			if (delIt.value().getOldDigest().isEmpty() || consumedDeleted.contains(delIt.key())) {
 				continue;
 			}
 			for (auto addIt = added.constBegin(); addIt != added.constEnd(); ++addIt) {
 				if (consumedAdded.contains(addIt.key())) {
 					continue;
 				}
-				if (addIt.value().newDigest == delIt.value().oldDigest && addIt.value().newSize == delIt.value().oldSize) {
+				if (addIt.value().getNewDigest() == delIt.value().getOldDigest() && addIt.value().getNewSize() == delIt.value().getOldSize()) {
 					FileChange renamed = addIt.value();
-					renamed.kind = FileChangeKind::Renamed;
-					renamed.oldPath = delIt.key();
-					renamed.oldDigest = delIt.value().oldDigest;
-					renamed.oldSize = delIt.value().oldSize;
-					result.changes.append(renamed);
+					renamed.getKind() = FileChange::Kind::Renamed;
+					renamed.getOldPath() = delIt.key();
+					renamed.getOldDigest() = delIt.value().getOldDigest();
+					renamed.getOldSize() = delIt.value().getOldSize();
+					result.getChanges().append(renamed);
 					consumedAdded.insert(addIt.key());
 					consumedDeleted.insert(delIt.key());
 					break;
@@ -262,25 +918,95 @@ namespace YSSCore::YSSAgent {
 		}
 		for (auto it = deleted.constBegin(); it != deleted.constEnd(); ++it) {
 			if (!consumedDeleted.contains(it.key())) {
-				result.changes.append(it.value());
+				result.getChanges().append(it.value());
 			}
 		}
 		for (auto it = added.constBegin(); it != added.constEnd(); ++it) {
 			if (!consumedAdded.contains(it.key())) {
-				result.changes.append(it.value());
+				result.getChanges().append(it.value());
 			}
 		}
 		return result;
 	}
 
+
+	/*!
+		\class YSSCore::YSSAgent::Workspace
+		\inheaderfile YSSAgent/Execution/Workspace/Workspace.h
+		\since YSS 0.19.0
+		\inmodule YSSCore
+		\brief 智能体访问工作区文件的抽象接口。
+
+		提供文件读写、目录枚举、快照与恢复等异步操作，并支持忽略目录规则。
+	*/
+
+	/*!
+		\fn YSSCore::YSSAgent::Workspace::~Workspace()
+		\since YSS 0.19.0
+
+		析构函数。
+	*/
+
+	/*!
+		\fn QString YSSCore::YSSAgent::Workspace::getRootUriString() const
+		\since YSS 0.19.0
+
+		返回工作区根 URI 的字符串形式。
+	*/
+	/*!
+		\fn void YSSCore::YSSAgent::Workspace::readFile(const QString& path, YSSCore::YSSAgent::ReadCallback callback)
+		\since YSS 0.19.0
+
+		读取指定相对路径的文件内容并通过回调返回。
+	*/
+	/*!
+		\fn void YSSCore::YSSAgent::Workspace::writeFile(const QString& path, const QByteArray& data, YSSCore::YSSAgent::FileOpCallback callback)
+		\since YSS 0.19.0
+
+		向指定相对路径写入文件内容。
+	*/
+	/*!
+		\fn void YSSCore::YSSAgent::Workspace::deleteFile(const QString& path, bool recursive, YSSCore::YSSAgent::FileOpCallback callback)
+		\since YSS 0.19.0
+
+		删除指定相对路径的文件；目录需通过 \a recursive 递归删除。
+	*/
+	/*!
+		\fn void YSSCore::YSSAgent::Workspace::statFile(const QString& path, YSSCore::YSSAgent::StatCallback callback)
+		\since YSS 0.19.0
+
+		查询指定相对路径的存在性、类型、大小与修改时间。
+	*/
+	/*!
+		\fn void YSSCore::YSSAgent::Workspace::listDirectory(const QString& path, YSSCore::YSSAgent::ListCallback callback)
+		\since YSS 0.19.0
+
+		列出指定目录下的直接子项。
+	*/
+	/*!
+		\fn void YSSCore::YSSAgent::Workspace::snapshot(bool includeContent, YSSCore::YSSAgent::SnapshotCallback callback)
+		\since YSS 0.19.0
+
+		捕获当前工作区的文件状态快照，\a includeContent 决定是否包含文本内容。
+	*/
+	/*!
+		\since YSS 0.19.0
+
+		构造一个工作区实例，并初始化默认的忽略目录列表。
+	*/
 	Workspace::Workspace() {
 		IgnoredDirectories = { QStringLiteral(".git"), QStringLiteral(".vs"), QStringLiteral("x64"),
 			QStringLiteral("x86"), QStringLiteral("build"), QStringLiteral("node_modules"),
 			QStringLiteral("Debug"), QStringLiteral("Release") };
 	}
 
+	/*!
+		\since YSS 0.19.0
+
+		判断路径是否命中已配置的忽略目录规则。
+	*/
 	bool Workspace::shouldIgnorePath(const QString& path) const {
-		const QString normalized = normalizeRelativePath(path);
+		const QString normalized = Workspace::normalizeRelativePath(path);
 		for (const QString& part : normalized.split(QLatin1Char('/'), Qt::SkipEmptyParts)) {
 			if (IgnoredDirectories.contains(part)) {
 				return true;
@@ -289,11 +1015,16 @@ namespace YSSCore::YSSAgent {
 		return false;
 	}
 
+	/*!
+		\since YSS 0.19.0
+
+		仅列出指定路径下的子目录。
+	*/
 	void Workspace::listDirectories(const QString& path, ListCallback callback) {
 		listDirectory(path, [callback](const QList<WorkspaceFile>& entries, const AgentError& error) {
 			QList<WorkspaceFile> directories;
 			for (const WorkspaceFile& entry : entries) {
-				if (entry.isDirectory) {
+				if (entry.isDirectory()) {
 					directories.append(entry);
 				}
 			}
@@ -301,44 +1032,49 @@ namespace YSSCore::YSSAgent {
 		});
 	}
 
+	/*!
+		\since YSS 0.19.0
+
+		递归收集指定路径下的文件并返回列表。
+	*/
 	void Workspace::collectFiles(const QString& path, bool recursive,
 		std::function<void(const QList<WorkspaceFile>& files, const AgentError& error)> callback) {
 		struct State {
-			QList<WorkspaceFile> files;
-			QList<QString> pendingDirectories;
-			bool recursive = true;
-			std::function<void(const QList<WorkspaceFile>&, const AgentError&)> callback;
+			QList<WorkspaceFile> Files;
+			QList<QString> PendingDirectories;
+			bool Recursive = true;
+			std::function<void(const QList<WorkspaceFile>&, const AgentError&)> Callback;
 		};
 		auto state = std::make_shared<State>();
-		state->recursive = recursive;
-		state->callback = std::move(callback);
-		state->pendingDirectories.append(normalizeRelativePath(path));
+		state->Recursive = recursive;
+		state->Callback = std::move(callback);
+		state->PendingDirectories.append(Workspace::normalizeRelativePath(path));
 		auto step = std::make_shared<std::function<void()>>();
 		*step = [this, state, step]() {
-			if (state->pendingDirectories.isEmpty()) {
-				const auto cb = state->callback;
-				state->callback = nullptr;
-				cb(state->files, AgentError::none());
+			if (state->PendingDirectories.isEmpty()) {
+				const auto cb = state->Callback;
+				state->Callback = nullptr;
+				cb(state->Files, AgentError::none());
 				return;
 			}
-			const QString current = state->pendingDirectories.takeFirst();
+			const QString current = state->PendingDirectories.takeFirst();
 			listDirectory(current, [this, state, step, current](const QList<WorkspaceFile>& entries, const AgentError& error) {
 				if (error.isError()) {
-					const auto cb = state->callback;
-					state->callback = nullptr;
+					const auto cb = state->Callback;
+					state->Callback = nullptr;
 					if (cb) {
 						cb({}, error);
 					}
 					return;
 				}
 				for (const WorkspaceFile& entry : entries) {
-					if (entry.isDirectory) {
-						if (state->recursive && !shouldIgnorePath(entry.path)) {
-							state->pendingDirectories.append(entry.path);
+					if (entry.isDirectory()) {
+						if (state->Recursive && !shouldIgnorePath(entry.getPath())) {
+							state->PendingDirectories.append(entry.getPath());
 						}
 					}
 					else {
-						state->files.append(entry);
+						state->Files.append(entry);
 					}
 				}
 				(*step)();
@@ -347,10 +1083,27 @@ namespace YSSCore::YSSAgent {
 		(*step)();
 	}
 
+	/*!
+		\since YSS 0.19.0
+
+		将工作区恢复到给定快照的状态。
+	*/
 	void Workspace::restoreSnapshot(const WorkspaceSnapshot&, FileOpCallback callback) {
 		callback(false, AgentError::make(QStringLiteral("not_supported"), QStringLiteral("Workspace does not support restoring snapshots")));
 	}
 
+	/*!
+		\class YSSCore::YSSAgent::InMemoryWorkspace
+		\inheaderfile YSSAgent/Execution/Workspace/Workspace.h
+		\since YSS 0.19.0
+		\inmodule YSSCore
+		\brief 完全保存在内存中的工作区实现。
+	*/
+	/*!
+		\since YSS 0.19.0
+
+		构造一个以 \a root 为根路径的内存工作区。
+	*/
 	InMemoryWorkspace::InMemoryWorkspace(const QString& root) : Root(root) {
 		Directories.insert(QString());
 	}
@@ -358,17 +1111,17 @@ namespace YSSCore::YSSAgent {
 	void InMemoryWorkspace::normalize() {
 		QStringList cleanFiles;
 		for (auto it = Files.constBegin(); it != Files.constEnd(); ++it) {
-			cleanFiles.append(normalizeRelativePath(it.key()));
+			cleanFiles.append(Workspace::normalizeRelativePath(it.key()));
 		}
 		QMap<QString, QByteArray> cleanMap;
 		for (auto it = Files.constBegin(); it != Files.constEnd(); ++it) {
-			cleanMap.insert(normalizeRelativePath(it.key()), it.value());
+			cleanMap.insert(Workspace::normalizeRelativePath(it.key()), it.value());
 		}
 		Files = cleanMap;
 		QSet<QString> cleanDirs;
 		cleanDirs.insert(QString());
 		for (const QString& dir : Directories) {
-			const QString normalized = normalizeRelativePath(dir);
+			const QString normalized = Workspace::normalizeRelativePath(dir);
 			QString current;
 			for (const QString& part : normalized.split(QLatin1Char('/'), Qt::SkipEmptyParts)) {
 				current = current.isEmpty() ? part : current + QLatin1Char('/') + part;
@@ -386,15 +1139,25 @@ namespace YSSCore::YSSAgent {
 		Directories = cleanDirs;
 	}
 
+	/*!
+		\since YSS 0.19.0
+
+		向指定路径写入或覆盖文件内容。
+	*/
 	void InMemoryWorkspace::putFile(const QString& path, const QByteArray& data) {
-		const QString normalized = normalizeRelativePath(path);
+		const QString normalized = Workspace::normalizeRelativePath(path);
 		Files.insert(normalized, data);
 		Directories.remove(normalized);
 		normalize();
 	}
 
+	/*!
+		\since YSS 0.19.0
+
+		移除指定文件或目录及其子项。
+	*/
 	void InMemoryWorkspace::removePath(const QString& path) {
-		const QString normalized = normalizeRelativePath(path);
+		const QString normalized = Workspace::normalizeRelativePath(path);
 		Files.remove(normalized);
 		Directories.remove(normalized);
 		const QString prefix = normalized + QLatin1Char('/');
@@ -417,8 +1180,13 @@ namespace YSSCore::YSSAgent {
 		Directories.insert(QString());
 	}
 
+	/*!
+		\since YSS 0.19.0
+
+		在内存工作区中创建目录。
+	*/
 	void InMemoryWorkspace::mkdir(const QString& path) {
-		const QString normalized = normalizeRelativePath(path);
+		const QString normalized = Workspace::normalizeRelativePath(path);
 		QString current;
 		for (const QString& part : normalized.split(QLatin1Char('/'), Qt::SkipEmptyParts)) {
 			current = current.isEmpty() ? part : current + QLatin1Char('/') + part;
@@ -427,20 +1195,30 @@ namespace YSSCore::YSSAgent {
 		Directories.insert(QString());
 	}
 
+	/*!
+		\since YSS 0.19.0
+
+		判断指定路径是否存在文件。
+	*/
 	bool InMemoryWorkspace::hasFile(const QString& path) const {
-		return Files.contains(normalizeRelativePath(path));
+		return Files.contains(Workspace::normalizeRelativePath(path));
 	}
 
-	QByteArray InMemoryWorkspace::fileData(const QString& path) const {
-		return Files.value(normalizeRelativePath(path));
+	/*!
+		\since YSS 0.19.0
+
+		返回指定路径的文件内容；不存在时返回空字节数组。
+	*/
+	QByteArray InMemoryWorkspace::getFileData(const QString& path) const {
+		return Files.value(Workspace::normalizeRelativePath(path));
 	}
 
 	bool InMemoryWorkspace::isDirectoryPath(const QString& path) const {
-		return Directories.contains(normalizeRelativePath(path));
+		return Directories.contains(Workspace::normalizeRelativePath(path));
 	}
 
 	QStringList InMemoryWorkspace::childPaths(const QString& dir) const {
-		const QString normalized = normalizeRelativePath(dir);
+		const QString normalized = Workspace::normalizeRelativePath(dir);
 		const QString prefix = normalized.isEmpty() ? QString() : normalized + QLatin1Char('/');
 		QSet<QString> children;
 		auto addPath = [&](const QString& fullPath) {
@@ -469,8 +1247,13 @@ namespace YSSCore::YSSAgent {
 		return result;
 	}
 
+	/*!
+		\since YSS 0.19.0
+
+		读取指定路径的文件内容并通过回调返回。
+	*/
 	void InMemoryWorkspace::readFile(const QString& path, ReadCallback callback) {
-		const QString normalized = normalizeRelativePath(path);
+		const QString normalized = Workspace::normalizeRelativePath(path);
 		if (Directories.contains(normalized) && !Files.contains(normalized)) {
 			callback(false, QByteArray(), AgentError::make(QStringLiteral("is_directory"),
 				QStringLiteral("Path is a directory: ") + normalized));
@@ -484,12 +1267,17 @@ namespace YSSCore::YSSAgent {
 		callback(true, Files.value(normalized), AgentError::none());
 	}
 
+	/*!
+		\since YSS 0.19.0
+
+		向指定路径写入文件内容。
+	*/
 	void InMemoryWorkspace::writeFile(const QString& path, const QByteArray& data, FileOpCallback callback) {
-		if (!isSafeRelativePathValue(path)) {
+		if (!Workspace::isSafeRelativePathValue(path)) {
 			callback(false, AgentError::make(QStringLiteral("invalid_path"), QStringLiteral("Unsafe path: ") + path));
 			return;
 		}
-		const QString normalized = normalizeRelativePath(path);
+		const QString normalized = Workspace::normalizeRelativePath(path);
 		if (Directories.contains(normalized) && !Files.contains(normalized)) {
 			callback(false, AgentError::make(QStringLiteral("is_directory"),
 				QStringLiteral("Path is a directory: ") + normalized));
@@ -500,8 +1288,13 @@ namespace YSSCore::YSSAgent {
 		callback(true, AgentError::none());
 	}
 
+	/*!
+		\since YSS 0.19.0
+
+		删除指定文件或递归删除目录。
+	*/
 	void InMemoryWorkspace::deleteFile(const QString& path, bool recursive, FileOpCallback callback) {
-		const QString normalized = normalizeRelativePath(path);
+		const QString normalized = Workspace::normalizeRelativePath(path);
 		if (!Files.contains(normalized) && !Directories.contains(normalized)) {
 			callback(false, AgentError::make(QStringLiteral("not_found"), QStringLiteral("Path not found: ") + normalized));
 			return;
@@ -525,8 +1318,13 @@ namespace YSSCore::YSSAgent {
 		callback(true, AgentError::none());
 	}
 
+	/*!
+		\since YSS 0.19.0
+
+		查询指定路径的存在性、类型、大小与修改时间。
+	*/
 	void InMemoryWorkspace::statFile(const QString& path, StatCallback callback) {
-		const QString normalized = normalizeRelativePath(path);
+		const QString normalized = Workspace::normalizeRelativePath(path);
 		if (!normalized.isEmpty() && Directories.contains(normalized) && !Files.contains(normalized)) {
 			callback(true, true, 0, 0, AgentError::none());
 			return;
@@ -542,8 +1340,13 @@ namespace YSSCore::YSSAgent {
 		callback(false, false, 0, 0, AgentError::none());
 	}
 
+	/*!
+		\since YSS 0.19.0
+
+		列出指定目录下的直接子项。
+	*/
 	void InMemoryWorkspace::listDirectory(const QString& path, ListCallback callback) {
-		const QString normalized = normalizeRelativePath(path);
+		const QString normalized = Workspace::normalizeRelativePath(path);
 		if (!normalized.isEmpty() && !Directories.contains(normalized)) {
 			if (Files.contains(normalized)) {
 				callback({}, AgentError::make(QStringLiteral("not_a_directory"),
@@ -558,53 +1361,63 @@ namespace YSSCore::YSSAgent {
 		QList<WorkspaceFile> entries;
 		for (const QString& child : childPaths(normalized)) {
 			WorkspaceFile entry;
-			entry.path = child;
+			entry.getPath() = child;
 			if (Files.contains(child)) {
-				entry.isDirectory = false;
-				entry.size = Files.value(child).size();
+				entry.isDirectory() = false;
+				entry.getSize() = Files.value(child).size();
 			}
 			else {
-				entry.isDirectory = true;
+				entry.isDirectory() = true;
 			}
 			entries.append(entry);
 		}
 		callback(entries, AgentError::none());
 	}
 
+	/*!
+		\since YSS 0.19.0
+
+		捕获内存工作区的当前状态快照。
+	*/
 	void InMemoryWorkspace::snapshot(bool includeContent, SnapshotCallback callback) {
 		WorkspaceSnapshot snapshot;
-		snapshot.id = newAgentId(QStringLiteral("snapshot"));
-		snapshot.root = Root;
-		snapshot.capturedAt = QDateTime::currentDateTimeUtc();
+		snapshot.getId() = AgentId::create(QStringLiteral("snapshot"));
+		snapshot.getRoot() = Root;
+		snapshot.getCapturedAt() = QDateTime::currentDateTimeUtc();
 		for (auto it = Files.constBegin(); it != Files.constEnd(); ++it) {
 			FileState state;
-			state.path = it.key();
-			state.exists = true;
-			state.size = it.value().size();
-			state.digest = digestBytesValue(it.value());
-			state.isText = isProbablyTextBytes(it.value());
+			state.getPath() = it.key();
+			state.isExists() = true;
+			state.getSize() = it.value().size();
+			state.getDigest() = Workspace::digestBytesValue(it.value());
+			state.isText() = Workspace::isProbablyTextBytes(it.value());
 			if (includeContent) {
-				state.content = it.value();
-				state.hasContent = true;
+				state.getContent() = it.value();
+				state.hasContent() = true;
 			}
-			snapshot.files.insert(it.key(), state);
+			snapshot.getFiles().insert(it.key(), state);
 		}
 		for (const QString& directory : Directories) {
 			if (directory.isEmpty() || Files.contains(directory)) {
 				continue;
 			}
 			FileState state;
-			state.path = directory;
-			state.exists = true;
-			state.isDirectory = true;
-			snapshot.files.insert(directory, state);
+			state.getPath() = directory;
+			state.isExists() = true;
+			state.isDirectory() = true;
+			snapshot.getFiles().insert(directory, state);
 		}
 		callback(snapshot, AgentError::none());
 	}
 
+	/*!
+		\since YSS 0.19.0
+
+		按给定快照恢复内存工作区的文件与目录。
+	*/
 	void InMemoryWorkspace::restoreSnapshot(const WorkspaceSnapshot& snapshot, FileOpCallback callback) {
 		for (auto it = Files.begin(); it != Files.end();) {
-			if (!snapshot.files.contains(it.key()) || snapshot.files.value(it.key()).isDirectory) {
+			if (!snapshot.getFiles().contains(it.key()) || snapshot.getFiles().value(it.key()).isDirectory()) {
 				it = Files.erase(it);
 			}
 			else {
@@ -613,12 +1426,12 @@ namespace YSSCore::YSSAgent {
 		}
 		Directories.clear();
 		Directories.insert(QString());
-		for (auto it = snapshot.files.constBegin(); it != snapshot.files.constEnd(); ++it) {
-			if (it.value().isDirectory) {
+		for (auto it = snapshot.getFiles().constBegin(); it != snapshot.getFiles().constEnd(); ++it) {
+			if (it.value().isDirectory()) {
 				mkdir(it.key());
 			}
-			else if (it.value().hasContent) {
-				Files.insert(it.key(), it.value().content);
+			else if (it.value().hasContent()) {
+				Files.insert(it.key(), it.value().getContent());
 			}
 		}
 		normalize();
@@ -648,23 +1461,62 @@ namespace YSSCore::YSSAgent {
 		}
 	}
 
+	/*!
+		\class YSSCore::YSSAgent::UfsWorkspace
+		\inheaderfile YSSAgent/Execution/Workspace/Workspace.h
+		\since YSS 0.19.0
+		\inmodule YSSCore
+		\brief 通过统一文件系统访问本地、SSH 或虚拟文件系统的工作区实现。
+	*/
+
+	/*!
+		\fn YSSCore::YSSAgent::UfsWorkspace::~UfsWorkspace()
+		\since YSS 0.19.0
+
+		析构函数。
+	*/
+	/*!
+		\since YSS 0.19.0
+
+		构造一个以 \a rootUri 为根 URI 的 UFS 工作区。
+	*/
 	UfsWorkspace::UfsWorkspace(const YSSCore::General::YSSURI& rootUri) : RootUri(rootUri) {
 		Fs = YSSCore::General::YSSUnifiedFileSystem::getInstance();
 	}
 
-	QString UfsWorkspace::rootUriString() const {
+	/*!
+		\since YSS 0.19.0
+
+		返回工作区根 URI 的字符串形式。
+	*/
+	QString UfsWorkspace::getRootUriString() const {
 		return RootUri.toString();
 	}
 
+	/*!
+		\since YSS 0.19.0
+
+		判断根 URI 是否指向远程文件系统。
+	*/
 	bool UfsWorkspace::isRemote() const {
 		return RootUri.isRemote();
 	}
 
+	/*!
+		\since YSS 0.19.0
+
+		判断该工作区是否支持在本机执行命令。
+	*/
 	bool UfsWorkspace::supportsLocalCommands() const {
 		return RootUri.isLocal();
 	}
 
-	QString UfsWorkspace::localRootPath() const {
+	/*!
+		\since YSS 0.19.0
+
+		返回工作区对应的本机根路径。
+	*/
+	QString UfsWorkspace::getLocalRootPath() const {
 		if (!RootUri.isLocal()) {
 			return QString();
 		}
@@ -672,15 +1524,20 @@ namespace YSSCore::YSSAgent {
 	}
 
 	YSSCore::General::YSSURI UfsWorkspace::uriForPath(const QString& path) const {
-		const QString normalized = normalizeRelativePath(path);
+		const QString normalized = Workspace::normalizeRelativePath(path);
 		if (normalized.isEmpty()) {
 			return RootUri;
 		}
 		return RootUri.resolve(normalized);
 	}
 
+	/*!
+		\since YSS 0.19.0
+
+		读取指定相对路径的文件内容并通过回调返回。
+	*/
 	void UfsWorkspace::readFile(const QString& path, ReadCallback callback) {
-		if (!isSafeRelativePathValue(path)) {
+		if (!Workspace::isSafeRelativePathValue(path)) {
 			callback(false, QByteArray(), AgentError::make(QStringLiteral("invalid_path"), QStringLiteral("Unsafe path: ") + path));
 			return;
 		}
@@ -704,8 +1561,13 @@ namespace YSSCore::YSSAgent {
 		});
 	}
 
+	/*!
+		\since YSS 0.19.0
+
+		向指定相对路径写入文件内容。
+	*/
 	void UfsWorkspace::writeFile(const QString& path, const QByteArray& data, FileOpCallback callback) {
-		if (!isSafeRelativePathValue(path)) {
+		if (!Workspace::isSafeRelativePathValue(path)) {
 			callback(false, AgentError::make(QStringLiteral("invalid_path"), QStringLiteral("Unsafe path: ") + path));
 			return;
 		}
@@ -729,9 +1591,14 @@ namespace YSSCore::YSSAgent {
 		});
 	}
 
+	/*!
+		\since YSS 0.19.0
+
+		删除指定文件或递归删除目录。
+	*/
 	void UfsWorkspace::deleteFile(const QString& path, bool recursive, FileOpCallback callback) {
 		Q_UNUSED(recursive);
-		if (!isSafeRelativePathValue(path)) {
+		if (!Workspace::isSafeRelativePathValue(path)) {
 			callback(false, AgentError::make(QStringLiteral("invalid_path"), QStringLiteral("Unsafe path: ") + path));
 			return;
 		}
@@ -755,8 +1622,13 @@ namespace YSSCore::YSSAgent {
 		});
 	}
 
+	/*!
+		\since YSS 0.19.0
+
+		查询指定路径的存在性、类型、大小与修改时间。
+	*/
 	void UfsWorkspace::statFile(const QString& path, StatCallback callback) {
-		if (!isSafeRelativePathValue(path)) {
+		if (!Workspace::isSafeRelativePathValue(path)) {
 			callback(false, false, 0, 0, AgentError::make(QStringLiteral("invalid_path"), QStringLiteral("Unsafe path: ") + path));
 			return;
 		}
@@ -790,8 +1662,13 @@ namespace YSSCore::YSSAgent {
 		});
 	}
 
+	/*!
+		\since YSS 0.19.0
+
+		列出指定目录下的直接子项。
+	*/
 	void UfsWorkspace::listDirectory(const QString& path, ListCallback callback) {
-		if (!path.trimmed().isEmpty() && !isSafeRelativePathValue(path)) {
+		if (!path.trimmed().isEmpty() && !Workspace::isSafeRelativePathValue(path)) {
 			callback({}, AgentError::make(QStringLiteral("invalid_path"), QStringLiteral("Unsafe path: ") + path));
 			return;
 		}
@@ -818,14 +1695,14 @@ namespace YSSCore::YSSAgent {
 				}
 				WorkspaceFile file;
 				const YSSCore::General::YSSURI entryUri = entry.getUri().isValid() ? entry.getUri() : uriForPath(name);
-				file.path = entryUri.relativePathTo(RootUri);
-				if (file.path.isEmpty()) {
-					file.path = normalizeRelativePath(name);
+				file.getPath() = entryUri.relativePathTo(RootUri);
+				if (file.getPath().isEmpty()) {
+					file.getPath() = Workspace::normalizeRelativePath(name);
 				}
 				const YSSCore::General::YSSFileAttributes attributes = entry.getAttributes();
-				file.isDirectory = attributes.isDirectory();
-				file.size = static_cast<qint64>(attributes.getSize());
-				file.modifiedMs = attributes.getModifiedMs();
+				file.isDirectory() = attributes.isDirectory();
+				file.getSize() = static_cast<qint64>(attributes.getSize());
+				file.getModifiedMs() = attributes.getModifiedMs();
 				entries.append(file);
 			}
 			callback(entries, AgentError::none());
@@ -834,10 +1711,20 @@ namespace YSSCore::YSSAgent {
 		});
 	}
 
+	/*!
+		\since YSS 0.19.0
+
+		捕获统一文件系统工作区的当前状态快照。
+	*/
 	void UfsWorkspace::snapshot(bool includeContent, SnapshotCallback callback) {
 		snapshotInternal(includeContent, includeContent, callback);
 	}
 
+	/*!
+		\since YSS 0.19.0
+
+		捕获用于差异比较的工作区快照，包含文本且按需包含二进制内容。
+	*/
 	void UfsWorkspace::snapshotForDiff(SnapshotCallback callback) {
 		snapshotInternal(true, false, callback);
 	}
@@ -849,9 +1736,9 @@ namespace YSSCore::YSSAgent {
 				return;
 			}
 			auto snapshot = std::make_shared<WorkspaceSnapshot>();
-			snapshot->id = newAgentId(QStringLiteral("snapshot"));
-			snapshot->root = rootUriString();
-			snapshot->capturedAt = QDateTime::currentDateTimeUtc();
+			snapshot->getId() = AgentId::create(QStringLiteral("snapshot"));
+			snapshot->getRoot() = getRootUriString();
+			snapshot->getCapturedAt() = QDateTime::currentDateTimeUtc();
 			auto index = std::make_shared<qsizetype>(0);
 			auto step = std::make_shared<std::function<void()>>();
 			*step = [this, files, snapshot, includeContent, includeBinaryContent, callback, index, step]() {
@@ -862,10 +1749,10 @@ namespace YSSCore::YSSAgent {
 				}
 				const WorkspaceFile file = files.at(*index);
 				++(*index);
-				readFile(file.path, [this, file, snapshot, includeContent, includeBinaryContent, callback, step](bool ok, const QByteArray& data, const AgentError& readError) {
+				readFile(file.getPath(), [this, file, snapshot, includeContent, includeBinaryContent, callback, step](bool ok, const QByteArray& data, const AgentError& readError) {
 					if (!ok) {
 						// The file may disappear between listing and reading; skip this race rather than fail the whole snapshot.
-						if (readError.code == QStringLiteral("not_found")) {
+						if (readError.getCode() == QStringLiteral("not_found")) {
 							(*step)();
 							return;
 						}
@@ -873,17 +1760,17 @@ namespace YSSCore::YSSAgent {
 						return;
 					}
 					FileState state;
-					state.path = file.path;
-					state.exists = true;
-					state.size = data.size();
-					state.modifiedMs = file.modifiedMs;
-					state.digest = digestBytesValue(data);
-					state.isText = isProbablyTextBytes(data);
-					if (includeContent && (includeBinaryContent || state.isText)) {
-						state.content = data;
-						state.hasContent = true;
+					state.getPath() = file.getPath();
+					state.isExists() = true;
+					state.getSize() = data.size();
+					state.getModifiedMs() = file.getModifiedMs();
+					state.getDigest() = Workspace::digestBytesValue(data);
+					state.isText() = Workspace::isProbablyTextBytes(data);
+					if (includeContent && (includeBinaryContent || state.isText())) {
+						state.getContent() = data;
+						state.hasContent() = true;
 					}
-					snapshot->files.insert(file.path, state);
+					snapshot->getFiles().insert(file.getPath(), state);
 					(*step)();
 				});
 			};
@@ -891,6 +1778,11 @@ namespace YSSCore::YSSAgent {
 		});
 	}
 
+	/*!
+		\since YSS 0.19.0
+
+		按给定快照恢复工作区中的文件。
+	*/
 	void UfsWorkspace::restoreSnapshot(const WorkspaceSnapshot& targetSnapshot, FileOpCallback callback) {
 		snapshot(false, [this, targetSnapshot, callback](const WorkspaceSnapshot& current, const AgentError& error) {
 			if (error.isError()) {
@@ -898,20 +1790,20 @@ namespace YSSCore::YSSAgent {
 				return;
 			}
 			QStringList toDelete;
-			for (auto it = current.files.constBegin(); it != current.files.constEnd(); ++it) {
-				if (!targetSnapshot.files.contains(it.key()) || targetSnapshot.files.value(it.key()).isDirectory) {
+			for (auto it = current.getFiles().constBegin(); it != current.getFiles().constEnd(); ++it) {
+				if (!targetSnapshot.getFiles().contains(it.key()) || targetSnapshot.getFiles().value(it.key()).isDirectory()) {
 					toDelete.append(it.key());
 				}
 			}
 			QList<QPair<QString, QByteArray>> toWrite;
-			for (auto it = targetSnapshot.files.constBegin(); it != targetSnapshot.files.constEnd(); ++it) {
-				if (!it.value().isDirectory) {
-					if (!it.value().hasContent) {
+			for (auto it = targetSnapshot.getFiles().constBegin(); it != targetSnapshot.getFiles().constEnd(); ++it) {
+				if (!it.value().isDirectory()) {
+					if (!it.value().hasContent()) {
 						callback(false, AgentError::make(QStringLiteral("snapshot_no_content"),
 							QStringLiteral("Snapshot does not contain file content: ") + it.key()));
 						return;
 					}
-					toWrite.append(qMakePair(it.key(), it.value().content));
+					toWrite.append(qMakePair(it.key(), it.value().getContent()));
 				}
 			}
 			auto actionIndex = std::make_shared<qsizetype>(0);
@@ -921,7 +1813,7 @@ namespace YSSCore::YSSAgent {
 					const QString path = toDelete.at(*actionIndex);
 					++(*actionIndex);
 					deleteFile(path, true, [callback, step](bool ok, const AgentError& deleteError) {
-						if (!ok && deleteError.code != QStringLiteral("not_found")) {
+						if (!ok && deleteError.getCode() != QStringLiteral("not_found")) {
 							callback(false, deleteError);
 							return;
 						}
