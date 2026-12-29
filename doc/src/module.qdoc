@@ -63,7 +63,7 @@
 	\since Yayin Story Studio 0.16.0
 
 	YSS File Extensions（YSSFileExt）模块是 Yayin Story Studio 的文件扩展插件，
-	为编辑器提供 JSON、TOML、XML、YAML 与 INI 等文本格式的语法高亮与语法诊断，
+	为编辑器提供 JSON、TOML、XML、YAML、INI 与 Markdown 等文本格式的语法高亮与语法诊断，
 	并在此基础上提供文件服务器、文件模板与新建文件初始化控件。
 
 	模块内的通用基类（YSSFileExt::YSSConfigLangDocument、YSSFileExt::YSSConfigLangHighlighter

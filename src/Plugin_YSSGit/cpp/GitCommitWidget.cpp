@@ -264,7 +264,10 @@ namespace YSS::Git {
 		rootLayout->setContentsMargins(0, 0, 0, 0);
 		rootLayout->setSpacing(0);
 
-		auto* header = new QWidget(q);
+		auto* verticalSplitter = new QSplitter(Qt::Vertical, q);
+		verticalSplitter->setChildrenCollapsible(false);
+		verticalSplitter->setHandleWidth(4);
+		auto* header = new QWidget(verticalSplitter);
 		auto* headerLayout = new QVBoxLayout(header);
 		headerLayout->setContentsMargins(10, 8, 10, 6);
 		headerLayout->setSpacing(4);
@@ -289,13 +292,13 @@ namespace YSS::Git {
 		headerLayout->addWidget(RefsLabel);
 		MessageView = new QPlainTextEdit(header);
 		MessageView->setReadOnly(true);
-		MessageView->setMaximumHeight(92);
+		MessageView->setMinimumHeight(48);
 		MessageView->setLineWrapMode(QPlainTextEdit::WidgetWidth);
 		MessageView->hide();
-		headerLayout->addWidget(MessageView);
-		rootLayout->addWidget(header);
+		headerLayout->addWidget(MessageView, 1);
+		verticalSplitter->addWidget(header);
 
-		auto* splitter = new QSplitter(Qt::Horizontal, q);
+		auto* splitter = new QSplitter(Qt::Horizontal, verticalSplitter);
 		auto* filesPanel = new QWidget(splitter);
 		auto* filesLayout = new QVBoxLayout(filesPanel);
 		filesLayout->setContentsMargins(6, 6, 4, 6);
@@ -311,7 +314,6 @@ namespace YSS::Git {
 		filesHeaderLayout->addStretch(1);
 		FileViewButton = new QToolButton(filesPanel);
 		FileViewButton->setAutoRaise(true);
-		FileViewButton->setCheckable(true);
 		FileViewButton->setToolButtonStyle(Qt::ToolButtonIconOnly);
 		FileViewButton->setIconSize(QSize(16, 16));
 		FileViewButton->setFixedSize(QSize(28, 28));
@@ -336,8 +338,8 @@ namespace YSS::Git {
 		filesLayout->addWidget(FileList, 1);
 		splitter->addWidget(filesPanel);
 		updateFileViewButton();
-		QObject::connect(FileViewButton, &QToolButton::toggled, q, [this](bool checked) {
-			FileTreeMode = checked;
+		QObject::connect(FileViewButton, &QToolButton::clicked, q, [this]() {
+			FileTreeMode = !FileTreeMode;
 			updateFileViewButton();
 			rebuildFileList();
 		});
@@ -364,7 +366,11 @@ namespace YSS::Git {
 		splitter->setStretchFactor(0, 0);
 		splitter->setStretchFactor(1, 1);
 		splitter->setSizes({ 280, 700 });
-		rootLayout->addWidget(splitter, 1);
+		verticalSplitter->addWidget(splitter);
+		verticalSplitter->setStretchFactor(0, 0);
+		verticalSplitter->setStretchFactor(1, 1);
+		verticalSplitter->setSizes({ 180, 600 });
+		rootLayout->addWidget(verticalSplitter, 1);
 
 		QObject::connect(FileList, &QTreeWidget::currentItemChanged, q,
 			[this](QTreeWidgetItem* current, QTreeWidgetItem*) {
@@ -540,9 +546,9 @@ namespace YSS::Git {
 		const QString parentPath = slash >= 0 ? directoryPath.left(slash) : QString();
 		const QString name = slash >= 0 ? directoryPath.mid(slash + 1) : directoryPath;
 		QTreeWidgetItem* parentItem = ensureFileDirectoryItem(parentPath, dirItems);
-		auto* dirItem = new QTreeWidgetItem(parentItem, { QString(), name });
+		auto* dirItem = new QTreeWidgetItem(parentItem, { name });
 		dirItem->setFlags(Qt::ItemIsEnabled);
-		dirItem->setToolTip(1, directoryPath);
+		dirItem->setToolTip(0, directoryPath);
 		dirItems.insert(directoryPath, dirItem);
 		return dirItem;
 	}
@@ -552,16 +558,28 @@ namespace YSS::Git {
 		const ChangedFile& file = ChangedFiles.at(index);
 		auto* item = new QTreeWidgetItem(parentItem);
 		item->setData(0, Qt::UserRole, index);
-		item->setText(0, statusText(file.Status));
-		item->setForeground(0, statusColor(file.Status));
 		const QString actionTip = statusTooltip(file.Status);
-		QString tip = QStringLiteral("%1：%2").arg(actionTip, file.NewPath);
+		QString pathTip = file.NewPath;
 		if (file.OldPath != file.NewPath) {
-			tip = QStringLiteral("%1：%2 → %3").arg(actionTip, file.OldPath, file.NewPath);
+			pathTip = QStringLiteral("%1 → %2").arg(file.OldPath, file.NewPath);
 		}
-		item->setText(1, displayText);
-		item->setToolTip(0, actionTip);
-		item->setToolTip(1, tip);
+		if (FileTreeMode) {
+			// 树状模式把目录和文件名放在第一列以正确体现层级，状态字母固定在右侧列。
+			item->setText(0, displayText);
+			item->setText(1, statusText(file.Status));
+			item->setForeground(1, statusColor(file.Status));
+			item->setTextAlignment(1, Qt::AlignCenter);
+			item->setToolTip(0, pathTip);
+			item->setToolTip(1, actionTip);
+		}
+		else {
+			item->setText(0, statusText(file.Status));
+			item->setForeground(0, statusColor(file.Status));
+			item->setTextAlignment(0, Qt::AlignCenter);
+			item->setText(1, displayText);
+			item->setToolTip(0, actionTip);
+			item->setToolTip(1, pathTip);
+		}
 		FileItems.insert(index, item);
 		return item;
 	}
@@ -575,6 +593,16 @@ namespace YSS::Git {
 		FileViewButton->setEnabled(!ChangedFiles.isEmpty());
 		FileList->setRootIsDecorated(FileTreeMode);
 		FileList->setIndentation(FileTreeMode ? 14 : 0);
+		if (FileTreeMode) {
+			FileList->header()->setSectionResizeMode(0, QHeaderView::Stretch);
+			FileList->header()->setSectionResizeMode(1, QHeaderView::Fixed);
+			FileList->setColumnWidth(1, 26);
+		}
+		else {
+			FileList->header()->setSectionResizeMode(0, QHeaderView::Fixed);
+			FileList->header()->setSectionResizeMode(1, QHeaderView::Stretch);
+			FileList->setColumnWidth(0, 38);
+		}
 		QHash<QString, QTreeWidgetItem*> dirItems;
 		for (int i = 0; i < ChangedFiles.size(); ++i) {
 			const ChangedFile& file = ChangedFiles.at(i);

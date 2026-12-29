@@ -30,9 +30,6 @@
 #include <General/YSSUnifiedFileSystem.h>
 #include <SourceControl/SourceControl.h>
 #include <SourceControl/SourceControlManager.h>
-#include <SourceControl/SourceControlResourceGroup.h>
-#include <SourceControl/SourceControlResourceState.h>
-#include <SourceControl/SourceControlStatusItem.h>
 #include <Utility/ColorTool.h>
 #include <Utility/FileUtility.h>
 #include <Utility/JsonConfig.h>
@@ -232,7 +229,7 @@ namespace YSS::Editor {
 		connect(YSSSCM, &YSSCore::SourceControl::SourceControlManager::workspaceRootChanged, this, updateSourceControlInfo);
 		connect(YSSSCM, &YSSCore::SourceControl::SourceControlManager::sourceControlAdded, this, updateSourceControlInfo);
 		connect(YSSSCM, &YSSCore::SourceControl::SourceControlManager::sourceControlRemoved, this, updateSourceControlInfo);
-		connect(YSSSCM, &YSSCore::SourceControl::SourceControlManager::sourceControlChanged, this, updateSourceControlInfo);
+		connect(YSSSCM, &YSSCore::SourceControl::SourceControlManager::sourceControlRepositoryStatusChanged, this, updateSourceControlInfo);
 		connect(MessageCenter::getInstance(), &MessageCenter::messageCountChanged, this, [this]() {
 			BottomFrame->displayFileMessageCount(MessageCenter::getInstance()->getMessageCount());
 			});
@@ -1218,42 +1215,8 @@ namespace YSS::Editor {
 		if (control == nullptr) {
 			control = controls.first();
 		}
-		QString branchText;
-		int ahead = 0;
-		int behind = 0;
-		for (const YSSCore::SourceControl::SourceControlStatusItem& item : control->getStatusItems()) {
-			if (item.getStatusItemID() == QStringLiteral("git.branch") || branchText.isEmpty()) {
-				branchText = item.getText();
-			}
-			if (item.getStatusItemID() == QStringLiteral("git.upstream")) {
-				const QString text = item.getText();
-				for (int i = 0; i < text.size(); ++i) {
-					if (text.at(i) != QChar(0x2191) && text.at(i) != QChar(0x2193)) {
-						continue;
-					}
-					const bool isUp = text.at(i) == QChar(0x2191);
-					int end = i + 1;
-					while (end < text.size() && text.at(end).isDigit()) {
-						++end;
-					}
-					const int value = text.mid(i + 1, end - i - 1).toInt();
-					if (isUp) {
-						ahead = value;
-					}
-					else {
-						behind = value;
-					}
-					i = end - 1;
-				}
-			}
-		}
-		QSet<YSSCore::General::YSSURI> changedUris;
-		for (const YSSCore::SourceControl::SourceControlResourceGroup& group : control->getResourceGroups()) {
-			for (const YSSCore::SourceControl::SourceControlResourceState& state : group.getResourceStates()) {
-				changedUris.insert(state.getUri());
-			}
-		}
-		BottomFrame->displayGitInfo(behind, ahead, static_cast<qint32>(changedUris.size()), QStringList(), branchText);
+		BottomFrame->displayGitInfo(control->getBehindCount(), control->getAheadCount(),
+			control->getModifiedFileCount(), QStringList(), control->getCurrentBranch());
 		BottomFrame->setGitInfoEnable(true);
 	}
 

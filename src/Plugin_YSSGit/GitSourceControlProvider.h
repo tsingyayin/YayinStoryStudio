@@ -14,6 +14,9 @@ namespace YSS::Git {
 	public:
 		virtual void onModuleDisable() override;
 		virtual void onWorkspaceRootChanged(const YSSCore::General::YSSURI& workspaceRoot) override;
+		virtual QString getWorkspaceNotice() const override;
+		virtual QList<YSSCore::SourceControl::SourceControlAction> getWorkspaceActions() const override;
+		virtual bool executeWorkspaceAction(const QString& actionID) override;
 		virtual bool executeAction(YSSCore::SourceControl::SourceControl* sourceControl, const QString& actionID,
 			const QList<YSSCore::SourceControl::SourceControlResourceState>& resources) override;
 		virtual YSSCore::SourceControl::SourceControlContentReply* requestOriginalContent(

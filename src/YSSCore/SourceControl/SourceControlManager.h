@@ -52,6 +52,8 @@ namespace YSSCore::SourceControl {
 		void sourceControlAdded(SourceControl* sourceControl);
 		void sourceControlRemoved(SourceControl* sourceControl);
 		void sourceControlChanged(SourceControl* sourceControl);
+		void sourceControlRepositoryStatusChanged(SourceControl* sourceControl);
+		void providerWorkspaceNoticeChanged(SourceControlProvider* provider);
 	private:
 		SourceControlManagerPrivate* d;
 	};

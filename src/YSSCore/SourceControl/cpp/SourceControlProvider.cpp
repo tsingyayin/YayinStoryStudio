@@ -46,6 +46,19 @@ namespace YSSCore::SourceControl {
 		return nullptr;
 	}
 
+	QString SourceControlProvider::getWorkspaceNotice() const {
+		return QString();
+	}
+
+	QList<SourceControlAction> SourceControlProvider::getWorkspaceActions() const {
+		return QList<SourceControlAction>();
+	}
+
+	bool SourceControlProvider::executeWorkspaceAction(const QString& actionID) {
+		Q_UNUSED(actionID);
+		return false;
+	}
+
 	void SourceControlProvider::onModuleDisable() {
 		clearSourceControls();
 	}

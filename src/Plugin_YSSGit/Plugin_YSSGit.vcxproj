@@ -132,10 +132,12 @@
     <ClCompile Include="cpp\GitSourceControlProvider.cpp" />
     <ClCompile Include="cpp\GitGraphWidget.cpp" />
     <ClCompile Include="cpp\GitCommitWidget.cpp" />
+    <ClCompile Include="cpp\GitFileTemplateProvider.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="YSSGitCompileMacro.h" />
     <ClInclude Include="GitCommand.h" />
+    <ClInclude Include="GitFileTemplateProvider.h" />
   </ItemGroup>
   <ItemGroup>
     <None Include="..\..\qt_creator\plugins\Plugin_YSSGit\Plugin_YSSGit.vpl.json" />

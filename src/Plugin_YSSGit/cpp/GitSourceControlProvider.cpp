@@ -12,14 +12,22 @@
 #include <SourceControl/SourceControlResourceGroup.h>
 #include <SourceControl/SourceControlResourceState.h>
 #include <SourceControl/SourceControlRevision.h>
-#include <SourceControl/SourceControlStatusItem.h>
 #include <QtCore/qdatetime.h>
 #include <QtCore/qdir.h>
 #include <QtCore/qfileinfo.h>
 #include <QtCore/qjsonobject.h>
 #include <QtCore/qpointer.h>
 #include <QtCore/qset.h>
+#include <QtCore/qsharedpointer.h>
 #include <QtCore/qtimer.h>
+#include <QtWidgets/qapplication.h>
+#include <QtWidgets/qboxlayout.h>
+#include <QtWidgets/qdialog.h>
+#include <QtWidgets/qdialogbuttonbox.h>
+#include <QtWidgets/qformlayout.h>
+#include <QtWidgets/qlabel.h>
+#include <QtWidgets/qlineedit.h>
+#include <QtWidgets/qmessagebox.h>
 
 namespace YSS::Git {
 	namespace {
@@ -34,6 +42,9 @@ namespace YSS::Git {
 		const QString ActionStageAll = QStringLiteral("git.stageAll");
 		const QString ActionUnstageAll = QStringLiteral("git.unstageAll");
 		const QString ActionCommit = QStringLiteral("git.commit");
+		const QString ActionSettings = QStringLiteral("git.settings");
+		const QString WorkspaceActionOpenAncestor = QStringLiteral("git.workspace.openAncestor");
+		const QString WorkspaceActionInit = QStringLiteral("git.workspace.initRepository");
 
 		const QString GroupConflict = QStringLiteral("merge");
 		const QString GroupIndex = QStringLiteral("index");
@@ -46,6 +57,21 @@ namespace YSS::Git {
 			QString relative = uri.relativePathTo(root);
 			relative.replace(QChar('\\'), QChar('/'));
 			return relative;
+		}
+
+		QString normalizeLocalPath(const QString& path) {
+			QFileInfo info(path);
+			const QString canonicalPath = info.canonicalFilePath();
+			return QDir::cleanPath(QDir::fromNativeSeparators(
+				canonicalPath.isEmpty() ? info.absoluteFilePath() : canonicalPath));
+		}
+
+		bool sameLocalPath(const QString& left, const QString& right) {
+#ifdef Q_OS_WIN
+			return left.compare(right, Qt::CaseInsensitive) == 0;
+#else
+			return left == right;
+#endif
 		}
 
 		bool takePorcelainFields(const QString& line, int fieldCount, QStringList& fields, QString& remainder) {
@@ -273,10 +299,21 @@ namespace YSS::Git {
 			bool SyncPullDone = false;
 		};
 
+		enum class WorkspaceRepositoryState {
+			Idle,
+			Probing,
+			None,
+			AncestorFound
+		};
+
 		GitSourceControlProvider* q = nullptr;
 		Visindigo::General::Plugin* Plugin = nullptr;
 		YSSCore::General::YSSURI WorkspaceRoot;
 		YSSCore::General::YSSURI RepositoryRoot;
+		YSSCore::General::YSSURI AncestorRepositoryRoot;
+		WorkspaceRepositoryState RepositoryState = WorkspaceRepositoryState::Idle;
+		QString WorkspaceError;
+		bool WorkspaceActionRunning = false;
 		QPointer<YSSCore::SourceControl::SourceControl> Control;
 		QTimer* RefreshTimer = nullptr;
 		QTimer* DraftSaveTimer = nullptr;
@@ -391,6 +428,10 @@ namespace YSS::Git {
 			OperationRunning = false;
 			Operations.clear();
 			Control = nullptr;
+			RepositoryState = WorkspaceRepositoryState::Idle;
+			AncestorRepositoryRoot = YSSCore::General::YSSURI();
+			WorkspaceError.clear();
+			WorkspaceActionRunning = false;
 			HasHead = false;
 			HasStagedChanges = false;
 			HasUnstagedChanges = false;
@@ -413,39 +454,155 @@ namespace YSS::Git {
 			q->clearSourceControls();
 			WorkspaceRoot = workspaceRoot;
 			RepositoryRoot = YSSCore::General::YSSURI();
+			AncestorRepositoryRoot = YSSCore::General::YSSURI();
+			WorkspaceError.clear();
+			RepositoryState = WorkspaceRepositoryState::Idle;
 			if (!workspaceRoot.isValid() || !workspaceRoot.isLocal()) {
+				emit q->workspaceNoticeChanged();
 				return;
 			}
 			const QString localPath = workspaceRoot.getLocalPath();
 			if (localPath.isEmpty()) {
+				emit q->workspaceNoticeChanged();
 				return;
 			}
 			const quint64 generation = Generation;
+			probeWorkspaceRepository(generation);
+		}
+
+		void probeWorkspaceRepository(quint64 generation) {
+			if (generation != Generation || !WorkspaceRoot.isValid() || !WorkspaceRoot.isLocal()) {
+				return;
+			}
+			RepositoryState = WorkspaceRepositoryState::Probing;
+			AncestorRepositoryRoot = YSSCore::General::YSSURI();
+			emit q->workspaceNoticeChanged();
+			const QString localPath = WorkspaceRoot.getLocalPath();
 			QPointer<GitSourceControlProvider> self(q);
 			runGit(localPath, { QStringLiteral("rev-parse"), QStringLiteral("--show-toplevel") }, q,
 				[self, generation](const CommandResult& result) {
 					if (!self || generation != self->d->Generation) {
 						return;
 					}
+					GitSourceControlProviderPrivate* data = self->d;
 					if (!result.isSuccess()) {
+						data->RepositoryState = WorkspaceRepositoryState::None;
+						data->AncestorRepositoryRoot = YSSCore::General::YSSURI();
+						emit self->workspaceNoticeChanged();
 						return;
 					}
 					const QString outputPath = QString::fromUtf8(result.StandardOutput.trimmed());
-					if (outputPath.isEmpty()) {
-						return;
-					}
-					QFileInfo rootInfo(outputPath);
-					const QString canonicalPath = rootInfo.canonicalFilePath();
-					const QString normalizedPath = QDir::fromNativeSeparators(canonicalPath.isEmpty() ? rootInfo.absoluteFilePath() : canonicalPath);
-					if (normalizedPath.isEmpty()) {
-						return;
-					}
+					const QString normalizedPath = normalizeLocalPath(outputPath);
 					const YSSCore::General::YSSURI repositoryRoot = YSSCore::General::YSSURI::fromLocalPath(normalizedPath);
-					if (!repositoryRoot.isValid() || !repositoryRoot.isLocal()) {
+					if (normalizedPath.isEmpty() || !repositoryRoot.isValid() || !repositoryRoot.isLocal()) {
+						data->RepositoryState = WorkspaceRepositoryState::None;
+						data->AncestorRepositoryRoot = YSSCore::General::YSSURI();
+						emit self->workspaceNoticeChanged();
 						return;
 					}
-					self->d->attachRepository(repositoryRoot, generation);
+					const QString workspacePath = normalizeLocalPath(data->WorkspaceRoot.getLocalPath());
+					if (sameLocalPath(workspacePath, normalizedPath)) {
+						data->RepositoryState = WorkspaceRepositoryState::Idle;
+						data->AncestorRepositoryRoot = YSSCore::General::YSSURI();
+						data->attachRepository(repositoryRoot, generation);
+						emit self->workspaceNoticeChanged();
+					}
+					else {
+						data->RepositoryState = WorkspaceRepositoryState::AncestorFound;
+						data->AncestorRepositoryRoot = repositoryRoot;
+						emit self->workspaceNoticeChanged();
+					}
 				});
+		}
+
+		QString workspaceNotice() const {
+			if (RepositoryRoot.isValid() || RepositoryState == WorkspaceRepositoryState::Idle) {
+				return QString();
+			}
+			if (RepositoryState == WorkspaceRepositoryState::Probing) {
+				return QStringLiteral("正在查找 Git 仓库…");
+			}
+			QString notice;
+			if (RepositoryState == WorkspaceRepositoryState::AncestorFound) {
+				notice = QStringLiteral("当前项目路径下没有 Git 仓库，但上级目录存在");
+				if (AncestorRepositoryRoot.isValid()) {
+					notice += QStringLiteral("\n上级仓库：%1").arg(AncestorRepositoryRoot.getLocalPath());
+				}
+			}
+			else {
+				notice = QStringLiteral("当前项目路径下没有 Git 仓库");
+			}
+			if (!WorkspaceError.isEmpty()) {
+				notice += QChar('\n') + WorkspaceError;
+			}
+			return notice;
+		}
+
+		QList<YSSCore::SourceControl::SourceControlAction> workspaceActions() const {
+			using Action = YSSCore::SourceControl::SourceControlAction;
+			QList<Action> actions;
+			if (RepositoryRoot.isValid()) {
+				return actions;
+			}
+			if (RepositoryState == WorkspaceRepositoryState::AncestorFound) {
+				Action open(WorkspaceActionOpenAncestor, QStringLiteral("打开上级 Git 仓库"));
+				open.setToolTip(QStringLiteral("使用上级目录中的 Git 仓库：%1").arg(AncestorRepositoryRoot.getLocalPath()));
+				open.setEnabled(!WorkspaceActionRunning);
+				actions.append(open);
+			}
+			if (RepositoryState == WorkspaceRepositoryState::None || RepositoryState == WorkspaceRepositoryState::AncestorFound) {
+				Action init(WorkspaceActionInit, QStringLiteral("在当前目录创建 Git 仓库"));
+				init.setToolTip(QStringLiteral("在当前项目目录中初始化新的 Git 仓库（git init）"));
+				init.setEnabled(!WorkspaceActionRunning);
+				actions.append(init);
+			}
+			return actions;
+		}
+
+		bool runWorkspaceAction(const QString& actionID) {
+			if (WorkspaceActionRunning) {
+				return false;
+			}
+			if (actionID == WorkspaceActionOpenAncestor) {
+				if (RepositoryState != WorkspaceRepositoryState::AncestorFound
+					|| !AncestorRepositoryRoot.isValid() || RepositoryRoot.isValid()) {
+					return false;
+				}
+				const YSSCore::General::YSSURI repositoryRoot = AncestorRepositoryRoot;
+				attachRepository(repositoryRoot, Generation);
+				if (Control != nullptr) {
+					emit q->workspaceNoticeChanged();
+					return true;
+				}
+				return false;
+			}
+			if (actionID == WorkspaceActionInit) {
+				if ((RepositoryState != WorkspaceRepositoryState::None && RepositoryState != WorkspaceRepositoryState::AncestorFound)
+					|| !WorkspaceRoot.isValid() || !WorkspaceRoot.isLocal()) {
+					return false;
+				}
+				WorkspaceActionRunning = true;
+				WorkspaceError.clear();
+				emit q->workspaceNoticeChanged();
+				const quint64 generation = Generation;
+				const QString localPath = WorkspaceRoot.getLocalPath();
+				QPointer<GitSourceControlProvider> self(q);
+				runGit(localPath, { QStringLiteral("init") }, q, [self, generation](const CommandResult& result) {
+					if (!self || generation != self->d->Generation) {
+						return;
+					}
+					GitSourceControlProviderPrivate* data = self->d;
+					data->WorkspaceActionRunning = false;
+					if (!result.isSuccess()) {
+						data->WorkspaceError = QStringLiteral("创建 Git 仓库失败：%1").arg(result.errorText());
+						emit self->workspaceNoticeChanged();
+						return;
+					}
+					data->probeWorkspaceRepository(generation);
+				});
+				return true;
+			}
+			return false;
 		}
 
 		void attachRepository(const YSSCore::General::YSSURI& repositoryRoot, quint64 generation) {
@@ -453,6 +610,9 @@ namespace YSS::Git {
 				return;
 			}
 			RepositoryRoot = repositoryRoot;
+			RepositoryState = WorkspaceRepositoryState::Idle;
+			AncestorRepositoryRoot = YSSCore::General::YSSURI();
+			WorkspaceError.clear();
 			YSSCore::SourceControl::SourceControl* control = q->createSourceControl(
 				QStringLiteral("git:") + repositoryRoot.getLocalPath(), repositoryRoot);
 			if (control == nullptr) {
@@ -519,6 +679,7 @@ namespace YSS::Git {
 			addAction(ActionStageAll, QStringLiteral("准备所有更改"), QStringLiteral("将所有更改编入准备提交区"), canStage);
 			addAction(ActionUnstageAll, QStringLiteral("取消准备所有更改"), QStringLiteral("将所有更改移出准备提交区"), canUnstage);
 			addAction(ActionCommit, QStringLiteral("提交"), QStringLiteral("提交已准备的更改"), canCommit);
+			addAction(ActionSettings, QStringLiteral("仓库设置"), QStringLiteral("设置远程仓库地址和 Git 提交身份"), true);
 			Control->setActions(actions);
 		}
 
@@ -603,7 +764,6 @@ namespace YSS::Git {
 
 			QString headOid;
 			QString headName;
-			QString upstream;
 			int ahead = 0;
 			int behind = 0;
 			bool initial = false;
@@ -630,9 +790,6 @@ namespace YSS::Git {
 					else if (line.startsWith(QStringLiteral("# branch.head "))) {
 						headName = line.mid(QStringLiteral("# branch.head ").size());
 						detached = (headName == QStringLiteral("(detached)"));
-					}
-					else if (line.startsWith(QStringLiteral("# branch.upstream "))) {
-						upstream = line.mid(QStringLiteral("# branch.upstream ").size());
 					}
 					else if (line.startsWith(QStringLiteral("# branch.ab "))) {
 						const QString ab = line.mid(QStringLiteral("# branch.ab ").size());
@@ -743,44 +900,28 @@ namespace YSS::Git {
 			Control->setResourceGroups(groups);
 			updateActions();
 
-			QList<YSSCore::SourceControl::SourceControlStatusItem> statusItems;
 			QString branchText;
-			QString branchToolTip;
 			if (detached) {
 				const QString shortOid = headOid.left(7);
 				branchText = shortOid.isEmpty() ? QStringLiteral("HEAD") : shortOid;
-				branchToolTip = QStringLiteral("分离的 HEAD：%1").arg(shortOid.isEmpty() ? headOid : shortOid);
 			}
 			else if (!headName.isEmpty()) {
 				branchText = headName;
-				branchToolTip = initial
-					? QStringLiteral("当前分支：%1（尚无提交）").arg(headName)
-					: QStringLiteral("当前分支：%1").arg(headName);
 			}
-			if (!branchText.isEmpty()) {
-				statusItems.append(YSSCore::SourceControl::SourceControlStatusItem(
-					QStringLiteral("git.branch"), branchText, branchToolTip));
+			QSet<YSSCore::General::YSSURI> modifiedUris;
+			for (const auto& state : conflictStates) {
+				modifiedUris.insert(state.getUri());
 			}
-			if (!upstream.isEmpty() && (ahead > 0 || behind > 0)) {
-				QStringList parts;
-				if (ahead > 0) {
-					parts.append(QStringLiteral("↑%1").arg(ahead));
-				}
-				if (behind > 0) {
-					parts.append(QStringLiteral("↓%1").arg(behind));
-				}
-				QStringList tooltipParts;
-				if (ahead > 0) {
-					tooltipParts.append(QStringLiteral("领先 %1 个提交").arg(ahead));
-				}
-				if (behind > 0) {
-					tooltipParts.append(QStringLiteral("落后 %1 个提交").arg(behind));
-				}
-				const QString toolTip = QStringLiteral("相比 %1：%2").arg(upstream, tooltipParts.join(QStringLiteral("，")));
-				statusItems.append(YSSCore::SourceControl::SourceControlStatusItem(
-					QStringLiteral("git.upstream"), parts.join(QChar(' ')), toolTip));
+			for (const auto& state : indexStates) {
+				modifiedUris.insert(state.getUri());
 			}
-			Control->setStatusItems(statusItems);
+			for (const auto& state : workingStates) {
+				modifiedUris.insert(state.getUri());
+			}
+			for (const auto& state : untrackedStates) {
+				modifiedUris.insert(state.getUri());
+			}
+			Control->setRepositoryStatus(branchText, ahead, behind, static_cast<qint32>(modifiedUris.size()));
 		}
 
 		void enqueueOperation(const Operation& operation) {
@@ -885,6 +1026,141 @@ namespace YSS::Git {
 				}, input);
 		}
 
+		void runNextConfigCommand(const QString& repositoryPath,
+			const QSharedPointer<QList<QStringList>>& commands, int index, quint64 generation) {
+			if (generation != Generation) {
+				return;
+			}
+			if (index >= commands->size()) {
+				refreshStatus();
+				return;
+			}
+			const QStringList arguments = commands->at(index);
+			QPointer<GitSourceControlProvider> self(q);
+			runGit(repositoryPath, arguments, q,
+				[self, generation, repositoryPath, commands, index](const CommandResult& result) {
+					if (!self || generation != self->d->Generation) {
+						return;
+					}
+					if (!result.isSuccess()) {
+						vgWarningF << "Git plugin: git config failed:" << result.errorText();
+						QMessageBox::warning(QApplication::activeWindow(), QStringLiteral("Git 仓库设置"),
+							QStringLiteral("保存仓库设置失败：%1").arg(result.errorText()));
+						if (self->d->Control) {
+							self->d->refreshStatus();
+						}
+						return;
+					}
+					self->d->runNextConfigCommand(repositoryPath, commands, index + 1, generation);
+				});
+		}
+
+		void openRepositorySettings() {
+			if (!Control || !RepositoryRoot.isValid()) {
+				return;
+			}
+			const quint64 generation = Generation;
+			const QString repositoryPath = RepositoryRoot.getLocalPath();
+			QPointer<GitSourceControlProvider> self(q);
+			runGit(repositoryPath, { QStringLiteral("config"), QStringLiteral("--local"), QStringLiteral("--list"), QStringLiteral("-z") },
+				q, [self, generation, repositoryPath](const CommandResult& result) {
+					if (!self || generation != self->d->Generation || !self->d->Control) {
+						return;
+					}
+					QString remoteUrl;
+					QString userName;
+					QString userEmail;
+					if (result.isSuccess()) {
+						const QStringList entries = QString::fromUtf8(result.StandardOutput).split(QChar('\0'), Qt::SkipEmptyParts);
+						for (const QString& entry : entries) {
+							const int separator = entry.indexOf(QChar('\n'));
+							if (separator < 0) {
+								continue;
+							}
+							const QString key = entry.left(separator).toLower();
+							const QString value = entry.mid(separator + 1);
+							if (key == QStringLiteral("remote.origin.url")) {
+								remoteUrl = value;
+							}
+							else if (key == QStringLiteral("user.name")) {
+								userName = value;
+							}
+							else if (key == QStringLiteral("user.email")) {
+								userEmail = value;
+							}
+						}
+					}
+					QDialog dialog(QApplication::activeWindow());
+					dialog.setWindowTitle(QStringLiteral("Git 仓库设置"));
+					dialog.setMinimumWidth(460);
+					auto* root = new QVBoxLayout(&dialog);
+					auto* repoLabel = new QLabel(QStringLiteral("仓库：%1").arg(repositoryPath), &dialog);
+					repoLabel->setWordWrap(true);
+					repoLabel->setTextInteractionFlags(Qt::TextSelectableByMouse);
+					root->addWidget(repoLabel);
+					auto* form = new QFormLayout();
+					auto* remoteEdit = new QLineEdit(remoteUrl, &dialog);
+					remoteEdit->setPlaceholderText(QStringLiteral("例如 https://... 或 git@github.com:..."));
+					auto* nameEdit = new QLineEdit(userName, &dialog);
+					nameEdit->setPlaceholderText(QStringLiteral("未设置时继承全局 user.name"));
+					auto* emailEdit = new QLineEdit(userEmail, &dialog);
+					emailEdit->setPlaceholderText(QStringLiteral("未设置时继承全局 user.email"));
+					form->addRow(QStringLiteral("远程仓库地址（origin）"), remoteEdit);
+					form->addRow(QStringLiteral("用户名（user.name）"), nameEdit);
+					form->addRow(QStringLiteral("邮箱（user.email）"), emailEdit);
+					root->addLayout(form);
+					auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
+					QObject::connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+					QObject::connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+					root->addWidget(buttons);
+					if (dialog.exec() != QDialog::Accepted) {
+						return;
+					}
+					if (!self || generation != self->d->Generation || !self->d->Control) {
+						return;
+					}
+					const QString newRemote = remoteEdit->text().trimmed();
+					const QString newName = nameEdit->text().trimmed();
+					const QString newEmail = emailEdit->text().trimmed();
+					const QString oldRemote = remoteUrl.trimmed();
+					const QString oldName = userName.trimmed();
+					const QString oldEmail = userEmail.trimmed();
+					QList<QStringList> commands;
+					if (newRemote != oldRemote) {
+						if (newRemote.isEmpty()) {
+							commands.append({ QStringLiteral("remote"), QStringLiteral("remove"), QStringLiteral("origin") });
+						}
+						else if (oldRemote.isEmpty()) {
+							commands.append({ QStringLiteral("remote"), QStringLiteral("add"), QStringLiteral("origin"), newRemote });
+						}
+						else {
+							commands.append({ QStringLiteral("remote"), QStringLiteral("set-url"), QStringLiteral("origin"), newRemote });
+						}
+					}
+					if (newName != oldName) {
+						if (newName.isEmpty()) {
+							commands.append({ QStringLiteral("config"), QStringLiteral("--local"), QStringLiteral("--unset-all"), QStringLiteral("user.name") });
+						}
+						else {
+							commands.append({ QStringLiteral("config"), QStringLiteral("--local"), QStringLiteral("user.name"), newName });
+						}
+					}
+					if (newEmail != oldEmail) {
+						if (newEmail.isEmpty()) {
+							commands.append({ QStringLiteral("config"), QStringLiteral("--local"), QStringLiteral("--unset-all"), QStringLiteral("user.email") });
+						}
+						else {
+							commands.append({ QStringLiteral("config"), QStringLiteral("--local"), QStringLiteral("user.email"), newEmail });
+						}
+					}
+					if (commands.isEmpty()) {
+						return;
+					}
+					QSharedPointer<QList<QStringList>> queue = QSharedPointer<QList<QStringList>>::create(commands);
+					self->d->runNextConfigCommand(repositoryPath, queue, 0, generation);
+				});
+		}
+
 		bool executeAction(YSSCore::SourceControl::SourceControl* sourceControl, const QString& actionID,
 			const QList<YSSCore::SourceControl::SourceControlResourceState>& resources) {
 			if (!Control || sourceControl == nullptr || sourceControl != Control) {
@@ -892,6 +1168,10 @@ namespace YSS::Git {
 			}
 			if (actionID == ActionRefresh) {
 				scheduleRefresh();
+				return true;
+			}
+			if (actionID == ActionSettings) {
+				openRepositorySettings();
 				return true;
 			}
 			if (actionID == ActionSync || actionID == ActionPull || actionID == ActionPush) {
@@ -1184,6 +1464,18 @@ namespace YSS::Git {
 		if (d != nullptr) {
 			d->handleWorkspaceRootChanged(workspaceRoot);
 		}
+	}
+
+	QString GitSourceControlProvider::getWorkspaceNotice() const {
+		return d == nullptr ? QString() : d->workspaceNotice();
+	}
+
+	QList<YSSCore::SourceControl::SourceControlAction> GitSourceControlProvider::getWorkspaceActions() const {
+		return d == nullptr ? QList<YSSCore::SourceControl::SourceControlAction>() : d->workspaceActions();
+	}
+
+	bool GitSourceControlProvider::executeWorkspaceAction(const QString& actionID) {
+		return d != nullptr && d->runWorkspaceAction(actionID);
 	}
 
 	bool GitSourceControlProvider::executeAction(YSSCore::SourceControl::SourceControl* sourceControl, const QString& actionID,

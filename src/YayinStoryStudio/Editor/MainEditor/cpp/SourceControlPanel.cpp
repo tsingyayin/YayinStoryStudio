@@ -15,6 +15,7 @@
 #include <QtWidgets/qmenu.h>
 #include <QtWidgets/qplaintextedit.h>
 #include <QtWidgets/qpushbutton.h>
+#include <QtWidgets/qsplitter.h>
 #include <QtWidgets/qstackedwidget.h>
 #include <QtWidgets/qtoolbar.h>
 #include <QtWidgets/qtoolbutton.h>
@@ -31,6 +32,7 @@
 #include <SourceControl/SourceControlDecoration.h>
 #include <SourceControl/SourceControlInputBox.h>
 #include <SourceControl/SourceControlManager.h>
+#include <SourceControl/SourceControlProvider.h>
 #include <SourceControl/SourceControlReply.h>
 #include <SourceControl/SourceControlResourceGroup.h>
 #include <SourceControl/SourceControlResourceState.h>
@@ -61,26 +63,8 @@ namespace YSS::Editor {
 			}
 		};
 
-		QIcon badgeIcon(const SourceControlDecoration& decoration, SourceControlResourceState::ChangeType changeType) {
-			QColor color = decoration.getColor();
-			if (!color.isValid()) {
-				switch (changeType) {
-				case SourceControlResourceState::ChangeType::Untracked:
-				case SourceControlResourceState::ChangeType::Added:
-					color = QColor(QStringLiteral("#73c991"));
-					break;
-				case SourceControlResourceState::ChangeType::Deleted:
-					color = QColor(QStringLiteral("#f14c4c"));
-					break;
-				case SourceControlResourceState::ChangeType::Renamed:
-				case SourceControlResourceState::ChangeType::Copied:
-					color = QColor(QStringLiteral("#4fc1ff"));
-					break;
-				default:
-					color = QColor(QStringLiteral("#e2c08d"));
-					break;
-				}
-			}
+		QString changeBadgeLetter(const SourceControlDecoration& decoration,
+			SourceControlResourceState::ChangeType changeType) {
 			QString badge = decoration.getBadge();
 			if (badge.isEmpty()) {
 				switch (changeType) {
@@ -109,32 +93,27 @@ namespace YSS::Editor {
 					break;
 				}
 			}
-			QPixmap pixmap(16, 16);
-			pixmap.fill(Qt::transparent);
-			QPainter painter(&pixmap);
-			painter.setRenderHint(QPainter::Antialiasing, true);
-			if (!decoration.getIcon().isNull()) {
-				decoration.getIcon().paint(&painter, QRect(0, 0, 16, 16));
+			return badge.left(1);
+		}
+
+		QColor changeBadgeColor(const SourceControlDecoration& decoration,
+			SourceControlResourceState::ChangeType changeType) {
+			QColor color = decoration.getColor();
+			if (color.isValid()) {
+				return color;
 			}
-			if (!badge.isEmpty()) {
-				const QRect badgeRect(2, 2, 12, 12);
-				painter.setPen(Qt::NoPen);
-				painter.setBrush(color);
-				painter.drawRoundedRect(badgeRect, 3, 3);
-				QFont font = painter.font();
-				font.setPixelSize(8);
-				font.setBold(true);
-				painter.setFont(font);
-				painter.setPen(color.lightnessF() > 0.62 ? QColor(Qt::black) : QColor(Qt::white));
-				painter.drawText(badgeRect, Qt::AlignCenter, badge.left(1));
+			switch (changeType) {
+			case SourceControlResourceState::ChangeType::Untracked:
+			case SourceControlResourceState::ChangeType::Added:
+				return QColor(QStringLiteral("#73c991"));
+			case SourceControlResourceState::ChangeType::Deleted:
+				return QColor(QStringLiteral("#f14c4c"));
+			case SourceControlResourceState::ChangeType::Renamed:
+			case SourceControlResourceState::ChangeType::Copied:
+				return QColor(QStringLiteral("#4fc1ff"));
+			default:
+				return QColor(QStringLiteral("#e2c08d"));
 			}
-			else if (decoration.getIcon().isNull()) {
-				painter.setPen(Qt::NoPen);
-				painter.setBrush(color);
-				painter.drawEllipse(QRect(4, 4, 8, 8));
-			}
-			painter.end();
-			return QIcon(pixmap);
 		}
 
 		void clearLayout(QLayout* layout) {
@@ -173,6 +152,9 @@ namespace YSS::Editor {
 			}
 			if (actionID == QStringLiteral("git.unstage") || actionID == QStringLiteral("git.unstageAll")) {
 				return QStringLiteral("Remove");
+			}
+			if (actionID == QStringLiteral("git.settings")) {
+				return QStringLiteral("Settings");
 			}
 			return QString();
 		}
@@ -215,6 +197,7 @@ namespace YSS::Editor {
 		QHBoxLayout* HeaderSecondRowLayout = nullptr;
 		bool HeaderWide = true;
 		bool UpdatingHeaderLayout = false;
+		QSplitter* ContentSplitter = nullptr;
 		QWidget* CommitWidget = nullptr;
 		QPlainTextEdit* CommitEdit = nullptr;
 		QPushButton* CommitButton = nullptr;
@@ -223,18 +206,22 @@ namespace YSS::Editor {
 		QTreeWidget* ChangeTree = nullptr;
 		QLabel* EmptyLabel = nullptr;
 		QLabel* NoControlLabel = nullptr;
+		QWidget* WorkspacePromptWidget = nullptr;
+		QLabel* WorkspacePromptLabel = nullptr;
+		QHBoxLayout* WorkspacePromptButtonsLayout = nullptr;
 		QPointer<SourceControl> CurrentControl;
 		QString SelectedControlID;
 		QString CachedTreeSignature;
 		QHash<QTreeWidgetItem*, SourceControlResourceState> StateItems;
 		QHash<QTreeWidgetItem*, QString> GroupItems;
-		bool TreeViewMode = false;
+		bool TreeViewMode = true;
 		bool SyncingText = false;
 		bool UpdatingUi = false;
 
 		void initUi();
 		void refreshUi();
 		void populateRepoCombo(const QList<SourceControl*>& controls);
+		bool updateWorkspacePrompt();
 		void updateStatusItems();
 		void updateControlActions();
 		void updateCommitBox();
@@ -302,7 +289,6 @@ namespace YSS::Editor {
 		HeaderFirstRowLayout->addStretch(1);
 		TreeViewButton = new QToolButton(header);
 		TreeViewButton->setAutoRaise(true);
-		TreeViewButton->setCheckable(true);
 		TreeViewButton->setToolButtonStyle(Qt::ToolButtonIconOnly);
 		TreeViewButton->setIconSize(QSize(20, 20));
 		TreeViewButton->setFixedSize(QSize(36, 36));
@@ -312,28 +298,31 @@ namespace YSS::Editor {
 		rootLayout->addWidget(header);
 		updateTreeViewButton();
 
-		CommitWidget = new QWidget(q);
+		ContentSplitter = new QSplitter(Qt::Vertical, q);
+		ContentSplitter->setChildrenCollapsible(false);
+		ContentSplitter->setHandleWidth(4);
+		CommitWidget = new QWidget(ContentSplitter);
 		auto* commitLayout = new QHBoxLayout(CommitWidget);
 		commitLayout->setContentsMargins(8, 4, 8, 6);
 		commitLayout->setSpacing(6);
 		CommitEdit = new QPlainTextEdit(CommitWidget);
-		CommitEdit->setMaximumHeight(76);
+		CommitEdit->setMinimumHeight(48);
 		CommitEdit->setTabChangesFocus(true);
 		CommitEdit->setPlaceholderText(VITRL("YSS::editor.sourceControl.commitPlaceholder"));
 		commitLayout->addWidget(CommitEdit, 1);
 		CommitButton = new QPushButton(CommitWidget);
 		CommitButton->setMinimumWidth(72);
 		commitLayout->addWidget(CommitButton);
-		rootLayout->addWidget(CommitWidget);
+		ContentSplitter->addWidget(CommitWidget);
 
-		ChangesStack = new QStackedWidget(q);
+		ChangesStack = new QStackedWidget(ContentSplitter);
 		EmptyLabel = new QLabel(ChangesStack);
 		EmptyLabel->setAlignment(Qt::AlignCenter);
 		EmptyLabel->setWordWrap(true);
 		EmptyLabel->setText(VITRL("YSS::editor.sourceControl.noChanges"));
 		ChangesStack->addWidget(EmptyLabel);
 		ChangeTree = new QTreeWidget(ChangesStack);
-		ChangeTree->setColumnCount(2);
+		ChangeTree->setColumnCount(3);
 		ChangeTree->setHeaderHidden(true);
 		ChangeTree->setRootIsDecorated(true);
 		ChangeTree->setIndentation(14);
@@ -345,16 +334,39 @@ namespace YSS::Editor {
 		// 平铺模式省略中间路径，尽量保留文件名的尾部。
 		ChangeTree->setTextElideMode(Qt::ElideMiddle);
 		ChangeTree->header()->setSectionResizeMode(0, QHeaderView::Stretch);
-		ChangeTree->header()->setSectionResizeMode(1, QHeaderView::ResizeToContents);
+		ChangeTree->header()->setSectionResizeMode(1, QHeaderView::Fixed);
+		ChangeTree->header()->setSectionResizeMode(2, QHeaderView::ResizeToContents);
+		ChangeTree->setColumnWidth(1, 24);
 		ChangeTree->header()->setStretchLastSection(false);
 		ChangesStack->addWidget(ChangeTree);
-		rootLayout->addWidget(ChangesStack, 1);
+		ContentSplitter->addWidget(ChangesStack);
+		ContentSplitter->setStretchFactor(0, 0);
+		ContentSplitter->setStretchFactor(1, 1);
+		ContentSplitter->setSizes({ 100, 400 });
+		rootLayout->addWidget(ContentSplitter, 1);
 
 		NoControlLabel = new QLabel(q);
 		NoControlLabel->setAlignment(Qt::AlignCenter);
 		NoControlLabel->setWordWrap(true);
 		NoControlLabel->setText(VITRL("YSS::editor.sourceControl.noProvider"));
 		rootLayout->addWidget(NoControlLabel, 1);
+
+		WorkspacePromptWidget = new QWidget(q);
+		auto* promptLayout = new QVBoxLayout(WorkspacePromptWidget);
+		promptLayout->setContentsMargins(24, 24, 24, 24);
+		promptLayout->setSpacing(12);
+		promptLayout->addStretch(1);
+		WorkspacePromptLabel = new QLabel(WorkspacePromptWidget);
+		WorkspacePromptLabel->setAlignment(Qt::AlignCenter);
+		WorkspacePromptLabel->setWordWrap(true);
+		WorkspacePromptLabel->setTextInteractionFlags(Qt::TextSelectableByMouse);
+		promptLayout->addWidget(WorkspacePromptLabel);
+		WorkspacePromptButtonsLayout = new QHBoxLayout();
+		WorkspacePromptButtonsLayout->setSpacing(8);
+		promptLayout->addLayout(WorkspacePromptButtonsLayout);
+		promptLayout->addStretch(1);
+		WorkspacePromptWidget->setVisible(false);
+		rootLayout->addWidget(WorkspacePromptWidget, 1);
 
 		QObject::connect(RepoCombo, QOverload<int>::of(&QComboBox::currentIndexChanged), q, [this](int index) {
 			if (UpdatingUi || index < 0) {
@@ -393,8 +405,8 @@ namespace YSS::Editor {
 				CommitButton->click();
 			}
 		});
-		QObject::connect(TreeViewButton, &QToolButton::toggled, q, [this](bool checked) {
-			TreeViewMode = checked;
+		QObject::connect(TreeViewButton, &QToolButton::clicked, q, [this]() {
+			TreeViewMode = !TreeViewMode;
 			updateTreeViewButton();
 			CachedTreeSignature = treeSignature();
 			rebuildChangesTree();
@@ -458,6 +470,7 @@ namespace YSS::Editor {
 		QObject::connect(YSSSCM, &SourceControlManager::sourceControlAdded, q, [this](SourceControl*) { refreshUi(); });
 		QObject::connect(YSSSCM, &SourceControlManager::sourceControlRemoved, q, [this](SourceControl*) { refreshUi(); });
 		QObject::connect(YSSSCM, &SourceControlManager::sourceControlChanged, q, [this](SourceControl*) { refreshUi(); });
+		QObject::connect(YSSSCM, &SourceControlManager::providerWorkspaceNoticeChanged, q, [this](SourceControlProvider*) { refreshUi(); });
 		QObject::connect(VISTM, &Visindigo::Widgets::ThemeManager::programThemeChanged, q, [this](const QString&) { refreshUi(); });
 	}
 
@@ -491,23 +504,93 @@ namespace YSS::Editor {
 		UpdatingUi = false;
 	}
 
+	bool SourceControlPanelPrivate::updateWorkspacePrompt() {
+		clearLayout(WorkspacePromptButtonsLayout);
+		if (!WorkspacePromptWidget || !WorkspacePromptLabel) {
+			return false;
+		}
+		SourceControlProvider* promptProvider = nullptr;
+		QString notice;
+		QList<SourceControlAction> actions;
+		for (SourceControlProvider* provider : YSSSCM->getProviders()) {
+			const QString candidateNotice = provider->getWorkspaceNotice();
+			const QList<SourceControlAction> candidateActions = provider->getWorkspaceActions();
+			if (!candidateNotice.isEmpty() || !candidateActions.isEmpty()) {
+				promptProvider = provider;
+				notice = candidateNotice;
+				actions = candidateActions;
+				break;
+			}
+		}
+		if (promptProvider == nullptr) {
+			WorkspacePromptWidget->setVisible(false);
+			return false;
+		}
+		WorkspacePromptLabel->setText(notice);
+		WorkspacePromptButtonsLayout->addStretch(1);
+		for (const SourceControlAction& action : actions) {
+			auto* button = new QPushButton(action.getLabel(), WorkspacePromptWidget);
+			button->setToolTip(action.getToolTip());
+			button->setEnabled(action.isEnabled());
+			if (!action.getIcon().isNull()) {
+				button->setIcon(action.getIcon());
+			}
+			const QString actionID = action.getActionID();
+			QPointer<SourceControlProvider> providerPtr(promptProvider);
+			QObject::connect(button, &QPushButton::clicked, q, [providerPtr, actionID]() {
+				if (providerPtr) {
+					providerPtr->executeWorkspaceAction(actionID);
+				}
+			});
+			WorkspacePromptButtonsLayout->addWidget(button);
+		}
+		WorkspacePromptButtonsLayout->addStretch(1);
+		WorkspacePromptWidget->setVisible(true);
+		return true;
+	}
+
 	void SourceControlPanelPrivate::updateStatusItems() {
 		clearLayout(StatusItemsLayout);
 		if (!CurrentControl) {
 			return;
 		}
-		const QList<SourceControlStatusItem> items = CurrentControl->getStatusItems();
-		for (int i = 0; i < items.size(); ++i) {
-			const SourceControlStatusItem& item = items.at(i);
-			auto* label = new QLabel(item.getText(), StatusItemsWidget);
-			label->setToolTip(item.getToolTip());
-			if (i == 0) {
+		bool firstItem = true;
+		auto addStatusLabel = [this, &firstItem](const QString& text, const QString& toolTip) {
+			if (text.isEmpty()) {
+				return;
+			}
+			auto* label = new QLabel(text, StatusItemsWidget);
+			label->setToolTip(toolTip);
+			if (firstItem) {
 				QFont font = label->font();
 				font.setBold(true);
 				label->setFont(font);
 				label->setStyleSheet(QStringLiteral("QLabel { color: %1; }").arg(VISTM->getPaletteAccentColor().name()));
+				firstItem = false;
 			}
 			StatusItemsLayout->addWidget(label);
+		};
+		const QString currentBranch = CurrentControl->getCurrentBranch();
+		if (!currentBranch.isEmpty()) {
+			addStatusLabel(currentBranch,
+				VITRL("YSS::editor.bottomInfoWidget.sourceControl.branchTooltip").arg(currentBranch));
+		}
+		const qint32 ahead = CurrentControl->getAheadCount();
+		const qint32 behind = CurrentControl->getBehindCount();
+		if (ahead > 0 || behind > 0) {
+			QStringList parts;
+			if (ahead > 0) {
+				parts.append(QStringLiteral("↑%1").arg(ahead));
+			}
+			if (behind > 0) {
+				parts.append(QStringLiteral("↓%1").arg(behind));
+			}
+			addStatusLabel(parts.join(QChar(' ')),
+				VITRL("YSS::editor.bottomInfoWidget.sourceControl.syncTooltip").arg(ahead).arg(behind));
+		}
+		const QList<SourceControlStatusItem> items = CurrentControl->getStatusItems();
+		for (const SourceControlStatusItem& item : items) {
+			addStatusLabel(item.getText(), item.getToolTip());
 		}
 	}
 
@@ -735,11 +818,17 @@ namespace YSS::Editor {
 		auto* stateItem = new QTreeWidgetItem(parentItem);
 		stateItem->setText(0, displayText);
 		const SourceControlDecoration decoration = state.getDecoration();
-		if (!decoration.isEmpty() || state.getChangeType() != SourceControlResourceState::ChangeType::Unknown) {
-			stateItem->setIcon(0, badgeIcon(decoration, state.getChangeType()));
-		}
-		if (decoration.getColor().isValid()) {
-			stateItem->setForeground(0, decoration.getColor());
+		const QString badgeLetter = changeBadgeLetter(decoration, state.getChangeType());
+		if (!badgeLetter.isEmpty()) {
+			stateItem->setText(1, badgeLetter);
+			stateItem->setForeground(1, changeBadgeColor(decoration, state.getChangeType()));
+			stateItem->setTextAlignment(1, Qt::AlignCenter);
+			QFont badgeFont = stateItem->font(1);
+			badgeFont.setBold(true);
+			stateItem->setFont(1, badgeFont);
+			if (!decoration.getToolTip().isEmpty()) {
+				stateItem->setToolTip(1, decoration.getToolTip());
+			}
 		}
 		QString toolTip = state.getUri().toString();
 		if (state.hasOriginalUri()) {
@@ -768,7 +857,7 @@ namespace YSS::Editor {
 		}
 		const QString diffLabel = VITRL("YSS::editor.sourceControl.diffShort");
 		buttons.append({ QStringLiteral("__diff__"), diffLabel, diffLabel, QStringLiteral("Switch"), true });
-		ChangeTree->setItemWidget(stateItem, 1, makeButtonsWidget(buttons,
+		ChangeTree->setItemWidget(stateItem, 2, makeButtonsWidget(buttons,
 			[this, state](const QString& actionID, const QString&) {
 				if (actionID == QStringLiteral("__diff__")) {
 					openDiffForState(state);
@@ -819,7 +908,7 @@ namespace YSS::Editor {
 				}
 				if (!buttons.isEmpty()) {
 					const QString groupID = group.getGroupID();
-					ChangeTree->setItemWidget(groupItem, 1, makeButtonsWidget(buttons,
+					ChangeTree->setItemWidget(groupItem, 2, makeButtonsWidget(buttons,
 						[this, groupID](const QString& actionID, const QString&) {
 							executeGroupAction(groupID, actionID);
 						}));
@@ -883,16 +972,20 @@ namespace YSS::Editor {
 			RepoCombo->setVisible(false);
 			StatusItemsWidget->setVisible(false);
 			ControlToolBar->setVisible(false);
+			ContentSplitter->setVisible(false);
 			CommitWidget->setVisible(false);
 			ChangesStack->setVisible(false);
 			TreeViewButton->setVisible(false);
-			NoControlLabel->setVisible(true);
+			const bool hasPrompt = updateWorkspacePrompt();
+			NoControlLabel->setVisible(!hasPrompt);
 			return;
 		}
+		WorkspacePromptWidget->setVisible(false);
 		NoControlLabel->setVisible(false);
 		RepoCombo->setVisible(true);
 		StatusItemsWidget->setVisible(true);
 		ControlToolBar->setVisible(true);
+		ContentSplitter->setVisible(true);
 		ChangesStack->setVisible(true);
 		TreeViewButton->setVisible(true);
 

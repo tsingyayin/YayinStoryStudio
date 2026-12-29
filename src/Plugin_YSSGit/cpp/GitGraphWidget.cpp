@@ -9,6 +9,7 @@
 #include <General/YSSProject.h>
 #include <SourceControl/SourceControl.h>
 #include <SourceControl/SourceControlManager.h>
+#include <SourceControl/SourceControlProvider.h>
 #include <SourceControl/SourceControlResourceGroup.h>
 #include <SourceControl/SourceControlResourceState.h>
 #include <SourceControl/SourceControlStatusItem.h>
@@ -608,8 +609,12 @@ namespace YSS::Git {
 		QLabel* CountLabel = nullptr;
 		QTreeWidget* BranchTree = nullptr;
 		QScrollArea* GraphScroll = nullptr;
+		QSplitter* ContentSplitter = nullptr;
 		GitGraphCanvas* Canvas = nullptr;
 		QLabel* MessageLabel = nullptr;
+		QWidget* WorkspacePromptWidget = nullptr;
+		QLabel* WorkspacePromptLabel = nullptr;
+		QHBoxLayout* WorkspacePromptButtonsLayout = nullptr;
 		QTimer* ControlRefreshTimer = nullptr;
 		QWidget* TopBar = nullptr;
 		QHBoxLayout* TopFirstRowLayout = nullptr;
@@ -642,6 +647,8 @@ namespace YSS::Git {
 		void initUi();
 		void connectSignals();
 		void updateRepositoryContext();
+		void clearPromptButtons();
+		void updateWorkspacePrompt();
 		void reloadAll();
 		void reloadGraph();
 		void reloadCounts();
@@ -734,7 +741,25 @@ namespace YSS::Git {
 		TopFirstRowLayout->addWidget(CountLabel);
 		rootLayout->addWidget(topBar);
 
+		WorkspacePromptWidget = new QWidget(q);
+		auto* promptLayout = new QVBoxLayout(WorkspacePromptWidget);
+		promptLayout->setContentsMargins(24, 24, 24, 24);
+		promptLayout->setSpacing(12);
+		promptLayout->addStretch(1);
+		WorkspacePromptLabel = new QLabel(WorkspacePromptWidget);
+		WorkspacePromptLabel->setAlignment(Qt::AlignCenter);
+		WorkspacePromptLabel->setWordWrap(true);
+		WorkspacePromptLabel->setTextInteractionFlags(Qt::TextSelectableByMouse);
+		promptLayout->addWidget(WorkspacePromptLabel);
+		WorkspacePromptButtonsLayout = new QHBoxLayout();
+		WorkspacePromptButtonsLayout->setSpacing(8);
+		promptLayout->addLayout(WorkspacePromptButtonsLayout);
+		promptLayout->addStretch(1);
+		WorkspacePromptWidget->setVisible(false);
+		rootLayout->addWidget(WorkspacePromptWidget, 1);
+
 		auto* splitter = new QSplitter(Qt::Horizontal, q);
+		ContentSplitter = splitter;
 		auto* branchPanel = new QWidget(splitter);
 		auto* branchLayout = new QVBoxLayout(branchPanel);
 		branchLayout->setContentsMargins(4, 4, 4, 4);
@@ -874,6 +899,8 @@ namespace YSS::Git {
 			[this](YSSCore::SourceControl::SourceControl*) { updateRepositoryContext(); });
 		QObject::connect(YSSSCM, &YSSCore::SourceControl::SourceControlManager::sourceControlRemoved, q,
 			[this](YSSCore::SourceControl::SourceControl*) { updateRepositoryContext(); });
+		QObject::connect(YSSSCM, &YSSCore::SourceControl::SourceControlManager::providerWorkspaceNoticeChanged, q,
+			[this](YSSCore::SourceControl::SourceControlProvider*) { updateRepositoryContext(); });
 		QObject::connect(YSSSCM, &YSSCore::SourceControl::SourceControlManager::sourceControlChanged, q,
 			[this](YSSCore::SourceControl::SourceControl* control) {
 				if (control == nullptr || control->getRootUri() != RepositoryRoot || Busy) {
@@ -895,6 +922,10 @@ namespace YSS::Git {
 			if (control->getRootUri() != RepositoryRoot) {
 				continue;
 			}
+			parts << control->getCurrentBranch()
+				<< QString::number(control->getAheadCount())
+				<< QString::number(control->getBehindCount())
+				<< QString::number(control->getModifiedFileCount());
 			for (const auto& item : control->getStatusItems()) {
 				parts << item.getStatusItemID() << item.getText();
 			}
@@ -946,9 +977,71 @@ namespace YSS::Git {
 			}
 			else {
 				updateHeader();
-				showMessage(QStringLiteral("当前工作区不是 Git 仓库"), true);
 				updateActionStates();
 			}
+		}
+		updateWorkspacePrompt();
+	}
+
+	void GitGraphWidgetPrivate::clearPromptButtons() {
+		if (WorkspacePromptButtonsLayout == nullptr) {
+			return;
+		}
+		while (QLayoutItem* item = WorkspacePromptButtonsLayout->takeAt(0)) {
+			if (QWidget* widget = item->widget()) {
+				widget->deleteLater();
+			}
+			delete item;
+		}
+	}
+
+	void GitGraphWidgetPrivate::updateWorkspacePrompt() {
+		clearPromptButtons();
+		YSSCore::SourceControl::SourceControlProvider* promptProvider = nullptr;
+		QString notice;
+		QList<YSSCore::SourceControl::SourceControlAction> actions;
+		if (!RepositoryRoot.isValid()) {
+			for (YSSCore::SourceControl::SourceControlProvider* provider : YSSSCM->getProviders()) {
+				const QString candidateNotice = provider->getWorkspaceNotice();
+				const QList<YSSCore::SourceControl::SourceControlAction> candidateActions = provider->getWorkspaceActions();
+				if (!candidateNotice.isEmpty() || !candidateActions.isEmpty()) {
+					promptProvider = provider;
+					notice = candidateNotice;
+					actions = candidateActions;
+					break;
+				}
+			}
+		}
+		if (!RepositoryRoot.isValid() && promptProvider != nullptr) {
+			WorkspacePromptLabel->setText(notice);
+			WorkspacePromptButtonsLayout->addStretch(1);
+			for (const YSSCore::SourceControl::SourceControlAction& action : actions) {
+				auto* button = new QPushButton(action.getLabel(), WorkspacePromptWidget);
+				button->setToolTip(action.getToolTip());
+				button->setEnabled(action.isEnabled());
+				if (!action.getIcon().isNull()) {
+					button->setIcon(action.getIcon());
+				}
+				const QString actionID = action.getActionID();
+				QPointer<YSSCore::SourceControl::SourceControlProvider> providerPtr(promptProvider);
+				QObject::connect(button, &QPushButton::clicked, q, [providerPtr, actionID]() {
+					if (providerPtr) {
+						providerPtr->executeWorkspaceAction(actionID);
+					}
+				});
+				WorkspacePromptButtonsLayout->addWidget(button);
+			}
+			WorkspacePromptButtonsLayout->addStretch(1);
+			WorkspacePromptWidget->setVisible(true);
+			ContentSplitter->setVisible(false);
+			MessageLabel->setVisible(false);
+			return;
+		}
+		WorkspacePromptWidget->setVisible(false);
+		ContentSplitter->setVisible(true);
+		MessageLabel->setVisible(true);
+		if (!RepositoryRoot.isValid()) {
+			showMessage(QStringLiteral("当前工作区不是 Git 仓库"), true);
 		}
 	}
 

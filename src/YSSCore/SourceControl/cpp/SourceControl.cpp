@@ -16,6 +16,10 @@ namespace YSSCore::SourceControl {
 		QList<SourceControlResourceGroup> ResourceGroups;
 		QList<SourceControlAction> Actions;
 		QList<SourceControlStatusItem> StatusItems;
+		QString CurrentBranch;
+		qint32 AheadCount = 0;
+		qint32 BehindCount = 0;
+		qint32 ModifiedFileCount = 0;
 		SourceControlInputBox InputBox;
 	};
 
@@ -111,6 +115,84 @@ namespace YSSCore::SourceControl {
 	void SourceControl::setStatusItems(const QList<SourceControlStatusItem>& statusItems) {
 		d->StatusItems = statusItems;
 		emit statusItemsChanged();
+	}
+
+	QString SourceControl::getCurrentBranch() const {
+		return d->CurrentBranch;
+	}
+
+	void SourceControl::setCurrentBranch(const QString& currentBranch) {
+		if (d->CurrentBranch == currentBranch) {
+			return;
+		}
+		d->CurrentBranch = currentBranch;
+		emit repositoryStatusChanged();
+	}
+
+	qint32 SourceControl::getAheadCount() const {
+		return d->AheadCount;
+	}
+
+	void SourceControl::setAheadCount(qint32 aheadCount) {
+		if (aheadCount < 0) {
+			aheadCount = 0;
+		}
+		if (d->AheadCount == aheadCount) {
+			return;
+		}
+		d->AheadCount = aheadCount;
+		emit repositoryStatusChanged();
+	}
+
+	qint32 SourceControl::getBehindCount() const {
+		return d->BehindCount;
+	}
+
+	void SourceControl::setBehindCount(qint32 behindCount) {
+		if (behindCount < 0) {
+			behindCount = 0;
+		}
+		if (d->BehindCount == behindCount) {
+			return;
+		}
+		d->BehindCount = behindCount;
+		emit repositoryStatusChanged();
+	}
+
+	qint32 SourceControl::getModifiedFileCount() const {
+		return d->ModifiedFileCount;
+	}
+
+	void SourceControl::setModifiedFileCount(qint32 modifiedFileCount) {
+		if (modifiedFileCount < 0) {
+			modifiedFileCount = 0;
+		}
+		if (d->ModifiedFileCount == modifiedFileCount) {
+			return;
+		}
+		d->ModifiedFileCount = modifiedFileCount;
+		emit repositoryStatusChanged();
+	}
+
+	void SourceControl::setRepositoryStatus(const QString& currentBranch, qint32 aheadCount, qint32 behindCount, qint32 modifiedFileCount) {
+		if (aheadCount < 0) {
+			aheadCount = 0;
+		}
+		if (behindCount < 0) {
+			behindCount = 0;
+		}
+		if (modifiedFileCount < 0) {
+			modifiedFileCount = 0;
+		}
+		if (d->CurrentBranch == currentBranch && d->AheadCount == aheadCount
+			&& d->BehindCount == behindCount && d->ModifiedFileCount == modifiedFileCount) {
+			return;
+		}
+		d->CurrentBranch = currentBranch;
+		d->AheadCount = aheadCount;
+		d->BehindCount = behindCount;
+		d->ModifiedFileCount = modifiedFileCount;
+		emit repositoryStatusChanged();
 	}
 
 	SourceControlInputBox SourceControl::getInputBox() const {

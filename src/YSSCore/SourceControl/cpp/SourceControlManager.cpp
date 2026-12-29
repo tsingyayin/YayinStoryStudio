@@ -29,6 +29,10 @@ namespace YSSCore::SourceControl {
 			QObject::connect(control, &SourceControl::resourceGroupsChanged, q, notifyChanged);
 			QObject::connect(control, &SourceControl::actionsChanged, q, notifyChanged);
 			QObject::connect(control, &SourceControl::statusItemsChanged, q, notifyChanged);
+			QObject::connect(control, &SourceControl::repositoryStatusChanged, q, [this, control]() {
+				emit q->sourceControlRepositoryStatusChanged(control);
+			});
+			QObject::connect(control, &SourceControl::repositoryStatusChanged, q, notifyChanged);
 			QObject::connect(control, &SourceControl::inputBoxChanged, q, notifyChanged);
 			QObject::connect(control, &QObject::destroyed, q, [this, control]() {
 				TrackedControls.remove(control);
@@ -83,6 +87,11 @@ namespace YSSCore::SourceControl {
 		connect(provider, &SourceControlProvider::sourceControlRemoved, this, [this](SourceControl* control) {
 			d->untrackControl(control);
 			emit sourceControlRemoved(control);
+			});
+		connect(provider, &SourceControlProvider::workspaceNoticeChanged, this, [this, provider]() {
+			if (d->Providers.contains(provider)) {
+				emit providerWorkspaceNoticeChanged(provider);
+			}
 			});
 		connect(provider, &QObject::destroyed, this, [this, provider]() {
 			if (d->Providers.removeAll(provider) > 0) {

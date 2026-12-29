@@ -47,12 +47,18 @@
     <ClCompile Include="cpp\GitCommitWidget.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="cpp\GitFileTemplateProvider.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="YSSGitCompileMacro.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="GitCommand.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="GitFileTemplateProvider.h">
       <Filter>Header Files</Filter>
     </ClInclude>
   </ItemGroup>

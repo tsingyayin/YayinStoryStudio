@@ -55,6 +55,20 @@ namespace YSSCore::SourceControl {
 		QList<SourceControlStatusItem> getStatusItems() const;
 		void setStatusItems(const QList<SourceControlStatusItem>& statusItems);
 	public:
+		// 当前分支的显示名称；分离 HEAD 时由提供者给出短修订号。
+		QString getCurrentBranch() const;
+		void setCurrentBranch(const QString& currentBranch);
+		// 相对上游的领先/落后提交数。
+		qint32 getAheadCount() const;
+		void setAheadCount(qint32 aheadCount);
+		qint32 getBehindCount() const;
+		void setBehindCount(qint32 behindCount);
+		// 工作区与准备区中去重后的更改文件数量。
+		qint32 getModifiedFileCount() const;
+		void setModifiedFileCount(qint32 modifiedFileCount);
+		// 一次性更新仓库状态摘要，任意字段变化时发出 repositoryStatusChanged。
+		void setRepositoryStatus(const QString& currentBranch, qint32 aheadCount, qint32 behindCount, qint32 modifiedFileCount);
+	public:
 		SourceControlInputBox getInputBox() const;
 		void setInputBox(const SourceControlInputBox& inputBox);
 		void setInputBoxText(const QString& text);
@@ -70,6 +84,7 @@ namespace YSSCore::SourceControl {
 		void resourceGroupsChanged();
 		void actionsChanged();
 		void statusItemsChanged();
+		void repositoryStatusChanged();
 		void inputBoxChanged();
 	private:
 		explicit SourceControl(SourceControlProvider* provider, const QString& id, const YSSCore::General::YSSURI& rootUri, QObject* parent = nullptr);
