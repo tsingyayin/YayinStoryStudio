@@ -1194,10 +1194,11 @@ namespace YSS::Editor {
 		};
 	}
 
-	CodingAgentSettingsPage::CodingAgentSettingsPage(CodingAgentHost* host, std::function<void()> onBack, QWidget* parent)
-		: QWidget(parent), Host(host), BackCallback(std::move(onBack)) {
+	CodingAgentSettingsPage::CodingAgentSettingsPage(CodingAgentHost* host, QWidget* parent)
+		: QWidget(parent), Host(host) {
 		setObjectName(QStringLiteral("agentSettingsPage"));
 		buildUi();
+		applyTheme();
 		QObject::connect(Host, &CodingAgentHost::settingsChanged, this, [this]() {
 			reloadFromHost();
 		});
@@ -1207,7 +1208,15 @@ namespace YSS::Editor {
 				refreshMcpWidgets(selected);
 			}
 		});
+		QObject::connect(VISTM, &Visindigo::Widgets::ThemeManager::programThemeChanged, this, [this](const QString&) {
+			applyTheme();
+		});
 		loadDraftIntoUi();
+	}
+
+	void CodingAgentSettingsPage::applyTheme() {
+		// 这页现在挂在程序设置里，不再是智能体页面的子控件，得自己压上样式表。
+		setStyleSheet(VISTMGT("YSS::Editor.CodingAgent", this));
 	}
 
 	void CodingAgentSettingsPage::buildUi() {
@@ -1220,10 +1229,6 @@ namespace YSS::Editor {
 		auto* headerLayout = new QHBoxLayout(header);
 		headerLayout->setContentsMargins(24, 12, 24, 12);
 		headerLayout->setSpacing(10);
-		BackButton = new QPushButton(header);
-		BackButton->setObjectName(QStringLiteral("agentBackButton"));
-		BackButton->setText(VITRL("YSS::editor.codingAgent.settings.back"));
-		headerLayout->addWidget(BackButton);
 		auto* title = new QLabel(header);
 		title->setObjectName(QStringLiteral("agentSettingsTitle"));
 		title->setText(VITRL("YSS::editor.codingAgent.settings.title"));
@@ -1279,11 +1284,6 @@ namespace YSS::Editor {
 			VITRL("YSS::editor.codingAgent.settings.tabTools"));
 		root->addWidget(SettingsTabs, 1);
 
-		QObject::connect(BackButton, &QPushButton::clicked, this, [this]() {
-			if (BackCallback) {
-				BackCallback();
-			}
-		});
 		QObject::connect(SaveButton, &QPushButton::clicked, this, [this]() {
 			save();
 		});

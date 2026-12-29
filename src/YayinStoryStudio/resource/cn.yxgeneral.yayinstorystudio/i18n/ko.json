@@ -3,7 +3,8 @@
 		"title": "Yayin Story Studio 설정",
 		"category": {
 			"general": "일반",
-			"fileTypes": "파일 형식 및 연결 프로그램"
+			"fileTypes": "파일 형식 및 연결 프로그램",
+			"codingAgent": "Coding Agent"
 		},
 		"general": {
 			"title": "일반",

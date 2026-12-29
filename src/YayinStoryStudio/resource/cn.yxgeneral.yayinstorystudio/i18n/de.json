@@ -3,7 +3,8 @@
 		"title": "Einstellungen von Yayin Story Studio",
 		"category": {
 			"general": "Allgemein",
-			"fileTypes": "Dateitypen und Öffnen mit"
+			"fileTypes": "Dateitypen und Öffnen mit",
+			"codingAgent": "Coding Agent"
 		},
 		"general": {
 			"title": "Allgemein",

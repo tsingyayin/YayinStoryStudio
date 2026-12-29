@@ -27,14 +27,12 @@ class QListWidget;
 class QPlainTextEdit;
 class QPushButton;
 class QSplitter;
-class QStackedWidget;
 class QToolButton;
 class QShowEvent;
 class QTimer;
 
 namespace YSS::Editor {
 	class CodingAgentTranscriptView;
-	class CodingAgentSettingsPage;
 	using YSSCore::YSSAgent::CodingAgentHost;
 	using YSSCore::YSSAgent::ContentAttachment;
 
@@ -79,8 +77,6 @@ namespace YSS::Editor {
 		void refreshModelControls();
 		void refreshWelcomeState();
 		void onSettingsChanged();
-		void openSettings();
-		void closeSettings();
 		void renameConversation(const QString& id);
 		void deleteConversation(const QString& id);
 		void updateProjectWorkspace();
@@ -101,9 +97,7 @@ namespace YSS::Editor {
 		QPushButton* SettingsButton = nullptr;
 		QLabel* SidebarStatusLabel = nullptr;
 
-		QStackedWidget* ContentStack = nullptr;
 		QWidget* ChatPage = nullptr;
-		CodingAgentSettingsPage* SettingsPage = nullptr;
 		CodingAgentTranscriptView* Transcript = nullptr;
 
 		QFrame* PlanPanel = nullptr;

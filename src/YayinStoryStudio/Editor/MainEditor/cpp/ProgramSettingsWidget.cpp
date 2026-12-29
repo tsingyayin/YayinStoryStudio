@@ -17,6 +17,8 @@ features remain basically stable.
 #include <QtWidgets/qstackedwidget.h>
 #include <General/TranslationHost.h>
 #include <Widgets/ConfigWidget.h>
+#include "Editor/CodingAgent/CodingAgentBuiltinPlugin.h"
+#include "Editor/CodingAgent/CodingAgentSettingsPage.h"
 #include "Editor/MainEditor/ColorThemeSettings.h"
 #include "Editor/MainEditor/FileTypeSettingsWidget.h"
 #include "Editor/MainEditor/ProgramSettingsWidget.h"
@@ -28,6 +30,7 @@ namespace YSS::Editor {
 		QStackedWidget* PageStack = nullptr;
 		ColorThemeSettingsWidget* ColorThemePage = nullptr;
 		FileTypeSettingsWidget* FileTypePage = nullptr;
+		CodingAgentSettingsPage* CodingAgentPage = nullptr;
 
 		void ensureColorThemePage() {
 			if (ColorThemePage != nullptr) {
@@ -49,6 +52,23 @@ namespace YSS::Editor {
 			PageStack->insertWidget(ProgramSettingsWidget::FileTypes, FileTypePage);
 		}
 
+		void ensureCodingAgentPage() {
+			if (PageStack->count() > ProgramSettingsWidget::CodingAgent) {
+				return;
+			}
+			// 设置页需要 CodingAgentHost，而宿主由内置插件在启用时创建，
+			// 因此同样等选中这一页时再取，避免依赖插件加载顺序。
+			CodingAgentBuiltinPlugin* plugin = CodingAgentBuiltinPlugin::getInstance();
+			CodingAgentHost* host = plugin != nullptr ? plugin->host() : nullptr;
+			if (host != nullptr) {
+				CodingAgentPage = new CodingAgentSettingsPage(host, PageStack);
+				PageStack->insertWidget(ProgramSettingsWidget::CodingAgent, CodingAgentPage);
+			}
+			else {
+				PageStack->insertWidget(ProgramSettingsWidget::CodingAgent, new QWidget(PageStack));
+			}
+		}
+
 		void onCategoryRowChanged(int row) {
 			// 页面按需创建，但必须保证创建顺序与分类序号一致，
 			// 否则 QStackedWidget 的下标会和分类行号错位。
@@ -57,6 +77,9 @@ namespace YSS::Editor {
 			}
 			if (row >= ProgramSettingsWidget::FileTypes) {
 				ensureFileTypePage();
+			}
+			if (row >= ProgramSettingsWidget::CodingAgent) {
+				ensureCodingAgentPage();
 			}
 			if (row >= 0 and row < PageStack->count()) {
 				PageStack->setCurrentIndex(row);
@@ -80,6 +103,7 @@ namespace YSS::Editor {
 		d->CategoryList->addItem(VITRL("YSS::config.category.general"));
 		d->CategoryList->addItem(VITRL("YSS::menu.file.colorThemeSettings"));
 		d->CategoryList->addItem(VITRL("YSS::config.category.fileTypes"));
+		d->CategoryList->addItem(VITRL("YSS::config.category.codingAgent"));
 
 		d->PageStack = new QStackedWidget(this);
 		d->PageStack->setObjectName("programSettingsPageStack");

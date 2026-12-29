@@ -3,7 +3,8 @@
 		"title": "Préférences de Yayin Story Studio",
 		"category": {
 			"general": "Général",
-			"fileTypes": "Types de fichiers et ouvrir avec"
+			"fileTypes": "Types de fichiers et ouvrir avec",
+			"codingAgent": "Coding Agent"
 		},
 		"general": {
 			"title": "Général",

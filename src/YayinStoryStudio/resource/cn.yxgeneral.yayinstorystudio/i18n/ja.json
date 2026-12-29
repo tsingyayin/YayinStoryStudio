@@ -3,7 +3,8 @@
 		"title": "Yayin Story Studio 設定",
 		"category": {
 			"general": "一般",
-			"fileTypes": "ファイルの種類と開き方"
+			"fileTypes": "ファイルの種類と開き方",
+			"codingAgent": "Coding Agent"
 		},
 		"general": {
 			"title": "全般",

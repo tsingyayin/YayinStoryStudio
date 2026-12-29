@@ -14,7 +14,6 @@
 #define YayinStoryStudio_Editor_CodingAgent_CodingAgentSettingsPage_h
 #include <QtWidgets/qwidget.h>
 #include <QtCore/qmap.h>
-#include <functional>
 
 #include "YSSAgent/Host/CodingAgentHost.h"
 
@@ -34,13 +33,14 @@ namespace YSS::Editor {
 
 	class CodingAgentSettingsPage : public QWidget {
 	public:
-		explicit CodingAgentSettingsPage(CodingAgentHost* host, std::function<void()> onBack, QWidget* parent = nullptr);
+		explicit CodingAgentSettingsPage(CodingAgentHost* host, QWidget* parent = nullptr);
 		~CodingAgentSettingsPage() override = default;
 
 		void reloadFromHost();
 
 	private:
 		void buildUi();
+		void applyTheme();
 		QWidget* buildModelCard();
 		QWidget* buildPromptGroupCard();
 		QWidget* buildWorkspaceCard();
@@ -104,12 +104,10 @@ namespace YSS::Editor {
 		QString selectedMcpName() const;
 
 		CodingAgentHost* Host = nullptr;
-		std::function<void()> BackCallback;
 		CodingAgentSettings Draft;
 		bool Loading = false;
 		bool Dirty = false;
 
-		QPushButton* BackButton = nullptr;
 		QPushButton* SaveButton = nullptr;
 		QPushButton* DiscardButton = nullptr;
 		QLabel* StatusLabel = nullptr;

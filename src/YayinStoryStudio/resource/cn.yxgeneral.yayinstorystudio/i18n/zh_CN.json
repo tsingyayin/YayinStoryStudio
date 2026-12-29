@@ -3,7 +3,8 @@
 		"title": "Yayin Story Studio 程序设置",
 		"category":{
 			"general": "通用",
-			"fileTypes": "文件类型和打开方式"
+			"fileTypes": "文件类型和打开方式",
+			"codingAgent": "编码智能体"
 		},
 		"general":{
 			"title":"常规",

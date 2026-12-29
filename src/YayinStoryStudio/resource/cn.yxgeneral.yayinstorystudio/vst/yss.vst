@@ -630,12 +630,12 @@ QPushButton#agentPrimaryButton:pressed, QPushButton#agentSendButton:pressed, QPu
 QPushButton#agentPrimaryButton:disabled, QPushButton#agentSendButton:disabled, QPushButton#agentApproveButton:disabled {
 	background: $[Inset]; color: $[Dim]; border-color: $[Border];
 }
-QPushButton#agentSecondaryButton, QPushButton#agentBackButton, QPushButton#agentWelcomeSettingsButton {
+QPushButton#agentSecondaryButton, QPushButton#agentWelcomeSettingsButton {
 	background: transparent; color: $[WindowText]; border: 1px solid $[Border];
 	border-radius: 7px; padding: 7px 14px; min-height: 22px;
 }
-QPushButton#agentSecondaryButton:hover, QPushButton#agentBackButton:hover, QPushButton#agentWelcomeSettingsButton:hover { background: $[Inset]; }
-QPushButton#agentSecondaryButton:disabled, QPushButton#agentBackButton:disabled { color: $[Dim]; border-color: $[Border]; }
+QPushButton#agentSecondaryButton:hover, QPushButton#agentWelcomeSettingsButton:hover { background: $[Inset]; }
+QPushButton#agentSecondaryButton:disabled { color: $[Dim]; border-color: $[Border]; }
 QPushButton#agentDangerButton, QPushButton#agentDenyButton, QPushButton#agentStopButton {
 	background: transparent; color: $[Danger]; border: 1px solid $[Border];
 	border-radius: 7px; padding: 7px 14px; min-height: 22px;

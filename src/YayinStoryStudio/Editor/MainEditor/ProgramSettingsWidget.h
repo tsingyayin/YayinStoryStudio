@@ -26,7 +26,8 @@ namespace YSS::Editor {
 		enum Page {
 			General = 0,
 			ColorThemeSettings = 1,
-			FileTypes = 2
+			FileTypes = 2,
+			CodingAgent = 3
 		};
 		Q_ENUM(Page);
 	public:

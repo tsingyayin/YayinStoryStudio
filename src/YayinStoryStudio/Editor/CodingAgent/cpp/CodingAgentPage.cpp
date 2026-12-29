@@ -12,8 +12,9 @@
 */
 #include "Editor/CodingAgent/CodingAgentPage.h"
 #include "Editor/CodingAgent/CodingAgentTranscript.h"
-#include "Editor/CodingAgent/CodingAgentSettingsPage.h"
 #include "Editor/CodingAgent/CodingAgentBuiltinPlugin.h"
+#include "Editor/MainEditor/ProgramSettingsWidget.h"
+#include "YayinStoryStudio.h"
 #include <QtCore/qbuffer.h>
 #include <QtCore/qdatetime.h>
 #include <QtCore/qdir.h>
@@ -45,7 +46,6 @@
 #include <QtWidgets/qpushbutton.h>
 #include <QtWidgets/qscrollbar.h>
 #include <QtWidgets/qsplitter.h>
-#include <QtWidgets/qstackedwidget.h>
 #include <QtWidgets/qstyle.h>
 #include <QtWidgets/qstyleoption.h>
 #include <QtWidgets/qtoolbutton.h>
@@ -61,6 +61,12 @@ namespace YSS::Editor {
 
 	namespace {
 		const QString CodingAgentVirtualExt = QStringLiteral("YSS.MainEditor.CodingAgent");
+
+		void openAgentSettings() {
+			if (YSSApp != nullptr) {
+				YSSApp->showConfigWidget(ProgramSettingsWidget::CodingAgent);
+			}
+		}
 
 		class WheelSafeComboBox : public QComboBox {
 		public:
@@ -695,19 +701,10 @@ namespace YSS::Editor {
 		Sidebar = buildSidebar();
 		AgentSplitter->addWidget(Sidebar);
 
-		ContentStack = new QStackedWidget(AgentSplitter);
-		ContentStack->setObjectName(QStringLiteral("agentContentStack"));
-		ContentStack->setMinimumWidth(0);
-		ContentStack->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
 		ChatPage = buildChatPage();
 		ChatPage->setMinimumWidth(0);
-		ContentStack->addWidget(ChatPage);
-		SettingsPage = new CodingAgentSettingsPage(Host, [this]() {
-			closeSettings();
-		}, ContentStack);
-		ContentStack->addWidget(SettingsPage);
-		ContentStack->setCurrentIndex(0);
-		AgentSplitter->addWidget(ContentStack);
+		ChatPage->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+		AgentSplitter->addWidget(ChatPage);
 		AgentSplitter->setStretchFactor(0, 0);
 		AgentSplitter->setStretchFactor(1, 1);
 		AgentSplitter->setSizes({ 270, 1000 });
@@ -796,13 +793,8 @@ namespace YSS::Editor {
 		SettingsButton->setText(QStringLiteral("⚙  ") + VITRL("YSS::editor.codingAgent.settingsButton"));
 		SettingsButton->setCursor(Qt::PointingHandCursor);
 		layout->addWidget(SettingsButton);
-		QObject::connect(SettingsButton, &QPushButton::clicked, this, [this]() {
-			if (ContentStack != nullptr && ContentStack->currentIndex() == 1) {
-				closeSettings();
-			}
-			else {
-				openSettings();
-			}
+		QObject::connect(SettingsButton, &QPushButton::clicked, this, []() {
+			openAgentSettings();
 		});
 
 		SidebarStatusLabel = new QLabel(sidebar);
@@ -861,12 +853,9 @@ namespace YSS::Editor {
 		layout->addWidget(buildPlanPanel());
 
 		Transcript = new CodingAgentTranscriptView(Host, page);
-		Transcript->setCallbacks([this]() {
-			openSettings();
+		Transcript->setCallbacks([]() {
+			openAgentSettings();
 		}, [this](const QString& suggestion) {
-			if (ContentStack != nullptr && ContentStack->currentIndex() == 1) {
-				closeSettings();
-			}
 			InputEdit->setPlainText(suggestion);
 			InputEdit->setFocus();
 			QTextCursor cursor = InputEdit->textCursor();
@@ -1336,9 +1325,6 @@ namespace YSS::Editor {
 		if (id != CurrentConversationId) {
 			clearEditingState();
 		}
-		if (ContentStack != nullptr && ContentStack->currentIndex() == 1) {
-			closeSettings();
-		}
 		CurrentConversationId = id;
 		UpdatingList = true;
 		for (int i = 0; i < ConversationList->count(); ++i) {
@@ -1370,9 +1356,6 @@ namespace YSS::Editor {
 		else {
 			const CodingAgentConversation* existing = Host->findConversation(CurrentConversationId);
 			if (existing != nullptr && existing->getItems().isEmpty() && !Host->isConversationRunning(CurrentConversationId)) {
-				if (ContentStack != nullptr && ContentStack->currentIndex() == 1) {
-					closeSettings();
-				}
 				InputEdit->setFocus();
 				return;
 			}
@@ -1381,9 +1364,6 @@ namespace YSS::Editor {
 				return;
 			}
 			CurrentConversationId = id;
-		}
-		if (ContentStack != nullptr && ContentStack->currentIndex() == 1) {
-			closeSettings();
 		}
 		rebuildConversationList();
 		selectConversation(CurrentConversationId);
@@ -1956,34 +1936,6 @@ namespace YSS::Editor {
 		if (Host != nullptr && ConversationList != nullptr) {
 			// Sidebar readiness depends on the same settings; rebuild is inexpensive.
 			rebuildConversationList();
-		}
-	}
-
-	void CodingAgentPage::openSettings() {
-		if (ContentStack == nullptr) {
-			return;
-		}
-		SettingsPage->reloadFromHost();
-		ContentStack->setCurrentIndex(1);
-		if (SettingsButton != nullptr) {
-			SettingsButton->setText(QStringLiteral("↩  ") + VITRL("YSS::editor.codingAgent.backToChat"));
-		}
-	}
-
-	void CodingAgentPage::closeSettings() {
-		if (ContentStack == nullptr) {
-			return;
-		}
-		ContentStack->setCurrentIndex(0);
-		if (SettingsButton != nullptr) {
-			SettingsButton->setText(QStringLiteral("⚙  ") + VITRL("YSS::editor.codingAgent.settingsButton"));
-		}
-		refreshConversation();
-		refreshHeader();
-		refreshWelcomeState();
-		refreshComposer();
-		if (InputEdit != nullptr) {
-			InputEdit->setFocus();
 		}
 	}
 
