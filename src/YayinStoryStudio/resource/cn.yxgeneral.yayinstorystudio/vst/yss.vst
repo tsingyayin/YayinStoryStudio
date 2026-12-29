@@ -650,6 +650,8 @@ QLabel#agentSettingsStatus[error="true"] { color: $[Danger]; }
 QFrame#agentCard { background: $[Card]; border: 1px solid $[Border]; border-radius: 12px; }
 QLabel#agentCardTitle { color: $[WindowText]; font-size: 11pt; font-weight: 700; background: transparent; }
 QLabel#agentCardDescription { color: $[Dim]; font-size: 9pt; background: transparent; }
+QFrame#agentToolPanel { background: $[Inset]; border: 1px solid $[Border]; border-radius: 8px; }
+QLabel#agentToolPanelTitle { color: $[WindowText]; font-size: 9.5pt; font-weight: 700; background: transparent; }
 QLabel#agentFieldLabel { color: $[WindowText]; font-size: 9pt; background: transparent; }
 QLabel#agentFieldHint { color: $[Dim]; font-size: 8.5pt; background: transparent; }
 QLabel#agentFieldHint[valid="false"] { color: $[Danger]; }

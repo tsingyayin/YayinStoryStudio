@@ -851,6 +851,9 @@
 					"tools": {
 						"title": "函数与工具（Functions）",
 						"description": "内置函数由智能体通过工具调用执行。可以禁用不需要或风险较高的工具。",
+						"builtinTitle": "内置工具",
+						"pluginTitle": "插件注册工具",
+						"pluginEmpty": "当前没有由插件注册的工具。",
 						"hint": "MCP 服务器提供的工具会通过下方 MCP 配置动态注册。"
 					},
 					"mcp": {

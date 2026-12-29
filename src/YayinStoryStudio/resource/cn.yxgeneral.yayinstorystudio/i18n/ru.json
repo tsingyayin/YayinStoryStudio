@@ -850,6 +850,9 @@
 					"tools": {
 						"title": "Functions & Tools",
 						"description": "Built-in functions are executed through tool calls. Disable tools you do not need or consider risky.",
+						"builtinTitle": "Built-in Tools",
+						"pluginTitle": "Plugin Tools",
+						"pluginEmpty": "No tools are currently registered by plugins.",
 						"hint": "Tools provided by MCP servers are registered dynamically through the MCP configuration below."
 					},
 					"mcp": {

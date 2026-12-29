@@ -41,6 +41,7 @@
 #include <QtWidgets/qtreewidget.h>
 #include <General/TranslationHost.h>
 #include <Widgets/ThemeManager.h>
+#include <YSSAgent/Host/AgentExtensionRegistry.h>
 
 namespace YSS::Editor {
 	using namespace YSSCore::YSSAgent;
@@ -1506,22 +1507,75 @@ namespace YSS::Editor {
 		QVBoxLayout* layout = nullptr;
 		QFrame* card = makeCard(VITRL("YSS::editor.codingAgent.settings.tools.title"),
 			VITRL("YSS::editor.codingAgent.settings.tools.description"), &layout);
-		auto* grid = new QGridLayout();
-		grid->setHorizontalSpacing(14);
-		grid->setVerticalSpacing(8);
-		int index = 0;
-		for (const QString& id : CodingAgentHost::getBuiltinToolIds()) {
-			auto* check = new QCheckBox(QStringLiteral("%1  (%2)").arg(toolDisplayName(id), id), card);
+		struct ToolPanel {
+			QFrame* Frame = nullptr;
+			QVBoxLayout* Layout = nullptr;
+			QGridLayout* Grid = nullptr;
+		};
+		auto makePanel = [&card, layout](const QString& title) {
+			ToolPanel panel;
+			panel.Frame = new QFrame(card);
+			panel.Frame->setObjectName(QStringLiteral("agentToolPanel"));
+			panel.Layout = new QVBoxLayout(panel.Frame);
+			panel.Layout->setContentsMargins(12, 10, 12, 12);
+			panel.Layout->setSpacing(8);
+			auto* titleLabel = new QLabel(title, panel.Frame);
+			titleLabel->setObjectName(QStringLiteral("agentToolPanelTitle"));
+			panel.Layout->addWidget(titleLabel);
+			panel.Grid = new QGridLayout();
+			panel.Grid->setHorizontalSpacing(14);
+			panel.Grid->setVerticalSpacing(8);
+			panel.Grid->setColumnStretch(0, 1);
+			panel.Grid->setColumnStretch(1, 1);
+			panel.Layout->addLayout(panel.Grid);
+			layout->addWidget(panel.Frame);
+			return panel;
+		};
+		auto addToolCheck = [this](const ToolPanel& panel, int index, const QString& label,
+			const QString& id, const QString& tooltip) {
+			auto* check = new QCheckBox(label, panel.Frame);
 			check->setObjectName(QStringLiteral("agentCheckBox"));
 			check->setChecked(true);
+			if (!tooltip.isEmpty()) {
+				check->setToolTip(tooltip);
+			}
 			ToolChecks.insert(id, check);
-			grid->addWidget(check, index / 2, index % 2);
+			panel.Grid->addWidget(check, index / 2, index % 2);
 			QObject::connect(check, &QCheckBox::toggled, this, [this](bool) { markDirty(); });
-			++index;
+		};
+
+		QSet<QString> listedTools;
+		ToolPanel builtinPanel = makePanel(VITRL("YSS::editor.codingAgent.settings.tools.builtinTitle"));
+		int builtinIndex = 0;
+		for (const QString& id : CodingAgentHost::getBuiltinToolIds()) {
+			listedTools.insert(id);
+			addToolCheck(builtinPanel, builtinIndex++,
+				QStringLiteral("%1  (%2)").arg(toolDisplayName(id), id), id, QString());
 		}
-		grid->setColumnStretch(0, 1);
-		grid->setColumnStretch(1, 1);
-		layout->addLayout(grid);
+
+		ToolPanel pluginPanel = makePanel(VITRL("YSS::editor.codingAgent.settings.tools.pluginTitle"));
+		int pluginIndex = 0;
+		for (const std::shared_ptr<YSSCore::YSSAgent::Tool>& tool : AgentExtensionRegistry::getInstance()->getTools()) {
+			if (!tool) {
+				continue;
+			}
+			const ToolDescriptor descriptor = tool->descriptor();
+			const QString id = descriptor.getId().trimmed();
+			if (id.isEmpty() || listedTools.contains(id)) {
+				continue;
+			}
+			listedTools.insert(id);
+			const QString name = descriptor.getName().trimmed().isEmpty() ? id : descriptor.getName().trimmed();
+			addToolCheck(pluginPanel, pluginIndex++,
+				QStringLiteral("%1  (%2)").arg(name, id), id, descriptor.getDescription().trimmed());
+		}
+		if (pluginIndex == 0) {
+			auto* emptyLabel = new QLabel(VITRL("YSS::editor.codingAgent.settings.tools.pluginEmpty"), pluginPanel.Frame);
+			emptyLabel->setObjectName(QStringLiteral("agentFieldHint"));
+			emptyLabel->setWordWrap(true);
+			pluginPanel.Layout->addWidget(emptyLabel);
+		}
+
 		auto* hint = new QLabel(VITRL("YSS::editor.codingAgent.settings.tools.hint"), card);
 		hint->setObjectName(QStringLiteral("agentFieldHint"));
 		hint->setWordWrap(true);

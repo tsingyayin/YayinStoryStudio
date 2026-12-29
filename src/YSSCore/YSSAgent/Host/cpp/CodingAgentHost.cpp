@@ -567,11 +567,22 @@ namespace YSSCore::YSSAgent {
 			}
 			settings.getMcpServers() = mcpServers;
 
-			const QStringList builtinTools = CodingAgentHost::getBuiltinToolIds();
+			QSet<QString> knownTools;
+			for (const QString& id : CodingAgentHost::getBuiltinToolIds()) {
+				knownTools.insert(id);
+			}
+			for (const std::shared_ptr<Tool>& tool : AgentExtensionRegistry::getInstance()->getTools()) {
+				if (tool) {
+					const QString id = tool->descriptor().getId().trimmed();
+					if (!id.isEmpty()) {
+						knownTools.insert(id);
+					}
+				}
+			}
 			QStringList disabledTools;
 			for (const QString& raw : settings.getDisabledTools()) {
 				const QString id = raw.trimmed();
-				if (!id.isEmpty() && builtinTools.contains(id) && !disabledTools.contains(id)) {
+				if (!id.isEmpty() && knownTools.contains(id) && !disabledTools.contains(id)) {
 					disabledTools.append(id);
 				}
 			}
@@ -2698,6 +2709,7 @@ namespace YSSCore::YSSAgent {
 				return;
 			}
 			const QStringList builtinTools = CodingAgentHost::getBuiltinToolIds();
+			const QStringList disabledTools = Settings.getDisabledTools();
 			QSet<QString> desiredTools;
 			for (const std::shared_ptr<Tool>& tool : AgentExtensionRegistry::getInstance()->getTools()) {
 				if (!tool) {
@@ -2708,11 +2720,13 @@ namespace YSSCore::YSSAgent {
 					|| desiredTools.contains(id)) {
 					continue;
 				}
-				Runtime->addTool(tool);
 				desiredTools.insert(id);
+				if (!disabledTools.contains(id)) {
+					Runtime->addTool(tool);
+				}
 			}
 			for (const QString& oldId : AppliedPluginToolIds) {
-				if (!desiredTools.contains(oldId)) {
+				if (!desiredTools.contains(oldId) || disabledTools.contains(oldId)) {
 					Runtime->removeTool(oldId);
 				}
 			}
