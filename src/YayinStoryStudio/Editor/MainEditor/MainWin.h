@@ -6,6 +6,7 @@
 #include <QtCore/qlist.h>
 #include <QtCore/qmap.h>
 #include <QtCore/qpointer.h>
+#include <QtCore/qset.h>
 #include <QtWidgets/qframe.h>
 #include <QtWidgets/qmessagebox.h>
 #include <Widgets/ThemeManager.h>
@@ -67,9 +68,22 @@ namespace YSS::Editor {
 		QString ReopenWithServerId;
 		QMetaObject::Connection ReopenWithClosedConn;
 		QMetaObject::Connection ReopenWithSaveFailedConn;
+		// 项目恢复期间记录上次聚焦的文件。真实文件是异步读取的，目标文件可能晚于其它恢复文件完成；
+		// 恢复结束前，其它恢复文件不能抢走当前页签和焦点。
+		bool RestoreFocusInProgress = false;
+		bool RestoreFocusApplied = false;
+		bool RestoreFocusAborted = false;
+		YSSCore::General::YSSURI RestoreFocusUri;
+		QString RestoreFocusAreaID;
+		QSet<QString> PendingRestoreOpenKeys;
+		YSSCore::General::YSSURI LastRestoreOpenedUri;
+		QString LastRestoreOpenedAreaID;
 		static MainWin* Instance;
 	private:
 		YSS::Editor::FileEditWidgetArea* selectFileEditWidgetAreaForNewFile(YSSCore::Editor::FileEditWidget* widget);
+		void handleRestoredFileOpened(FileEditWidgetArea* area, YSSCore::Editor::FileEditWidget* widget, const YSSCore::General::YSSURI& uri);
+		void restoreFocusedWidget();
+		void finishRestoreFocus();
 		void launchComparisonIfReady();
 		bool hasPendingSaves() const;
 		void waitForPendingSaves();
