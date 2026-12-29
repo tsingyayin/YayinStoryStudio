@@ -1,14 +1,18 @@
 #include "GitGraphWidget.h"
 #include "GitCommand.h"
+#include "GitCommitWidget.h"
 #include <Editor/FileServerManager.h>
+#include <Editor/VirtualFilePath.h>
 #include <General/Log.h>
 #include <General/Plugin.h>
+#include <General/VIApplication.h>
 #include <General/YSSProject.h>
 #include <SourceControl/SourceControl.h>
 #include <SourceControl/SourceControlManager.h>
 #include <SourceControl/SourceControlResourceGroup.h>
 #include <SourceControl/SourceControlResourceState.h>
 #include <SourceControl/SourceControlStatusItem.h>
+#include <Utility/JsonConfig.h>
 #include <Widgets/ThemeManager.h>
 #include <QtCore/qdir.h>
 #include <QtCore/qpointer.h>
@@ -39,9 +43,13 @@
 
 namespace YSS::Git {
 	namespace {
-		const QString GraphLogFormat = QStringLiteral("%x1e%H%x00%P%x00%an%x00%aI%x00%D%x00%s");
+		const QString GraphLogFormat = QStringLiteral("%x1e%H%x00%P%x00%an%x00%aI%x00%D%x00%B");
 		constexpr int DefaultGraphLimit = 1000;
 		constexpr int GraphLimitStep = 1000;
+		constexpr int LocalOverviewRole = -1;
+		constexpr int RemoteOverviewRole = -2;
+		const QString LocalOverviewText = QStringLiteral("本地总览");
+		const QString RemoteOverviewText = QStringLiteral("远端总览");
 
 		const QColor& laneColor(int lane) {
 			static const QList<QColor> colors = {
@@ -136,10 +144,12 @@ namespace YSS::Git {
 						commit.Decorations.append(token.trimmed());
 					}
 				}
-				commit.Subject = QString::fromUtf8(fields.at(5));
-				while (commit.Subject.endsWith(QChar('\n')) || commit.Subject.endsWith(QChar('\r'))) {
-					commit.Subject.chop(1);
-				}
+				// 图谱只显示提交消息的第一行，正文留给提交详情页。
+				QString message = QString::fromUtf8(fields.at(5));
+				message.replace(QStringLiteral("\r\n"), QStringLiteral("\n"));
+				message.replace(QChar('\r'), QChar('\n'));
+				const int lineBreak = message.indexOf(QChar('\n'));
+				commit.Subject = (lineBreak >= 0 ? message.left(lineBreak) : message).trimmed();
 				commits.append(commit);
 			}
 			return commits;
@@ -196,6 +206,37 @@ namespace YSS::Git {
 			painter.end();
 			return QIcon(pixmap);
 		}
+
+		QIcon actionIcon(const QString& iconName) {
+			QColor color = Visindigo::Widgets::ThemeManager::getPaletteTextColor();
+			if (!color.isValid()) {
+				color = QColor(QStringLiteral("#cccccc"));
+			}
+			return VIApp->getNamedFontIcon(iconName, 64, { color });
+		}
+
+		QAction* addSpacedToolBarAction(QToolBar* toolbar, const QString& iconName, const QString& text) {
+			if (!toolbar->actions().isEmpty()) {
+				auto* spacer = new QWidget(toolbar);
+				spacer->setFixedWidth(2);
+				spacer->setAttribute(Qt::WA_TransparentForMouseEvents);
+				toolbar->addWidget(spacer);
+			}
+			return toolbar->addAction(actionIcon(iconName), text);
+		}
+
+		class ResponsiveHeaderWidget final : public QWidget {
+		public:
+			explicit ResponsiveHeaderWidget(QWidget* parent = nullptr) : QWidget(parent) {}
+			std::function<void(int)> onResize;
+		protected:
+			virtual void resizeEvent(QResizeEvent* event) override {
+				QWidget::resizeEvent(event);
+				if (onResize) {
+					onResize(event->size().width());
+				}
+			}
+		};
 
 		struct NewBranchRequest {
 			QString Name;
@@ -545,6 +586,12 @@ namespace YSS::Git {
 	class GitGraphWidgetPrivate {
 		friend class GitGraphWidget;
 	public:
+		enum class GraphView {
+			Branch,
+			LocalOverview,
+			RemoteOverview
+		};
+
 		GitGraphWidget* q = nullptr;
 		QToolBar* ToolBar = nullptr;
 		QAction* ActionRefresh = nullptr;
@@ -552,7 +599,7 @@ namespace YSS::Git {
 		QAction* ActionSwitchBranch = nullptr;
 		QAction* ActionMergeBranch = nullptr;
 		QAction* ActionDeleteBranch = nullptr;
-		QAction* ActionFetch = nullptr;
+		QAction* ActionSync = nullptr;
 		QAction* ActionPull = nullptr;
 		QAction* ActionPush = nullptr;
 		QAction* ActionLoadMore = nullptr;
@@ -564,17 +611,32 @@ namespace YSS::Git {
 		GitGraphCanvas* Canvas = nullptr;
 		QLabel* MessageLabel = nullptr;
 		QTimer* ControlRefreshTimer = nullptr;
+		QWidget* TopBar = nullptr;
+		QHBoxLayout* TopFirstRowLayout = nullptr;
+		QHBoxLayout* TopSecondRowLayout = nullptr;
+		bool TopBarWide = true;
+		bool UpdatingTopLayout = false;
 		YSSCore::General::YSSURI RepositoryRoot;
 		QList<GitCommitInfo> Commits;
 		QList<GitBranchInfo> Branches;
 		QString CurrentBranch;
+		QString CurrentBranchFullName;
+		// 图谱当前绘制范围：单个分支、本地分支总览或远端分支总览。
+		GraphView ViewedMode = GraphView::Branch;
+		// 单分支模式下绘制的分支引用；为空表示使用当前 HEAD。
+		QString ViewedBranch;
 		QString LastControlSignature;
+		int BranchCommitCount = -1;
+		int RepoCommitCount = -1;
 		bool Busy = false;
 		bool LoadingMessage = false;
 		QString PendingMessage;
 		bool PendingError = false;
 		bool HasMoreCommits = false;
 		quint64 Generation = 0;
+		quint64 GraphGeneration = 0;
+		quint64 BranchGeneration = 0;
+		quint64 CountGeneration = 0;
 		int GraphLimit = DefaultGraphLimit;
 
 		void initUi();
@@ -582,17 +644,22 @@ namespace YSS::Git {
 		void updateRepositoryContext();
 		void reloadAll();
 		void reloadGraph();
+		void reloadCounts();
 		void reloadBranches();
 		void applyGraph(const QList<GitCommitInfo>& commits, bool hasMore);
 		void applyBranches(const QList<GitBranchInfo>& branches);
 		void updateBranchTree();
 		void updateHeader();
+		void updateTopBarLayout(int availableWidth);
 		void updateActionStates();
 		void showMessage(const QString& message, bool error);
 		bool selectedBranch(GitBranchInfo& out) const;
 		QString controlSignature() const;
 		void refreshSourceControlStatus();
-		void runOperation(const QString& label, const QStringList& arguments, const QString& successMessage);
+		void runOperation(const QString& label, const QStringList& arguments, const QString& successMessage, bool resetView = false);
+		void completeOperation(const QString& successMessage, bool resetView);
+		void failOperation(const QString& label, const CommandResult& result);
+		void onSync();
 		void onNewBranch();
 		void createBranchAt(const QString& base, const QString& baseText);
 		void onSwitchBranch();
@@ -602,55 +669,70 @@ namespace YSS::Git {
 		void checkoutRemoteBranch(const GitBranchInfo& branch);
 		void showBranchMenu(const QPoint& pos);
 		void showGraphMenu(const QPoint& pos);
-		void showCommitDetails(int row);
+		void openCommitPage(int row);
 	};
 
 	void GitGraphWidgetPrivate::initUi() {
 		q->setContentsMargins(0, 0, 0, 0);
+		q->setMinimumWidth(300);
 		auto* rootLayout = new QVBoxLayout(q);
 		rootLayout->setContentsMargins(0, 0, 0, 0);
 		rootLayout->setSpacing(0);
 
-		ToolBar = new QToolBar(q);
-		ToolBar->setToolButtonStyle(Qt::ToolButtonTextOnly);
-		ToolBar->setIconSize(QSize(16, 16));
-		ActionRefresh = ToolBar->addAction(QStringLiteral("刷新"));
+		auto* topBar = new ResponsiveHeaderWidget(q);
+		TopBar = topBar;
+		topBar->onResize = [this](int width) { updateTopBarLayout(width); };
+		auto* topRootLayout = new QVBoxLayout(topBar);
+		topRootLayout->setContentsMargins(0, 0, 0, 0);
+		topRootLayout->setSpacing(0);
+		TopFirstRowLayout = new QHBoxLayout();
+		TopFirstRowLayout->setContentsMargins(0, 0, 0, 0);
+		TopFirstRowLayout->setSpacing(8);
+		TopSecondRowLayout = new QHBoxLayout();
+		TopSecondRowLayout->setContentsMargins(0, 0, 0, 0);
+		TopSecondRowLayout->setSpacing(8);
+		TopSecondRowLayout->addStretch(1);
+		topRootLayout->addLayout(TopFirstRowLayout);
+		topRootLayout->addLayout(TopSecondRowLayout);
+		ToolBar = new QToolBar(topBar);
+		ToolBar->setToolButtonStyle(Qt::ToolButtonIconOnly);
+		ToolBar->setIconSize(QSize(20, 20));
+		ToolBar->setContentsMargins(0, 0, 0, 0);
+		ToolBar->setStyleSheet(QStringLiteral(
+			"QToolBar { border: none; background: transparent; padding: 0px; }"
+			"QToolBar QToolButton { min-width: 36px; min-height: 36px; padding: 0px; margin: 0px; }"));
+		ActionRefresh = addSpacedToolBarAction(ToolBar, QStringLiteral("Refresh"), QStringLiteral("刷新"));
 		ActionRefresh->setToolTip(QStringLiteral("重新读取分支、提交图谱与工作区状态"));
-		ActionNewBranch = ToolBar->addAction(QStringLiteral("新建分支"));
+		ActionNewBranch = addSpacedToolBarAction(ToolBar, QStringLiteral("Add"), QStringLiteral("新建分支"));
 		ActionNewBranch->setToolTip(QStringLiteral("在当前选中的提交或分支上创建新分支"));
-		ActionSwitchBranch = ToolBar->addAction(QStringLiteral("切换分支"));
+		ActionSwitchBranch = addSpacedToolBarAction(ToolBar, QStringLiteral("Switch"), QStringLiteral("切换分支"));
 		ActionSwitchBranch->setToolTip(QStringLiteral("切换到左侧选中的本地分支"));
-		ActionMergeBranch = ToolBar->addAction(QStringLiteral("合并到当前分支"));
+		ActionMergeBranch = addSpacedToolBarAction(ToolBar, QStringLiteral("Flow"), QStringLiteral("合并到当前分支"));
 		ActionMergeBranch->setToolTip(QStringLiteral("将左侧选中的本地分支合并到当前分支"));
-		ActionDeleteBranch = ToolBar->addAction(QStringLiteral("删除分支"));
+		ActionDeleteBranch = addSpacedToolBarAction(ToolBar, QStringLiteral("Delete"), QStringLiteral("删除分支"));
 		ActionDeleteBranch->setToolTip(QStringLiteral("删除左侧选中的本地分支（仅限已合并的安全删除）"));
-		ActionLoadMore = ToolBar->addAction(QStringLiteral("加载更多"));
+		ActionLoadMore = addSpacedToolBarAction(ToolBar, QStringLiteral("ChevronDown"), QStringLiteral("加载更多"));
 		ActionLoadMore->setToolTip(QStringLiteral("增加显示的提交数量上限"));
-		ActionFetch = ToolBar->addAction(QStringLiteral("获取"));
-		ActionFetch->setToolTip(QStringLiteral("从所有远程获取最新引用（git fetch --all --prune）"));
-		ActionPull = ToolBar->addAction(QStringLiteral("拉取"));
+		ActionSync = addSpacedToolBarAction(ToolBar, QStringLiteral("Sync"), QStringLiteral("同步"));
+		ActionSync->setToolTip(QStringLiteral("拉取当前分支的上游更新并推送本地提交（git pull --no-edit，然后 git push）"));
+		ActionPull = addSpacedToolBarAction(ToolBar, QStringLiteral("Download"), QStringLiteral("拉取"));
 		ActionPull->setToolTip(QStringLiteral("拉取当前分支的上游更新（git pull --no-edit）"));
-		ActionPush = ToolBar->addAction(QStringLiteral("推送"));
+		ActionPush = addSpacedToolBarAction(ToolBar, QStringLiteral("Upload"), QStringLiteral("推送"));
 		ActionPush->setToolTip(QStringLiteral("推送当前分支到上游（git push）"));
-		rootLayout->addWidget(ToolBar);
-
-		auto* header = new QWidget(q);
-		auto* headerLayout = new QHBoxLayout(header);
-		headerLayout->setContentsMargins(8, 3, 8, 3);
-		headerLayout->setSpacing(8);
-		RepoLabel = new QLabel(header);
+		TopFirstRowLayout->addWidget(ToolBar);
+		RepoLabel = new QLabel(topBar);
 		QFont repoFont = RepoLabel->font();
 		repoFont.setBold(true);
 		RepoLabel->setFont(repoFont);
-		headerLayout->addWidget(RepoLabel);
-		CurrentBranchLabel = new QLabel(header);
+		TopFirstRowLayout->addWidget(RepoLabel);
+		CurrentBranchLabel = new QLabel(topBar);
 		CurrentBranchLabel->setStyleSheet(QStringLiteral("QLabel { color: %1; }").arg(
 			Visindigo::Widgets::ThemeManager::getPaletteAccentColor().name()));
-		headerLayout->addWidget(CurrentBranchLabel);
-		headerLayout->addStretch(1);
-		CountLabel = new QLabel(header);
-		headerLayout->addWidget(CountLabel);
-		rootLayout->addWidget(header);
+		TopFirstRowLayout->addWidget(CurrentBranchLabel);
+		TopFirstRowLayout->addStretch(1);
+		CountLabel = new QLabel(topBar);
+		TopFirstRowLayout->addWidget(CountLabel);
+		rootLayout->addWidget(topBar);
 
 		auto* splitter = new QSplitter(Qt::Horizontal, q);
 		auto* branchPanel = new QWidget(splitter);
@@ -713,16 +795,50 @@ namespace YSS::Git {
 			GraphLimit += GraphLimitStep;
 			reloadGraph();
 		});
-		QObject::connect(ActionFetch, &QAction::triggered, q, [this]() {
-			runOperation(QStringLiteral("获取"), { QStringLiteral("fetch"), QStringLiteral("--all"), QStringLiteral("--prune") },
-				QStringLiteral("获取完成"));
-		});
+		QObject::connect(ActionSync, &QAction::triggered, q, [this]() { onSync(); });
 		QObject::connect(ActionPull, &QAction::triggered, q, [this]() {
 			runOperation(QStringLiteral("拉取"), { QStringLiteral("pull"), QStringLiteral("--no-edit") },
 				QStringLiteral("拉取完成"));
 		});
 		QObject::connect(ActionPush, &QAction::triggered, q, [this]() {
 			runOperation(QStringLiteral("推送"), { QStringLiteral("push") }, QStringLiteral("推送完成"));
+		});
+		QObject::connect(BranchTree, &QTreeWidget::itemClicked, q, [this](QTreeWidgetItem* item, int) {
+			if (item == nullptr || !item->data(0, Qt::UserRole).isValid()) {
+				return;
+			}
+			const int index = item->data(0, Qt::UserRole).toInt();
+			if (index == LocalOverviewRole) {
+				if (ViewedMode == GraphView::LocalOverview) {
+					return;
+				}
+				ViewedMode = GraphView::LocalOverview;
+				ViewedBranch.clear();
+				updateHeader();
+				reloadGraph();
+				return;
+			}
+			if (index == RemoteOverviewRole) {
+				if (ViewedMode == GraphView::RemoteOverview) {
+					return;
+				}
+				ViewedMode = GraphView::RemoteOverview;
+				ViewedBranch.clear();
+				updateHeader();
+				reloadGraph();
+				return;
+			}
+			if (index < 0 || index >= Branches.size()) {
+				return;
+			}
+			const GitBranchInfo& branch = Branches.at(index);
+			if (ViewedMode == GraphView::Branch && ViewedBranch == branch.FullName) {
+				return;
+			}
+			ViewedMode = GraphView::Branch;
+			ViewedBranch = branch.FullName;
+			updateHeader();
+			reloadGraph();
 		});
 		QObject::connect(BranchTree, &QTreeWidget::itemDoubleClicked, q, [this](QTreeWidgetItem* item, int) {
 			if (item == nullptr || !item->data(0, Qt::UserRole).isValid()) {
@@ -742,7 +858,7 @@ namespace YSS::Git {
 		QObject::connect(BranchTree, &QTreeWidget::customContextMenuRequested, q, [this](const QPoint& pos) {
 			showBranchMenu(pos);
 		});
-		QObject::connect(Canvas, &GitGraphCanvas::commitActivated, q, [this](int row) { showCommitDetails(row); });
+		QObject::connect(Canvas, &GitGraphCanvas::commitActivated, q, [this](int row) { openCommitPage(row); });
 		QObject::connect(Canvas, &QWidget::customContextMenuRequested, q, [this](const QPoint& pos) {
 			showGraphMenu(pos);
 		});
@@ -814,7 +930,15 @@ namespace YSS::Git {
 			Commits.clear();
 			Branches.clear();
 			CurrentBranch.clear();
+			CurrentBranchFullName.clear();
+			ViewedMode = GraphView::Branch;
+			ViewedBranch.clear();
+			BranchCommitCount = -1;
+			RepoCommitCount = -1;
 			LastControlSignature.clear();
+			LoadingMessage = false;
+			PendingMessage.clear();
+			PendingError = false;
 			Canvas->setCommits({});
 			BranchTree->clear();
 			if (RepositoryRoot.isValid()) {
@@ -841,14 +965,15 @@ namespace YSS::Git {
 			return;
 		}
 		const quint64 generation = Generation;
+		const quint64 branchGeneration = ++BranchGeneration;
 		const QString rootPath = RepositoryRoot.getLocalPath();
 		QPointer<GitGraphWidget> self(q);
 		runGit(rootPath,
 			{ QStringLiteral("for-each-ref"),
 			  QStringLiteral("--format=%(HEAD)%00%(refname:short)%00%(refname)%00%(objectname)%00%(upstream:short)%00%(symref)%00%(subject)"),
 			  QStringLiteral("refs/heads"), QStringLiteral("refs/remotes") },
-			q, [self, generation](const CommandResult& result) {
-				if (!self || generation != self->d->Generation) {
+			q, [self, generation, branchGeneration](const CommandResult& result) {
+				if (!self || generation != self->d->Generation || branchGeneration != self->d->BranchGeneration) {
 					return;
 				}
 				if (!result.isSuccess()) {
@@ -870,20 +995,33 @@ namespace YSS::Git {
 			LoadingMessage = true;
 		}
 		const quint64 generation = Generation;
+		const quint64 graphGeneration = ++GraphGeneration;
 		const QString rootPath = RepositoryRoot.getLocalPath();
 		const int limit = GraphLimit;
 		const int queryLimit = limit + 1;
+		reloadCounts();
 		QPointer<GitGraphWidget> self(q);
-		// 只沿本地分支、远端分支、标签和当前 HEAD 遍历；不要使用 --all，
-		// 否则会把 refs/agents 等工具内部引用（Agent Host 会话检查点）也纳入历史。
-		runGit(rootPath,
-			{ QStringLiteral("log"), QStringLiteral("--branches"), QStringLiteral("--remotes"), QStringLiteral("--tags"),
-			  QStringLiteral("--topo-order"), QStringLiteral("--date-order"),
-			  QStringLiteral("--decorate=full"), QStringLiteral("-z"),
-			  QStringLiteral("--max-count=%1").arg(queryLimit), QStringLiteral("--format=") + GraphLogFormat,
-			  QStringLiteral("HEAD") },
-			q, [self, generation, limit](const CommandResult& result) {
-				if (!self || generation != self->d->Generation) {
+		QStringList arguments;
+		arguments << QStringLiteral("log");
+		if (ViewedMode == GraphView::Branch) {
+			const QString ref = ViewedBranch.isEmpty() ? QStringLiteral("HEAD") : ViewedBranch;
+			arguments << ref;
+		}
+		else if (ViewedMode == GraphView::LocalOverview) {
+			arguments << QStringLiteral("--branches") << QStringLiteral("--tags") << QStringLiteral("HEAD");
+		}
+		else {
+			arguments << QStringLiteral("--remotes");
+		}
+		arguments << QStringLiteral("--topo-order") << QStringLiteral("--date-order")
+			<< QStringLiteral("--decorate=full") << QStringLiteral("-z")
+			<< QStringLiteral("--max-count=%1").arg(queryLimit)
+			<< QStringLiteral("--format=") + GraphLogFormat;
+		// 单分支模式只沿选中的分支遍历；总览模式沿用以前的整类引用遍历。
+		// 不要使用 --all，否则会把 refs/agents 等工具内部引用纳入历史。
+		runGit(rootPath, arguments,
+			q, [self, generation, graphGeneration, limit](const CommandResult& result) {
+				if (!self || generation != self->d->Generation || graphGeneration != self->d->GraphGeneration) {
 					return;
 				}
 				if (!result.isSuccess()) {
@@ -910,6 +1048,67 @@ namespace YSS::Git {
 			});
 	}
 
+	void GitGraphWidgetPrivate::reloadCounts() {
+		if (!RepositoryRoot.isValid()) {
+			return;
+		}
+		const quint64 generation = Generation;
+		const quint64 countGeneration = ++CountGeneration;
+		const QString rootPath = RepositoryRoot.getLocalPath();
+		QStringList countArguments;
+		countArguments << QStringLiteral("rev-list") << QStringLiteral("--count");
+		if (ViewedMode == GraphView::Branch) {
+			countArguments << (ViewedBranch.isEmpty() ? QStringLiteral("HEAD") : ViewedBranch);
+		}
+		else if (ViewedMode == GraphView::LocalOverview) {
+			countArguments << QStringLiteral("--branches") << QStringLiteral("--tags") << QStringLiteral("HEAD");
+		}
+		else {
+			countArguments << QStringLiteral("--remotes");
+		}
+		BranchCommitCount = -1;
+		RepoCommitCount = -1;
+		updateHeader();
+		QPointer<GitGraphWidget> self(q);
+		runGit(rootPath, countArguments, q,
+			[self, generation, countGeneration](const CommandResult& result) {
+				if (!self || generation != self->d->Generation || countGeneration != self->d->CountGeneration) {
+					return;
+				}
+				if (result.isSuccess()) {
+					bool ok = false;
+					const int count = QString::fromUtf8(result.StandardOutput).trimmed().toInt(&ok);
+					if (ok) {
+						self->d->BranchCommitCount = count;
+					}
+				}
+				else if (self->d->Commits.isEmpty()) {
+					self->d->BranchCommitCount = 0;
+				}
+				self->d->updateHeader();
+			});
+		// 全仓库统计沿用图谱的提交范围，避免把 refs/agents 等内部引用计入。
+		runGit(rootPath,
+			{ QStringLiteral("rev-list"), QStringLiteral("--count"), QStringLiteral("--branches"),
+			  QStringLiteral("--remotes"), QStringLiteral("--tags"), QStringLiteral("HEAD") },
+			q, [self, generation, countGeneration](const CommandResult& result) {
+				if (!self || generation != self->d->Generation || countGeneration != self->d->CountGeneration) {
+					return;
+				}
+				if (result.isSuccess()) {
+					bool ok = false;
+					const int count = QString::fromUtf8(result.StandardOutput).trimmed().toInt(&ok);
+					if (ok) {
+						self->d->RepoCommitCount = count;
+					}
+				}
+				else if (self->d->Commits.isEmpty()) {
+					self->d->RepoCommitCount = 0;
+				}
+				self->d->updateHeader();
+			});
+	}
+
 	void GitGraphWidgetPrivate::applyGraph(const QList<GitCommitInfo>& commits, bool hasMore) {
 		Commits = commits;
 		HasMoreCommits = hasMore;
@@ -929,15 +1128,36 @@ namespace YSS::Git {
 	void GitGraphWidgetPrivate::applyBranches(const QList<GitBranchInfo>& branches) {
 		Branches = branches;
 		CurrentBranch.clear();
+		CurrentBranchFullName.clear();
 		for (const GitBranchInfo& branch : Branches) {
 			if (branch.IsCurrent) {
 				CurrentBranch = branch.ShortName;
+				CurrentBranchFullName = branch.FullName;
 				break;
+			}
+		}
+		const QString previousViewed = ViewedBranch;
+		const GraphView previousMode = ViewedMode;
+		if (ViewedMode == GraphView::Branch) {
+			bool viewedStillExists = false;
+			for (const GitBranchInfo& branch : Branches) {
+				if (branch.FullName == ViewedBranch) {
+					viewedStillExists = true;
+					break;
+				}
+			}
+			if (!viewedStillExists) {
+				ViewedBranch = CurrentBranchFullName;
 			}
 		}
 		updateBranchTree();
 		updateHeader();
 		updateActionStates();
+		// 之前查看的分支被删除后，图谱需要切回当前分支重新绘制。
+		if (previousMode == GraphView::Branch && !previousViewed.isEmpty()
+			&& (previousViewed != ViewedBranch || ViewedMode != GraphView::Branch)) {
+			reloadGraph();
+		}
 	}
 
 	void GitGraphWidgetPrivate::updateBranchTree() {
@@ -959,8 +1179,20 @@ namespace YSS::Git {
 		QTreeWidgetItem* remoteRoot = new QTreeWidgetItem(BranchTree, { QStringLiteral("远端分支") });
 		remoteRoot->setFlags(Qt::ItemIsEnabled);
 		remoteRoot->setFont(0, localFont);
+		auto* localOverviewItem = new QTreeWidgetItem(localRoot, { LocalOverviewText });
+		localOverviewItem->setData(0, Qt::UserRole, LocalOverviewRole);
+		localOverviewItem->setToolTip(0, QStringLiteral("查看所有本地分支的提交图谱"));
+		auto* remoteOverviewItem = new QTreeWidgetItem(remoteRoot, { RemoteOverviewText });
+		remoteOverviewItem->setData(0, Qt::UserRole, RemoteOverviewRole);
+		remoteOverviewItem->setToolTip(0, QStringLiteral("查看所有远端分支的提交图谱"));
 		QTreeWidgetItem* restoreItem = nullptr;
 		QTreeWidgetItem* currentItem = nullptr;
+		if (ViewedMode == GraphView::LocalOverview) {
+			restoreItem = localOverviewItem;
+		}
+		else if (ViewedMode == GraphView::RemoteOverview) {
+			restoreItem = remoteOverviewItem;
+		}
 		for (int i = 0; i < Branches.size(); ++i) {
 			const GitBranchInfo& branch = Branches.at(i);
 			QTreeWidgetItem* parent = branch.IsRemote ? remoteRoot : localRoot;
@@ -979,7 +1211,7 @@ namespace YSS::Git {
 				tip += QStringLiteral("\n最新提交：%1").arg(branch.Subject);
 			}
 			item->setToolTip(0, tip);
-			if (branch.FullName == selectedName) {
+			if (ViewedMode == GraphView::Branch && branch.FullName == selectedName) {
 				restoreItem = item;
 			}
 			if (branch.IsCurrent) {
@@ -991,8 +1223,36 @@ namespace YSS::Git {
 		if (restoreItem != nullptr) {
 			BranchTree->setCurrentItem(restoreItem);
 		}
-		else if (currentItem != nullptr) {
+		else if (ViewedMode == GraphView::Branch && currentItem != nullptr) {
 			BranchTree->setCurrentItem(currentItem);
+		}
+	}
+
+	void GitGraphWidgetPrivate::updateTopBarLayout(int availableWidth) {
+		if (UpdatingTopLayout || TopBar == nullptr || TopFirstRowLayout == nullptr
+			|| TopSecondRowLayout == nullptr || ToolBar == nullptr || availableWidth <= 0) {
+			return;
+		}
+		const int spacing = TopFirstRowLayout->spacing();
+		const int neededWidth = ToolBar->sizeHint().width() + RepoLabel->sizeHint().width()
+			+ CurrentBranchLabel->sizeHint().width() + CountLabel->sizeHint().width() + spacing * 4;
+		const bool shouldBeWide = availableWidth >= neededWidth;
+		if (shouldBeWide == TopBarWide) {
+			return;
+		}
+		UpdatingTopLayout = true;
+		if (shouldBeWide) {
+			TopSecondRowLayout->removeWidget(ToolBar);
+			TopFirstRowLayout->insertWidget(0, ToolBar);
+		}
+		else {
+			TopFirstRowLayout->removeWidget(ToolBar);
+			TopSecondRowLayout->insertWidget(0, ToolBar);
+		}
+		TopBarWide = shouldBeWide;
+		UpdatingTopLayout = false;
+		if (TopBar != nullptr) {
+			TopBar->updateGeometry();
 		}
 	}
 
@@ -1001,6 +1261,9 @@ namespace YSS::Git {
 			RepoLabel->setText(QStringLiteral("Git"));
 			CurrentBranchLabel->clear();
 			CountLabel->clear();
+			if (TopBar != nullptr) {
+				updateTopBarLayout(TopBar->width());
+			}
 			return;
 		}
 		const QString name = RepositoryRoot.getFileName();
@@ -1009,16 +1272,49 @@ namespace YSS::Git {
 		CurrentBranchLabel->setText(!CurrentBranch.isEmpty()
 			? QStringLiteral("当前分支：%1").arg(CurrentBranch)
 			: (Commits.isEmpty() ? QStringLiteral("尚无提交") : QStringLiteral("分离 HEAD")));
-		CountLabel->setText(HasMoreCommits
-			? QStringLiteral("已显示 %1 个提交（还有更早的提交）").arg(Commits.size())
-			: QStringLiteral("%1 个提交").arg(Commits.size()));
-		CountLabel->setToolTip(QStringLiteral("统计所有本地分支、远端分支、标签及当前 HEAD 可达的提交"));
+		const bool viewingOtherBranch = ViewedMode == GraphView::Branch
+			&& !ViewedBranch.isEmpty() && ViewedBranch != CurrentBranchFullName;
+		QString viewedName = ViewedBranch;
+		if (viewedName.startsWith(QStringLiteral("refs/heads/"))) {
+			viewedName = viewedName.mid(QStringLiteral("refs/heads/").size());
+		}
+		else if (viewedName.startsWith(QStringLiteral("refs/remotes/"))) {
+			viewedName = viewedName.mid(QStringLiteral("refs/remotes/").size());
+		}
+		else if (viewedName.startsWith(QStringLiteral("refs/tags/"))) {
+			viewedName = viewedName.mid(QStringLiteral("refs/tags/").size());
+		}
+		const QString branchCount = BranchCommitCount >= 0 ? QString::number(BranchCommitCount) : QStringLiteral("…");
+		const QString repoCount = RepoCommitCount >= 0 ? QString::number(RepoCommitCount) : QStringLiteral("…");
+		QString branchPart;
+		if (ViewedMode == GraphView::LocalOverview) {
+			branchPart = QStringLiteral("本地总览：%1 个提交").arg(branchCount);
+		}
+		else if (ViewedMode == GraphView::RemoteOverview) {
+			branchPart = QStringLiteral("远端总览：%1 个提交").arg(branchCount);
+		}
+		else if (viewingOtherBranch) {
+			branchPart = QStringLiteral("查看分支 %1：%2 个提交").arg(viewedName, branchCount);
+		}
+		else {
+			branchPart = QStringLiteral("当前分支：%1 个提交").arg(branchCount);
+		}
+		CountLabel->setText(QStringLiteral("%1  ·  全仓库：%2 个提交").arg(branchPart, repoCount));
+		QString countToolTip = QStringLiteral("当前视图范围的提交总数，以及全仓库（所有本地分支、远端分支与标签）可达的提交总数");
+		if (HasMoreCommits) {
+			countToolTip += QStringLiteral("\n图谱当前显示 %1 个提交，可点击“加载更多”查看更早的提交").arg(Commits.size());
+		}
+		CountLabel->setToolTip(countToolTip);
+		CountLabel->setMaximumWidth(520);
+		if (TopBar != nullptr) {
+			updateTopBarLayout(TopBar->width());
+		}
 	}
 
 	void GitGraphWidgetPrivate::updateActionStates() {
 		const bool ready = RepositoryRoot.isValid() && !Busy;
 		ActionRefresh->setEnabled(ready);
-		ActionFetch->setEnabled(ready);
+		ActionSync->setEnabled(ready);
 		ActionPull->setEnabled(ready);
 		ActionPush->setEnabled(ready);
 		ActionLoadMore->setEnabled(ready && HasMoreCommits);
@@ -1059,7 +1355,8 @@ namespace YSS::Git {
 		}
 	}
 
-	void GitGraphWidgetPrivate::runOperation(const QString& label, const QStringList& arguments, const QString& successMessage) {
+	void GitGraphWidgetPrivate::runOperation(const QString& label, const QStringList& arguments,
+		const QString& successMessage, bool resetView) {
 		if (Busy || !RepositoryRoot.isValid()) {
 			return;
 		}
@@ -1071,28 +1368,78 @@ namespace YSS::Git {
 		const QString rootPath = RepositoryRoot.getLocalPath();
 		QPointer<GitGraphWidget> self(q);
 		runGit(rootPath, arguments, q,
-			[self, generation, label, successMessage](const CommandResult& result) {
+			[self, generation, label, successMessage, resetView](const CommandResult& result) {
 				if (!self || generation != self->d->Generation) {
 					return;
 				}
-				self->d->Busy = false;
-				self->d->updateActionStates();
 				if (result.isSuccess()) {
-					self->d->PendingMessage = successMessage;
-					self->d->PendingError = false;
+					self->d->completeOperation(successMessage, resetView);
 				}
 				else {
-					QString error = result.errorText();
-					const QString output = QString::fromUtf8(result.StandardOutput).trimmed();
-					if (!output.isEmpty()) {
-						error = output + QStringLiteral("\n") + error;
-					}
-					self->d->PendingMessage = QStringLiteral("%1失败：%2").arg(label, error);
-					self->d->PendingError = true;
-					vgWarningF << "Git graph:" << label << "failed:" << result.errorText();
+					self->d->failOperation(label, result);
 				}
-				self->d->refreshSourceControlStatus();
-				self->d->reloadAll();
+			});
+	}
+
+	void GitGraphWidgetPrivate::completeOperation(const QString& successMessage, bool resetView) {
+		Busy = false;
+		updateActionStates();
+		if (resetView) {
+			ViewedMode = GraphView::Branch;
+			ViewedBranch.clear();
+		}
+		PendingMessage = successMessage;
+		PendingError = false;
+		refreshSourceControlStatus();
+		reloadAll();
+	}
+
+	void GitGraphWidgetPrivate::failOperation(const QString& label, const CommandResult& result) {
+		Busy = false;
+		updateActionStates();
+		QString error = result.errorText();
+		const QString output = QString::fromUtf8(result.StandardOutput).trimmed();
+		if (!output.isEmpty()) {
+			error = output + QStringLiteral("\n") + error;
+		}
+		PendingMessage = QStringLiteral("%1失败：%2").arg(label, error);
+		PendingError = true;
+		vgWarningF << "Git graph:" << label << "failed:" << result.errorText();
+		refreshSourceControlStatus();
+		reloadAll();
+	}
+
+	void GitGraphWidgetPrivate::onSync() {
+		if (Busy || !RepositoryRoot.isValid()) {
+			return;
+		}
+		Busy = true;
+		LoadingMessage = false;
+		updateActionStates();
+		showMessage(QStringLiteral("正在同步…"), false);
+		const quint64 generation = Generation;
+		const QString rootPath = RepositoryRoot.getLocalPath();
+		QPointer<GitGraphWidget> self(q);
+		runGit(rootPath, { QStringLiteral("pull"), QStringLiteral("--no-edit") }, q,
+			[self, generation, rootPath](const CommandResult& pullResult) {
+				if (!self || generation != self->d->Generation) {
+					return;
+				}
+				if (!pullResult.isSuccess()) {
+					self->d->failOperation(QStringLiteral("同步"), pullResult);
+					return;
+				}
+				self->d->showMessage(QStringLiteral("正在推送…"), false);
+				runGit(rootPath, { QStringLiteral("push") }, self.data(), [self, generation](const CommandResult& pushResult) {
+					if (!self || generation != self->d->Generation) {
+						return;
+					}
+					if (!pushResult.isSuccess()) {
+						self->d->failOperation(QStringLiteral("同步"), pushResult);
+						return;
+					}
+					self->d->completeOperation(QStringLiteral("同步完成"), false);
+				});
 			});
 	}
 
@@ -1140,7 +1487,7 @@ namespace YSS::Git {
 			}
 		}
 		runOperation(QStringLiteral("新建分支"), arguments,
-			QStringLiteral("已创建分支 %1").arg(request.Name));
+			QStringLiteral("已创建分支 %1").arg(request.Name), request.Checkout);
 	}
 
 	void GitGraphWidgetPrivate::onSwitchBranch() {
@@ -1162,7 +1509,7 @@ namespace YSS::Git {
 			return;
 		}
 		runOperation(QStringLiteral("切换分支"), { QStringLiteral("checkout"), branch.ShortName },
-			QStringLiteral("已切换到分支 %1").arg(branch.ShortName));
+			QStringLiteral("已切换到分支 %1").arg(branch.ShortName), true);
 	}
 
 	void GitGraphWidgetPrivate::checkoutRemoteBranch(const GitBranchInfo& branch) {
@@ -1171,7 +1518,7 @@ namespace YSS::Git {
 			return;
 		}
 		runOperation(QStringLiteral("检出远端分支"), { QStringLiteral("checkout"), QStringLiteral("--track"), branch.ShortName },
-			QStringLiteral("已检出远端分支 %1").arg(branch.ShortName));
+			QStringLiteral("已检出远端分支 %1").arg(branch.ShortName), true);
 	}
 
 	void GitGraphWidgetPrivate::onMergeBranch() {
@@ -1191,7 +1538,7 @@ namespace YSS::Git {
 			return;
 		}
 		runOperation(QStringLiteral("合并分支"), { QStringLiteral("merge"), QStringLiteral("--no-edit"), branch.ShortName },
-			QStringLiteral("已合并分支 %1").arg(branch.ShortName));
+			QStringLiteral("已合并分支 %1").arg(branch.ShortName), true);
 	}
 
 	void GitGraphWidgetPrivate::onDeleteBranch() {
@@ -1210,12 +1557,15 @@ namespace YSS::Git {
 			return;
 		}
 		runOperation(QStringLiteral("删除分支"), { QStringLiteral("branch"), QStringLiteral("-d"), branch.ShortName },
-			QStringLiteral("已删除分支 %1").arg(branch.ShortName));
+			QStringLiteral("已删除分支 %1").arg(branch.ShortName), true);
 	}
 
 	void GitGraphWidgetPrivate::showBranchMenu(const QPoint& pos) {
 		QTreeWidgetItem* item = BranchTree->itemAt(pos);
 		if (item == nullptr || !item->data(0, Qt::UserRole).isValid()) {
+			return;
+		}
+		if (item->data(0, Qt::UserRole).toInt() < 0) {
 			return;
 		}
 		BranchTree->setCurrentItem(item);
@@ -1260,7 +1610,7 @@ namespace YSS::Git {
 			createBranchAt(commit.Hash, QStringLiteral("%1 %2").arg(commit.Hash.left(7), commit.Subject));
 		});
 		QAction* details = menu.addAction(QStringLiteral("查看提交详情"));
-		QObject::connect(details, &QAction::triggered, q, [this, row]() { showCommitDetails(row); });
+		QObject::connect(details, &QAction::triggered, q, [this, row]() { openCommitPage(row); });
 		menu.addSeparator();
 		QAction* copyHash = menu.addAction(QStringLiteral("复制提交哈希"));
 		QObject::connect(copyHash, &QAction::triggered, q, [commit]() {
@@ -1269,25 +1619,19 @@ namespace YSS::Git {
 		menu.exec(Canvas->mapToGlobal(pos));
 	}
 
-	void GitGraphWidgetPrivate::showCommitDetails(int row) {
+	void GitGraphWidgetPrivate::openCommitPage(int row) {
 		if (row < 0 || row >= Commits.size()) {
 			return;
 		}
 		const GitCommitInfo& commit = Commits.at(row);
-		QStringList lines;
-		lines << QStringLiteral("提交：%1").arg(commit.Hash);
-		if (!commit.Parents.isEmpty()) {
-			lines << QStringLiteral("父提交：%1").arg(commit.Parents.join(QStringLiteral(", ")));
+		Visindigo::Utility::JsonConfig params;
+		params.setValue(QStringLiteral("repo"), QJsonValue(RepositoryRoot.getLocalPath()));
+		params.setValue(QStringLiteral("hash"), QJsonValue(commit.Hash));
+		const QString title = QStringLiteral("提交 %1").arg(commit.Hash.left(7));
+		YSSCore::Editor::VirtualFilePath path(QStringLiteral(YSSVirtualFile_GitCommit), title, params);
+		if (!YSSFSM->openFile(path.toString())) {
+			vgWarningF << "Git graph: failed to open commit page for" << commit.Hash;
 		}
-		lines << QStringLiteral("作者：%1").arg(commit.Author);
-		if (commit.Date.isValid()) {
-			lines << QStringLiteral("时间：%1").arg(commit.Date.toLocalTime().toString(QStringLiteral("yyyy-MM-dd HH:mm:ss")));
-		}
-		lines << QStringLiteral("说明：%1").arg(commit.Subject);
-		if (!commit.Decorations.isEmpty()) {
-			lines << QStringLiteral("引用：%1").arg(commit.Decorations.join(QStringLiteral("，")));
-		}
-		QMessageBox::information(q, QStringLiteral("提交详情"), lines.join(QStringLiteral("\n")));
 	}
 
 	GitGraphWidget::GitGraphWidget(QWidget* parent) : YSSCore::Editor::FileEditWidget(parent), d(new GitGraphWidgetPrivate()) {

@@ -295,7 +295,9 @@
 			"commit": "提交",
 			"viewDiff": "查看更改",
 			"openFile": "打开文件",
-			"diffShort": "差异"
+			"diffShort": "差异",
+			"treeView": "树状展示",
+			"treeViewTooltip": "切换更改列表的显示方式：平铺列表 / 树状结构"
 		},
 		"messageViewer": {
 			"title": "消息查看器",

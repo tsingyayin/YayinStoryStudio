@@ -16,6 +16,7 @@
 #include <QtCore/qdatetime.h>
 #include <QtCore/qdir.h>
 #include <QtCore/qfileinfo.h>
+#include <QtCore/qjsonobject.h>
 #include <QtCore/qpointer.h>
 #include <QtCore/qset.h>
 #include <QtCore/qtimer.h>
@@ -25,6 +26,9 @@ namespace YSS::Git {
 		using ChangeType = YSSCore::SourceControl::SourceControlResourceState::ChangeType;
 
 		const QString ActionRefresh = QStringLiteral("git.refresh");
+		const QString ActionSync = QStringLiteral("git.sync");
+		const QString ActionPull = QStringLiteral("git.pull");
+		const QString ActionPush = QStringLiteral("git.push");
 		const QString ActionStage = QStringLiteral("git.stage");
 		const QString ActionUnstage = QStringLiteral("git.unstage");
 		const QString ActionStageAll = QStringLiteral("git.stageAll");
@@ -255,20 +259,27 @@ namespace YSS::Git {
 			StageAll,
 			Unstage,
 			UnstageAll,
-			Commit
+			Commit,
+			Sync,
+			Pull,
+			Push
 		};
 
 		struct Operation {
 			OperationKind Kind = OperationKind::Stage;
 			QStringList Paths;
 			QString Message;
+			// "同步"先执行拉取，拉取成功后再执行推送。
+			bool SyncPullDone = false;
 		};
 
 		GitSourceControlProvider* q = nullptr;
+		Visindigo::General::Plugin* Plugin = nullptr;
 		YSSCore::General::YSSURI WorkspaceRoot;
 		YSSCore::General::YSSURI RepositoryRoot;
 		QPointer<YSSCore::SourceControl::SourceControl> Control;
 		QTimer* RefreshTimer = nullptr;
+		QTimer* DraftSaveTimer = nullptr;
 		quint64 Generation = 0;
 		bool StatusRunning = false;
 		bool RefreshPending = false;
@@ -282,13 +293,23 @@ namespace YSS::Git {
 		bool LastCanUnstage = false;
 		bool LastCanCommit = false;
 
-		explicit GitSourceControlProviderPrivate(GitSourceControlProvider* provider) : q(provider) {
+		explicit GitSourceControlProviderPrivate(GitSourceControlProvider* provider, Visindigo::General::Plugin* plugin) :
+			q(provider), Plugin(plugin) {
 			RefreshTimer = new QTimer(q);
 			RefreshTimer->setSingleShot(true);
 			RefreshTimer->setInterval(150);
 			QObject::connect(RefreshTimer, &QTimer::timeout, q, [this]() {
 				RefreshTimer->stop();
 				refreshStatus();
+			});
+			DraftSaveTimer = new QTimer(q);
+			DraftSaveTimer->setSingleShot(true);
+			DraftSaveTimer->setInterval(300);
+			QObject::connect(DraftSaveTimer, &QTimer::timeout, q, [this]() {
+				DraftSaveTimer->stop();
+				if (Plugin != nullptr) {
+					Plugin->savePluginConfig();
+				}
 			});
 			QObject::connect(YSSCore::Editor::FileServerManager::getInstance(),
 				&YSSCore::Editor::FileServerManager::fileSaved, q, [this](const YSSCore::General::YSSURI& uri) {
@@ -322,6 +343,44 @@ namespace YSS::Git {
 			RefreshTimer->start();
 		}
 
+		QString loadCommitDraft(const QString& repositoryPath) const {
+			if (Plugin == nullptr || repositoryPath.isEmpty()) {
+				return QString();
+			}
+			const QJsonObject drafts = Plugin->getPluginConfig()->getValue(QStringLiteral("commitDrafts")).toObject();
+			return drafts.value(repositoryPath).toString();
+		}
+
+		void storeCommitDraft(const QString& repositoryPath, const QString& text) {
+			if (Plugin == nullptr || repositoryPath.isEmpty()) {
+				return;
+			}
+			Visindigo::Utility::JsonConfig* config = Plugin->getPluginConfig();
+			QJsonObject drafts = config->getValue(QStringLiteral("commitDrafts")).toObject();
+			if (text.isEmpty()) {
+				drafts.remove(repositoryPath);
+			}
+			else {
+				drafts.insert(repositoryPath, text);
+			}
+			config->setValue(QStringLiteral("commitDrafts"), QJsonValue(drafts));
+		}
+
+		void persistCurrentDraft(bool saveConfig) {
+			bool changed = false;
+			if (Control && RepositoryRoot.isValid()) {
+				storeCommitDraft(RepositoryRoot.getLocalPath(), Control->getInputBox().getText());
+				changed = true;
+			}
+			if (DraftSaveTimer != nullptr && DraftSaveTimer->isActive()) {
+				DraftSaveTimer->stop();
+				changed = true;
+			}
+			if (saveConfig && changed && Plugin != nullptr) {
+				Plugin->savePluginConfig();
+			}
+		}
+
 		void cancelPendingWork() {
 			++Generation;
 			if (RefreshTimer != nullptr) {
@@ -342,12 +401,14 @@ namespace YSS::Git {
 		}
 
 		void shutdown() {
+			persistCurrentDraft(true);
 			cancelPendingWork();
 			WorkspaceRoot = YSSCore::General::YSSURI();
 			RepositoryRoot = YSSCore::General::YSSURI();
 		}
 
 		void handleWorkspaceRootChanged(const YSSCore::General::YSSURI& workspaceRoot) {
+			persistCurrentDraft(true);
 			cancelPendingWork();
 			q->clearSourceControls();
 			WorkspaceRoot = workspaceRoot;
@@ -408,9 +469,16 @@ namespace YSS::Git {
 			inputBox.setVisible(true);
 			inputBox.setEnabled(true);
 			inputBox.setAcceptActionID(ActionCommit);
+			inputBox.setText(loadCommitDraft(repositoryRoot.getLocalPath()));
 			control->setInputBox(inputBox);
 			QObject::connect(control, &YSSCore::SourceControl::SourceControl::inputBoxChanged, q, [this]() {
 				updateActions();
+				if (Control && RepositoryRoot.isValid()) {
+					storeCommitDraft(RepositoryRoot.getLocalPath(), Control->getInputBox().getText());
+					if (DraftSaveTimer != nullptr) {
+						DraftSaveTimer->start();
+					}
+				}
 			});
 			HasHead = false;
 			HasStagedChanges = false;
@@ -445,9 +513,12 @@ namespace YSS::Git {
 				actions.append(action);
 			};
 			addAction(ActionRefresh, QStringLiteral("刷新"), QStringLiteral("重新读取 Git 状态"), true);
-			addAction(ActionStageAll, QStringLiteral("预备所有更改"), QStringLiteral("将所有更改编入预备提交区"), canStage);
-			addAction(ActionUnstageAll, QStringLiteral("取消预备所有更改"), QStringLiteral("将所有更改移出预备提交区"), canUnstage);
-			addAction(ActionCommit, QStringLiteral("提交"), QStringLiteral("提交已预备的更改"), canCommit);
+			addAction(ActionSync, QStringLiteral("同步"), QStringLiteral("拉取当前分支的上游更新并推送本地提交（git pull --no-edit，然后 git push）"), true);
+			addAction(ActionPull, QStringLiteral("拉取"), QStringLiteral("拉取当前分支的上游更新（git pull --no-edit）"), true);
+			addAction(ActionPush, QStringLiteral("推送"), QStringLiteral("推送当前分支到上游（git push）"), true);
+			addAction(ActionStageAll, QStringLiteral("准备所有更改"), QStringLiteral("将所有更改编入准备提交区"), canStage);
+			addAction(ActionUnstageAll, QStringLiteral("取消准备所有更改"), QStringLiteral("将所有更改移出准备提交区"), canUnstage);
+			addAction(ActionCommit, QStringLiteral("提交"), QStringLiteral("提交已准备的更改"), canCommit);
 			Control->setActions(actions);
 		}
 
@@ -501,11 +572,11 @@ namespace YSS::Git {
 			QList<YSSCore::SourceControl::SourceControlResourceState> untrackedStates;
 
 			const QList<YSSCore::SourceControl::SourceControlAction> stageActions =
-				makeResourceActions(ActionStage, QStringLiteral("预备更改"), QStringLiteral("将更改编入预备提交区"));
+				makeResourceActions(ActionStage, QStringLiteral("准备更改"), QStringLiteral("将更改编入准备提交区"));
 			const QList<YSSCore::SourceControl::SourceControlAction> conflictActions =
-				makeResourceActions(ActionStage, QStringLiteral("标记为已解决"), QStringLiteral("将冲突标记为已解决并编入预备提交区"));
+				makeResourceActions(ActionStage, QStringLiteral("标记为已解决"), QStringLiteral("将冲突标记为已解决并编入准备提交区"));
 			const QList<YSSCore::SourceControl::SourceControlAction> unstageActions =
-				makeResourceActions(ActionUnstage, QStringLiteral("取消预备"), QStringLiteral("将更改移出预备提交区"));
+				makeResourceActions(ActionUnstage, QStringLiteral("取消准备"), QStringLiteral("将更改移出准备提交区"));
 
 			auto appendState = [this](QList<YSSCore::SourceControl::SourceControlResourceState>& states,
 				const QString& path, const QString& originalPath, ChangeType type, bool conflicted,
@@ -649,19 +720,19 @@ namespace YSS::Git {
 			}
 			if (!indexStates.isEmpty()) {
 				const QList<YSSCore::SourceControl::SourceControlAction> groupActions =
-					makeGroupActions(ActionUnstageAll, QStringLiteral("全部取消预备"), QStringLiteral("将所有已预备的更改移出预备提交区"));
-				groups.append(makeGroup(GroupIndex, QStringLiteral("已预备的更改"),
-					QStringLiteral("已编入预备提交区的更改"), indexStates, groupActions));
+					makeGroupActions(ActionUnstageAll, QStringLiteral("全部取消准备"), QStringLiteral("将所有已准备的更改移出准备提交区"));
+				groups.append(makeGroup(GroupIndex, QStringLiteral("已准备的更改"),
+					QStringLiteral("已编入准备提交区的更改"), indexStates, groupActions));
 			}
 			if (!workingStates.isEmpty()) {
 				const QList<YSSCore::SourceControl::SourceControlAction> groupActions =
-					makeGroupActions(ActionStageAll, QStringLiteral("全部预备"), QStringLiteral("将所有未预备的更改编入预备提交区"));
-				groups.append(makeGroup(GroupWorkingTree, QStringLiteral("未预备的更改"),
-					QStringLiteral("工作区中尚未编入预备提交区的更改"), workingStates, groupActions));
+					makeGroupActions(ActionStageAll, QStringLiteral("全部准备"), QStringLiteral("将所有未准备的更改编入准备提交区"));
+				groups.append(makeGroup(GroupWorkingTree, QStringLiteral("未准备的更改"),
+					QStringLiteral("工作区中尚未编入准备提交区的更改"), workingStates, groupActions));
 			}
 			if (!untrackedStates.isEmpty()) {
 				const QList<YSSCore::SourceControl::SourceControlAction> groupActions =
-					makeGroupActions(ActionStageAll, QStringLiteral("全部预备"), QStringLiteral("将所有未跟踪的文件编入预备提交区"));
+					makeGroupActions(ActionStageAll, QStringLiteral("全部准备"), QStringLiteral("将所有未跟踪的文件编入准备提交区"));
 				groups.append(makeGroup(GroupUntracked, QStringLiteral("未跟踪的文件"),
 					QStringLiteral("尚未被 Git 跟踪的文件"), untrackedStates, groupActions));
 			}
@@ -762,6 +833,20 @@ namespace YSS::Git {
 				arguments << QStringLiteral("commit") << QStringLiteral("-F") << QStringLiteral("-");
 				input = operation.Message.toUtf8();
 				break;
+			case OperationKind::Sync:
+				if (operation.SyncPullDone) {
+					arguments << QStringLiteral("push");
+				}
+				else {
+					arguments << QStringLiteral("pull") << QStringLiteral("--no-edit");
+				}
+				break;
+			case OperationKind::Pull:
+				arguments << QStringLiteral("pull") << QStringLiteral("--no-edit");
+				break;
+			case OperationKind::Push:
+				arguments << QStringLiteral("push");
+				break;
 			}
 			const QString repositoryPath = RepositoryRoot.getLocalPath();
 			QPointer<GitSourceControlProvider> self(q);
@@ -781,6 +866,11 @@ namespace YSS::Git {
 						if (data->Control) {
 							data->Control->setInputBoxText(QString());
 						}
+					}
+					else if (operation.Kind == OperationKind::Sync && !operation.SyncPullDone) {
+						Operation pushOperation = operation;
+						pushOperation.SyncPullDone = true;
+						data->Operations.prepend(pushOperation);
 					}
 					if (!data->Control) {
 						data->Operations.clear();
@@ -802,6 +892,20 @@ namespace YSS::Git {
 			}
 			if (actionID == ActionRefresh) {
 				scheduleRefresh();
+				return true;
+			}
+			if (actionID == ActionSync || actionID == ActionPull || actionID == ActionPush) {
+				Operation operation;
+				if (actionID == ActionSync) {
+					operation.Kind = OperationKind::Sync;
+				}
+				else if (actionID == ActionPull) {
+					operation.Kind = OperationKind::Pull;
+				}
+				else {
+					operation.Kind = OperationKind::Push;
+				}
+				enqueueOperation(operation);
 				return true;
 			}
 			if (actionID == ActionStageAll) {
@@ -1040,6 +1144,12 @@ namespace YSS::Git {
 				return QStringLiteral("unstageAll");
 			case OperationKind::Commit:
 				return QStringLiteral("commit");
+			case OperationKind::Sync:
+				return QStringLiteral("sync");
+			case OperationKind::Pull:
+				return QStringLiteral("pull");
+			case OperationKind::Push:
+				return QStringLiteral("push");
 			}
 			return QStringLiteral("operation");
 		}
@@ -1047,13 +1157,16 @@ namespace YSS::Git {
 
 	GitSourceControlProvider::GitSourceControlProvider(Visindigo::General::Plugin* plugin) :
 		YSSCore::SourceControl::SourceControlProvider(QStringLiteral("Git"), QStringLiteral("cn.yxgeneral.sourcecontrol.provider.git"), plugin),
-		d(new GitSourceControlProviderPrivate(this)) {
+		d(new GitSourceControlProviderPrivate(this, plugin)) {
 	}
 
 	GitSourceControlProvider::~GitSourceControlProvider() {
 		if (d != nullptr) {
 			if (d->RefreshTimer != nullptr) {
 				d->RefreshTimer->stop();
+			}
+			if (d->DraftSaveTimer != nullptr) {
+				d->DraftSaveTimer->stop();
 			}
 			delete d;
 			d = nullptr;

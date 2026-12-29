@@ -1,5 +1,6 @@
 #include "Plugin_YSSGit.h"
 #include "GitGraphWidget.h"
+#include "GitCommitWidget.h"
 #include "GitSourceControlProvider.h"
 
 namespace YSS::Git {
@@ -15,6 +16,7 @@ namespace YSS::Git {
 	void Main::onPluginEnable() {
 		registerSourceControlProvider(new GitSourceControlProvider(this));
 		registerFileServer(new GitGraphFileServer(this));
+		registerFileServer(new GitCommitFileServer(this));
 	}
 
 	void Main::onPluginDisable() {}

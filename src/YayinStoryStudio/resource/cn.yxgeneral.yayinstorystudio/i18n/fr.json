@@ -294,7 +294,9 @@
 			"commit": "Commit",
 			"viewDiff": "View Changes",
 			"openFile": "Open File",
-			"diffShort": "Diff"
+			"diffShort": "Diff",
+			"treeView": "Tree View",
+			"treeViewTooltip": "Toggle the changes list between flat and tree view"
 		},
 		"messageViewer": {
 			"title": "Visionneuse de messages",

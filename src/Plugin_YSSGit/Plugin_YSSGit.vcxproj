@@ -123,6 +123,7 @@
     <QtMoc Include="Plugin_YSSGit.h" />
     <QtMoc Include="GitSourceControlProvider.h" />
     <QtMoc Include="GitGraphWidget.h" />
+    <QtMoc Include="GitCommitWidget.h" />
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="main.cpp" />
@@ -130,6 +131,7 @@
     <ClCompile Include="cpp\GitCommand.cpp" />
     <ClCompile Include="cpp\GitSourceControlProvider.cpp" />
     <ClCompile Include="cpp\GitGraphWidget.cpp" />
+    <ClCompile Include="cpp\GitCommitWidget.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="YSSGitCompileMacro.h" />
