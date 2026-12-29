@@ -14,7 +14,20 @@
 		"CData": "CDATA 資料",
 		"Entity": "實體",
 		"Header": "表頭",
-		"Section": "節"
+		"Section": "節",
+		"Heading": "標題",
+		"Emphasis": "斜體",
+		"Strong": "粗體",
+		"Strikethrough": "刪除線",
+		"InlineCode": "行內程式碼",
+		"CodeBlock": "程式碼區塊",
+		"Quote": "引用",
+		"ListMarker": "清單標記",
+		"Link": "連結",
+		"Image": "圖片",
+		"Table": "表格",
+		"HorizontalRule": "分隔線",
+		"Escape": "跳脫字元"
 	},
 	"fileProvider": {
 		"json": {

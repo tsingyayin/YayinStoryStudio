@@ -9,6 +9,7 @@
 #include "FileTemplate/SimpleFileTemplate.h"
 #include "LangServer/IniLangServer.h"
 #include "LangServer/JsonLang.h"
+#include "LangServer/MarkdownLangServer.h"
 #include "LangServer/TomlLangServer.h"
 #include "LangServer/XmlLangServer.h"
 #include "LangServer/YamlLangServer.h"
@@ -65,6 +66,7 @@ void Plugin_YSSFileExt::onPluginEnable() {
 	registerLangServer(new YSSFileExt::XmlLangServer(this));
 	registerLangServer(new YSSFileExt::TomlLangServer(this));
 	registerLangServer(new YSSFileExt::IniLangServer(this));
+	registerLangServer(new YSSFileExt::MarkdownLangServer(this));
 	registerFileServer(new YSSFileExt::YSSPFileServer(this));
 	registerFileServer(new YSSFileExt::DefaultTextEdit(this));
 	// 新建文件模板（空文件）

@@ -81,6 +81,33 @@ namespace YSSFileExt {
 		setFormat(start, count, format);
 	}
 
+	void YSSConfigLangHighlighter::mergeFormatWithColorKey(int start, int count, const QString& styleKey) {
+		if (start < 0 || count <= 0) {
+			return;
+		}
+		YSSCore::Editor::StyleData styleData = d->CurrentTheme.value(styleKey, YSSCore::Editor::StyleData());
+		QTextCharFormat format = this->format(start);
+		format.setForeground(styleData.getTextColor());
+		if (styleData.isBgColorEnabled()) {
+			format.setBackground(styleData.getBgColor());
+		}
+		if (styleData.getUnderlineType() != YSSCore::Editor::StyleData::UnderlineType::NoUnderline) {
+			format.setUnderlineColor(styleData.getLineColor());
+			format.setUnderlineStyle(QTextCharFormat::UnderlineStyle(styleData.getUnderlineType()));
+		}
+		if (styleData.isBold()) {
+			format.setFontWeight(QFont::Bold);
+		}
+		if (styleData.isItalic()) {
+			format.setFontItalic(true);
+		}
+		setFormat(start, count, format);
+	}
+
+	qint32 YSSConfigLangHighlighter::getCurrentBlockNumber() const {
+		return currentBlock().blockNumber();
+	}
+
 	int YSSConfigLangHighlighter::getPreviousBlockState() const {
 		return previousBlockState();
 	}

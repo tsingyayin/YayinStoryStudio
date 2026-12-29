@@ -1,0 +1,214 @@
+{
+    "name": "Visindigo Light 2024",
+    "datas": {
+        "PlainText": {
+            "styleName": "i18n:YSSFileExt::syntaxColorTheme.PlainText",
+            "identifierType": "Normal",
+            "textColor": "#242424",
+            "bgColor": "#000000",
+            "bgColorEnabled": false,
+            "lineColor": "#000000",
+            "underlineType": "NoUnderline",
+            "bold": false,
+            "italic": false
+        },
+        "Heading": {
+            "styleName": "i18n:YSSFileExt::syntaxColorTheme.Heading",
+            "identifierType": "Vector",
+            "textColor": "#0033B3",
+            "bgColor": "#000000",
+            "bgColorEnabled": false,
+            "lineColor": "#000000",
+            "underlineType": "NoUnderline",
+            "bold": true,
+            "italic": false
+        },
+        "Emphasis": {
+            "styleName": "i18n:YSSFileExt::syntaxColorTheme.Emphasis",
+            "identifierType": "Normal",
+            "textColor": "#242424",
+            "bgColor": "#000000",
+            "bgColorEnabled": false,
+            "lineColor": "#000000",
+            "underlineType": "NoUnderline",
+            "bold": false,
+            "italic": true
+        },
+        "Strong": {
+            "styleName": "i18n:YSSFileExt::syntaxColorTheme.Strong",
+            "identifierType": "Normal",
+            "textColor": "#242424",
+            "bgColor": "#000000",
+            "bgColorEnabled": false,
+            "lineColor": "#000000",
+            "underlineType": "NoUnderline",
+            "bold": true,
+            "italic": false
+        },
+        "Strikethrough": {
+            "styleName": "i18n:YSSFileExt::syntaxColorTheme.Strikethrough",
+            "identifierType": "Normal",
+            "textColor": "#7A7A7A",
+            "bgColor": "#000000",
+            "bgColorEnabled": false,
+            "lineColor": "#000000",
+            "underlineType": "NoUnderline",
+            "bold": false,
+            "italic": false
+        },
+        "InlineCode": {
+            "styleName": "i18n:YSSFileExt::syntaxColorTheme.InlineCode",
+            "identifierType": "String",
+            "textColor": "#A31515",
+            "bgColor": "#000000",
+            "bgColorEnabled": false,
+            "lineColor": "#000000",
+            "underlineType": "NoUnderline",
+            "bold": false,
+            "italic": false
+        },
+        "CodeBlock": {
+            "styleName": "i18n:YSSFileExt::syntaxColorTheme.CodeBlock",
+            "identifierType": "String",
+            "textColor": "#A31515",
+            "bgColor": "#000000",
+            "bgColorEnabled": false,
+            "lineColor": "#000000",
+            "underlineType": "NoUnderline",
+            "bold": false,
+            "italic": false
+        },
+        "Quote": {
+            "styleName": "i18n:YSSFileExt::syntaxColorTheme.Quote",
+            "identifierType": "Comment",
+            "textColor": "#008000",
+            "bgColor": "#000000",
+            "bgColorEnabled": false,
+            "lineColor": "#000000",
+            "underlineType": "NoUnderline",
+            "bold": false,
+            "italic": false
+        },
+        "ListMarker": {
+            "styleName": "i18n:YSSFileExt::syntaxColorTheme.ListMarker",
+            "identifierType": "SpecialString",
+            "textColor": "#8A6D00",
+            "bgColor": "#000000",
+            "bgColorEnabled": false,
+            "lineColor": "#000000",
+            "underlineType": "NoUnderline",
+            "bold": false,
+            "italic": false
+        },
+        "Link": {
+            "styleName": "i18n:YSSFileExt::syntaxColorTheme.Link",
+            "identifierType": "SpecialString",
+            "textColor": "#0563C1",
+            "bgColor": "#000000",
+            "bgColorEnabled": false,
+            "lineColor": "#0563C1",
+            "underlineType": "SingleUnderline",
+            "bold": false,
+            "italic": false
+        },
+        "Image": {
+            "styleName": "i18n:YSSFileExt::syntaxColorTheme.Image",
+            "identifierType": "SpecialString",
+            "textColor": "#8E44AD",
+            "bgColor": "#000000",
+            "bgColorEnabled": false,
+            "lineColor": "#000000",
+            "underlineType": "NoUnderline",
+            "bold": false,
+            "italic": false
+        },
+        "Table": {
+            "styleName": "i18n:YSSFileExt::syntaxColorTheme.Table",
+            "identifierType": "Operator",
+            "textColor": "#0F7B6C",
+            "bgColor": "#000000",
+            "bgColorEnabled": false,
+            "lineColor": "#000000",
+            "underlineType": "NoUnderline",
+            "bold": false,
+            "italic": false
+        },
+        "HorizontalRule": {
+            "styleName": "i18n:YSSFileExt::syntaxColorTheme.HorizontalRule",
+            "identifierType": "Operator",
+            "textColor": "#A0A0A0",
+            "bgColor": "#000000",
+            "bgColorEnabled": false,
+            "lineColor": "#000000",
+            "underlineType": "NoUnderline",
+            "bold": false,
+            "italic": false
+        },
+        "Escape": {
+            "styleName": "i18n:YSSFileExt::syntaxColorTheme.Escape",
+            "identifierType": "Macro",
+            "textColor": "#795E26",
+            "bgColor": "#000000",
+            "bgColorEnabled": false,
+            "lineColor": "#000000",
+            "underlineType": "NoUnderline",
+            "bold": false,
+            "italic": false
+        },
+        "Comment": {
+            "styleName": "i18n:YSSFileExt::syntaxColorTheme.Comment",
+            "identifierType": "Comment",
+            "textColor": "#008000",
+            "bgColor": "#000000",
+            "bgColorEnabled": false,
+            "lineColor": "#000000",
+            "underlineType": "NoUnderline",
+            "bold": false,
+            "italic": false
+        },
+        "XmlTag": {
+            "styleName": "i18n:YSSFileExt::syntaxColorTheme.XmlTag",
+            "identifierType": "Vector",
+            "textColor": "#0F7B6C",
+            "bgColor": "#000000",
+            "bgColorEnabled": false,
+            "lineColor": "#000000",
+            "underlineType": "NoUnderline",
+            "bold": false,
+            "italic": false
+        },
+        "Attribute": {
+            "styleName": "i18n:YSSFileExt::syntaxColorTheme.Attribute",
+            "identifierType": "SpecialString",
+            "textColor": "#8A6D00",
+            "bgColor": "#000000",
+            "bgColorEnabled": false,
+            "lineColor": "#000000",
+            "underlineType": "NoUnderline",
+            "bold": false,
+            "italic": false
+        },
+        "String": {
+            "styleName": "i18n:YSSFileExt::syntaxColorTheme.String",
+            "identifierType": "String",
+            "textColor": "#A31515",
+            "bgColor": "#000000",
+            "bgColorEnabled": false,
+            "lineColor": "#000000",
+            "underlineType": "NoUnderline",
+            "bold": false,
+            "italic": false
+        },
+        "Entity": {
+            "styleName": "i18n:YSSFileExt::syntaxColorTheme.Entity",
+            "identifierType": "Parameter",
+            "textColor": "#001080",
+            "bgColor": "#000000",
+            "bgColorEnabled": false,
+            "lineColor": "#000000",
+            "underlineType": "NoUnderline",
+            "bold": false,
+            "italic": false
+        }
+    }
+}

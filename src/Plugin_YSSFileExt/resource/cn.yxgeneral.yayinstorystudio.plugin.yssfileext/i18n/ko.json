@@ -14,7 +14,20 @@
 		"CData": "CDATA 데이터",
 		"Entity": "엔터티",
 		"Header": "테이블 헤더",
-		"Section": "섹션"
+		"Section": "섹션",
+		"Heading": "제목",
+		"Emphasis": "기울임",
+		"Strong": "굵게",
+		"Strikethrough": "취소선",
+		"InlineCode": "인라인 코드",
+		"CodeBlock": "코드 블록",
+		"Quote": "인용",
+		"ListMarker": "목록 표시",
+		"Link": "링크",
+		"Image": "이미지",
+		"Table": "표",
+		"HorizontalRule": "구분선",
+		"Escape": "이스케이프"
 	},
 	"fileProvider": {
 		"json": {

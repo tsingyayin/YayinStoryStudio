@@ -32,6 +32,9 @@
     <ClCompile Include="LangServer\cpp\JsonLang.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="LangServer\cpp\MarkdownLangServer.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="LangServer\cpp\YSSConfigLangDocument.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -86,6 +89,9 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="LangServer\JsonLang.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="LangServer\MarkdownLangServer.h">
       <Filter>Header Files</Filter>
     </ClInclude>
   </ItemGroup>

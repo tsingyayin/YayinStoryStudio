@@ -14,7 +14,20 @@
 		"CData": "CDATA データ",
 		"Entity": "実体",
 		"Header": "見出し",
-		"Section": "節"
+		"Section": "節",
+		"Heading": "見出し",
+		"Emphasis": "斜体",
+		"Strong": "太字",
+		"Strikethrough": "取り消し線",
+		"InlineCode": "行内コード",
+		"CodeBlock": "コード部分",
+		"Quote": "引用",
+		"ListMarker": "箇条書き記号",
+		"Link": "リンク",
+		"Image": "画像",
+		"Table": "表",
+		"HorizontalRule": "区切り線",
+		"Escape": "エスケープ"
 	},
 	"fileProvider": {
 		"json": {

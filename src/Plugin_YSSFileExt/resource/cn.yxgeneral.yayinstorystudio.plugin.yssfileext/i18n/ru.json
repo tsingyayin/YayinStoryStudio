@@ -14,7 +14,20 @@
 		"CData": "Данные CDATA",
 		"Entity": "Сущность",
 		"Header": "Заголовок таблицы",
-		"Section": "Раздел"
+		"Section": "Раздел",
+		"Heading": "Заголовок",
+		"Emphasis": "Курсив",
+		"Strong": "Полужирный",
+		"Strikethrough": "Зачёркнутый",
+		"InlineCode": "Встроенный код",
+		"CodeBlock": "Блок кода",
+		"Quote": "Цитата",
+		"ListMarker": "Маркер списка",
+		"Link": "Ссылка",
+		"Image": "Изображение",
+		"Table": "Таблица",
+		"HorizontalRule": "Разделитель",
+		"Escape": "Экранирование"
 	},
 	"fileProvider": {
 		"json": {

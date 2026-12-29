@@ -14,7 +14,20 @@
 		"CData": "CDATA 数据",
 		"Entity": "实体",
 		"Header": "表头",
-		"Section": "节"
+		"Section": "节",
+		"Heading": "标题",
+		"Emphasis": "斜体",
+		"Strong": "粗体",
+		"Strikethrough": "删除线",
+		"InlineCode": "行内代码",
+		"CodeBlock": "代码块",
+		"Quote": "引用",
+		"ListMarker": "列表标记",
+		"Link": "链接",
+		"Image": "图片",
+		"Table": "表格",
+		"HorizontalRule": "分隔线",
+		"Escape": "转义字符"
 	},
 	"fileProvider": {
 		"json": {

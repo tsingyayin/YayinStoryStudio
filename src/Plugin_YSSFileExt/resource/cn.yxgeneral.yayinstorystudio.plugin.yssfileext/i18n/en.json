@@ -14,7 +14,20 @@
 		"CData": "CDATA Data",
 		"Entity": "Entity",
 		"Header": "Table Header",
-		"Section": "Section"
+		"Section": "Section",
+		"Heading": "Heading",
+		"Emphasis": "Emphasis",
+		"Strong": "Strong",
+		"Strikethrough": "Strikethrough",
+		"InlineCode": "Inline Code",
+		"CodeBlock": "Code Block",
+		"Quote": "Quote",
+		"ListMarker": "List Marker",
+		"Link": "Link",
+		"Image": "Image",
+		"Table": "Table",
+		"HorizontalRule": "Horizontal Rule",
+		"Escape": "Escape"
 	},
 	"fileProvider": {
 		"json": {

@@ -20,10 +20,13 @@
         <file>resource/cn.yxgeneral.yayinstorystudio.plugin.yssfileext/syntaxColorTheme/toml_light_2024.json</file>
         <file>resource/cn.yxgeneral.yayinstorystudio.plugin.yssfileext/syntaxColorTheme/ini_dark_2024.json</file>
         <file>resource/cn.yxgeneral.yayinstorystudio.plugin.yssfileext/syntaxColorTheme/ini_light_2024.json</file>
+        <file>resource/cn.yxgeneral.yayinstorystudio.plugin.yssfileext/syntaxColorTheme/markdown_dark_2024.json</file>
+        <file>resource/cn.yxgeneral.yayinstorystudio.plugin.yssfileext/syntaxColorTheme/markdown_light_2024.json</file>
         <file>resource/cn.yxgeneral.yayinstorystudio.plugin.yssfileext/syntaxColorTheme/templateFile.json</file>
         <file>resource/cn.yxgeneral.yayinstorystudio.plugin.yssfileext/syntaxColorTheme/templateYaml.yml</file>
         <file>resource/cn.yxgeneral.yayinstorystudio.plugin.yssfileext/syntaxColorTheme/templateXml.xml</file>
         <file>resource/cn.yxgeneral.yayinstorystudio.plugin.yssfileext/syntaxColorTheme/templateToml.toml</file>
         <file>resource/cn.yxgeneral.yayinstorystudio.plugin.yssfileext/syntaxColorTheme/templateIni.ini</file>
+        <file>resource/cn.yxgeneral.yayinstorystudio.plugin.yssfileext/syntaxColorTheme/templateMarkdown.md</file>
     </qresource>
 </RCC>

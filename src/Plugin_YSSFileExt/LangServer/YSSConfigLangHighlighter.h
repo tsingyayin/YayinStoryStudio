@@ -30,6 +30,10 @@ namespace YSSFileExt {
 		virtual ~YSSConfigLangHighlighter();
 		// 用当前主题的指定样式键对 [start, start+count) 着色。
 		void setFormatWithColorKey(int start, int count, const QString& styleKey);
+		// 在 [start, start+count) 已有格式的基础上叠加样式：颜色与下划线取新样式，粗体与斜体保留原有设置。
+		void mergeFormatWithColorKey(int start, int count, const QString& styleKey);
+		// 当前正在着色的块号（0-based）。
+		qint32 getCurrentBlockNumber() const;
 		// 上一块的着色状态（多行结构用，如 XML 的注释 / CDATA 跨行）。
 		int getPreviousBlockState() const;
 		// 记录本块的着色状态。

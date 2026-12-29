@@ -14,7 +14,20 @@
 		"CData": "Données CDATA",
 		"Entity": "Entité",
 		"Header": "En-tête de table",
-		"Section": "Section"
+		"Section": "Section",
+		"Heading": "Titre",
+		"Emphasis": "Italique",
+		"Strong": "Gras",
+		"Strikethrough": "Barré",
+		"InlineCode": "Code en ligne",
+		"CodeBlock": "Bloc de code",
+		"Quote": "Citation",
+		"ListMarker": "Puce de liste",
+		"Link": "Lien",
+		"Image": "Image",
+		"Table": "Tableau",
+		"HorizontalRule": "Ligne de séparation",
+		"Escape": "Échappement"
 	},
 	"fileProvider": {
 		"json": {
