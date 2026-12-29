@@ -453,7 +453,21 @@ namespace YSS::Editor {
 		YSSCore::General::YSSProject::getCurrentProject()->saveProject();
 		YSSCore::General::YSSProject* currentProject = YSSCore::General::YSSProject::getCurrentProject();
 		QMap<QString, QList<YSSCore::General::YSSURI>> openedFilesInArea = currentProject->getEditorOpenedFilesInArea();
-		YSSCore::General::YSSURI focusedFile = currentProject->getFocusedFile();
+		const YSSCore::General::YSSURI focusedFile = currentProject->getFocusedFile();
+		const QString focusedAreaID = currentProject->getFileAreaID(focusedFile);
+		// The focused file may live in a non-main area (e.g. a split window).
+		// 只有确实能定位到所在区域时才启动恢复保护；目标文件可能是异步读取的真实文件，
+		// 要等它真正打开后 isRestoreOpen 分支才能把页签和焦点切回去。
+		if (focusedFile.isValid() and FileEditWidgetArea::getAreaByID(focusedAreaID)) {
+			RestoreFocusInProgress = true;
+			RestoreFocusUri = focusedFile;
+			RestoreFocusAreaID = focusedAreaID;
+			for (const auto& files : openedFilesInArea) {
+				for (const YSSCore::General::YSSURI& fileUri : files) {
+					PendingRestoreOpenKeys.insert(fileUri.toString());
+				}
+			}
+		}
 		QMap<QString, QList<YSSCore::General::YSSURI>> stillOKFilesInArea;
 		for (auto areaID : openedFilesInArea.keys()) {
 			QList<YSSCore::General::YSSURI> stillOKFiles;
@@ -464,23 +478,22 @@ namespace YSS::Editor {
 				if (okToOpen) {
 					stillOKFiles.append(fileUri);
 				}
+				else {
+					PendingRestoreOpenKeys.remove(fileUri.toString());
+				}
 			}
 			if (not stillOKFiles.isEmpty()) {
 				stillOKFilesInArea[areaID] = stillOKFiles;
 			}
 		}
 		currentProject->setEditorOpenedFilesInArea(stillOKFilesInArea);
-		// The focused file may live in a non-main area (e.g. a split window).
-		// Always targeting "Editors" here would reparent that file's FileEditWidget
-		// into the main area and leave the original area with a tag but no content.
-		FileEditWidgetArea* focusedArea = FileEditWidgetArea::getAreaByID(currentProject->getFileAreaID(focusedFile));
-		if (focusedArea and focusedFile.isValid()) {
-			// 真实文件是异步读取的，此时控件可能还没建好；等 onFileEditOpened 再设为当前页签。
-			YSSCore::Editor::FileEditWidget* focusedWidget = YSSFSM->getFileEditWidget(focusedFile);
-			if (focusedWidget) {
-				focusedArea->setCurrentWidget(focusedWidget);
+		if (RestoreFocusInProgress) {
+			if (RestoreFocusApplied) {
+				restoreFocusedWidget();
 			}
-			FileEditWidgetArea::setCurrentFocusedWidget(focusedArea, focusedWidget);
+			if (PendingRestoreOpenKeys.isEmpty()) {
+				finishRestoreFocus();
+			}
 		}
 		saveProject();
 		YSSStartupProbe->debug() << "MainWin construction finished, elapsed(ms):"
@@ -685,17 +698,99 @@ namespace YSS::Editor {
 				Menu->syncPluginToolMenu();
 			}
 		}
-		for (auto area : FileEditWidgetArea::getAllAreas()) {
-			if (area->containsWidget(uri)) {
-				area->addWidget(widget);
-				FileEditWidgetArea::setCurrentFocusedWidget(area, widget);
-				return;
+		const bool isRestoreOpen = PendingRestoreOpenKeys.remove(uri.toString());
+		FileEditWidgetArea* area = nullptr;
+		for (auto candidate : FileEditWidgetArea::getAllAreas()) {
+			if (candidate->containsWidget(uri)) {
+				area = candidate;
+				break;
 			}
 		}
-		if (auto area = selectFileEditWidgetAreaForNewFile(widget)) {
-			area->addWidget(widget);
+		if (area == nullptr) {
+			area = selectFileEditWidgetAreaForNewFile(widget);
+		}
+		if (area == nullptr) {
+			return;
+		}
+		area->addWidget(widget);
+		if (isRestoreOpen) {
+			handleRestoredFileOpened(area, widget, uri);
+			if (RestoreFocusInProgress and PendingRestoreOpenKeys.isEmpty()) {
+				finishRestoreFocus();
+			}
+		}
+		else {
+			if (RestoreFocusInProgress) {
+				// 恢复期间用户或插件主动打开了文件：以这次操作为准，后续恢复文件不再改焦点。
+				RestoreFocusAborted = true;
+				RestoreFocusApplied = false;
+				RestoreFocusUri = YSSCore::General::YSSURI();
+			}
 			FileEditWidgetArea::setCurrentFocusedWidget(area, widget);
 		}
+	}
+
+	void MainWin::handleRestoredFileOpened(FileEditWidgetArea* area, YSSCore::Editor::FileEditWidget* widget, const YSSCore::General::YSSURI& uri) {
+		if (not RestoreFocusInProgress) {
+			FileEditWidgetArea::setCurrentFocusedWidget(area, widget);
+			return;
+		}
+		if (RestoreFocusAborted) {
+			return;
+		}
+		if (uri == RestoreFocusUri) {
+			RestoreFocusApplied = true;
+			restoreFocusedWidget();
+			return;
+		}
+		if (RestoreFocusApplied) {
+			// 目标文件已经恢复并聚焦；后来完成的恢复文件只补上页签，不能抢走当前页签和焦点。
+			restoreFocusedWidget();
+			return;
+		}
+		// 目标文件还在异步读取：先记下最后成功恢复的文件，作为目标打不开时的兜底。
+		LastRestoreOpenedUri = uri;
+		LastRestoreOpenedAreaID = area->getAreaID();
+	}
+
+	void MainWin::restoreFocusedWidget() {
+		if (not RestoreFocusUri.isValid()) {
+			return;
+		}
+		YSSCore::Editor::FileEditWidget* widget = YSSFSM->getFileEditWidget(RestoreFocusUri);
+		FileEditWidgetArea* area = FileEditWidgetArea::getAreaByID(RestoreFocusAreaID);
+		if (not widget or not area) {
+			return;
+		}
+		if (area->getCurrentWidget() != widget) {
+			area->setCurrentWidget(widget);
+		}
+		FileEditWidgetArea::setCurrentFocusedWidget(area, widget);
+		// 切换其它区域的页签也会改写项目里的 FocusedFile，这里把它恢复成真正的目标。
+		if (YSSCore::General::YSSProject* project = YSSCore::General::YSSProject::getCurrentProject()) {
+			project->setFocusedFile(RestoreFocusUri);
+		}
+	}
+
+	void MainWin::finishRestoreFocus() {
+		if (RestoreFocusInProgress and not RestoreFocusAborted
+			and not RestoreFocusApplied and LastRestoreOpenedUri.isValid()) {
+			// 上次聚焦的文件没能打开：退回到最后成功恢复的文件。
+			if (auto* widget = YSSFSM->getFileEditWidget(LastRestoreOpenedUri)) {
+				if (FileEditWidgetArea* area = FileEditWidgetArea::getAreaByID(LastRestoreOpenedAreaID)) {
+					area->setCurrentWidget(widget);
+					FileEditWidgetArea::setCurrentFocusedWidget(area, widget);
+				}
+			}
+		}
+		RestoreFocusInProgress = false;
+		RestoreFocusApplied = false;
+		RestoreFocusAborted = false;
+		RestoreFocusUri = YSSCore::General::YSSURI();
+		RestoreFocusAreaID.clear();
+		PendingRestoreOpenKeys.clear();
+		LastRestoreOpenedUri = YSSCore::General::YSSURI();
+		LastRestoreOpenedAreaID.clear();
 	}
 
 	// 只有本机普通文件才登记外部改动监视。远端后端目前不支持文件监听，
@@ -1413,11 +1508,18 @@ namespace YSS::Editor {
 		}
 		YSSCore::General::YSSProject::getCurrentProject()->setTreeLayoutConfig(treeConfig);
 
-		// FocusedFileNotTool 由构造时连接的非工具焦点信号持续同步，这里不再重复写入；
-		// 下面这条保持 FocusedFile 原有的保存语义。
-		YSSCore::Editor::FileEditWidget* focusedNotTool = YSSFSM->getCurrentFocusedFileEditWidgetNotTool();
-		YSSCore::General::YSSProject::getCurrentProject()->setFocusedFile(
-			focusedNotTool ? focusedNotTool->getUri() : YSSCore::General::YSSURI());
+		if (RestoreFocusInProgress and RestoreFocusUri.isValid()) {
+			// 恢复尚未完成（上次聚焦的文件还在异步读取）：当前焦点可能还是空的或临时的，
+			// 不能拿它覆盖项目里记录的焦点文件。
+			YSSCore::General::YSSProject::getCurrentProject()->setFocusedFile(RestoreFocusUri);
+		}
+		else {
+			// FocusedFileNotTool 由构造时连接的非工具焦点信号持续同步，这里不再重复写入；
+			// 下面这条保持 FocusedFile 原有的保存语义。
+			YSSCore::Editor::FileEditWidget* focusedNotTool = YSSFSM->getCurrentFocusedFileEditWidgetNotTool();
+			YSSCore::General::YSSProject::getCurrentProject()->setFocusedFile(
+				focusedNotTool ? focusedNotTool->getUri() : YSSCore::General::YSSURI());
+		}
 		Visindigo::Utility::JsonConfig* config = VIApp->getMainPlugin()->getPluginConfig();
 		if (this->isMaximized()) {
 			config->setBool("Window.Editor.Maximized", true);
