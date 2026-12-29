@@ -418,6 +418,7 @@
 				"all": "Все подсказки"
 			},
 			"suggestion":{
+				"inlineCompletion": "Предложение встроенного дополнения",
 				"inlineEdit": "Предложение замены строки",
 				"pureAdd": "Предложение добавления содержимого",
 				"multiLineEdit": "Предложение вставки нескольких строк",
@@ -932,6 +933,18 @@
 					"tabProviders": "Model Providers",
 					"tabPipeline": "Prompt Pipeline",
 					"tabRoles": "Preset Personas & Routing",
+					"inlineCompletion": {
+						"title": "Inline Completion",
+						"description": "Request a model completion at the cursor from the current file context while typing in the editor.",
+						"enabled": "Enable inline completion",
+						"hint": "When enabled, suggestions are requested automatically after a short pause. Tab or Enter accepts, Esc rejects, and typing anything else dismisses the suggestion. At least one model must be configured first.",
+						"model": "Completion model",
+						"modelDefault": "Follow the lead agent model",
+						"debounce": "Trigger delay",
+						"maxTokens": "Max output tokens",
+						"contextLines": "Context lines"
+					},
+					"tabInlineCompletion": "Inline Completion",
 					"tabPersonas": "Персоны и инструкции"
 				},
 				"skillDialog": {

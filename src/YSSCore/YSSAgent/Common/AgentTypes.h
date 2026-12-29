@@ -67,6 +67,11 @@ namespace YSSCore::YSSAgent {
 		qint64& getReasoningTokens();
 		qint64 getReasoningTokens() const;
 		void setReasoningTokens(qint64 reasoningTokens);
+		qint64& getCachedInputTokens();
+		qint64 getCachedInputTokens() const;
+		void setCachedInputTokens(qint64 cachedInputTokens);
+		bool isCacheHitReported() const;
+		void setCacheHitReported(bool cacheHitReported);
 	public:
 		void add(const TokenUsage& other);
 	private:

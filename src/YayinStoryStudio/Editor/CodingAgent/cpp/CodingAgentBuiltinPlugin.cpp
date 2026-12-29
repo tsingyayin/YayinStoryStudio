@@ -12,6 +12,7 @@
 */
 #include "Editor/CodingAgent/CodingAgentBuiltinPlugin.h"
 #include "Editor/CodingAgent/CodingAgentPage.h"
+#include "Editor/CodingAgent/InlineCompletionController.h"
 #include <Editor/FileServer.h>
 #include <General/YSSProject.h>
 #include <QtCore/qdir.h>
@@ -68,6 +69,7 @@ namespace YSS::Editor {
 		QDir().mkpath(getPluginFolder().absolutePath());
 		Host->initialize(getPluginFolder().absolutePath());
 		registerFileServer(new CodingAgentVirtualFileServer(this));
+		InlineCompletion = new InlineCompletionController(Host, this);
 	}
 
 	void CodingAgentBuiltinPlugin::onProjectOpen(YSSCore::General::YSSProject* project) {

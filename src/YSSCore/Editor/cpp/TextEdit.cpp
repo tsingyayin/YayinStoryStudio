@@ -15,6 +15,7 @@
 #include "Editor/ColorThemeProvider.h"
 #include "Editor/HoverInfoProvider.h"
 #include "Editor/InlayHintHoverWidget.h"
+#include "Editor/InlineCompletionContextProvider.h"
 #include "Editor/LangServer.h"
 #include "Editor/LangServerManager.h"
 #include "Editor/private/HoverInfoProvider_p.h"
@@ -557,6 +558,22 @@ namespace YSSCore::Editor {
 	}
 
 	/*!
+		\since YSS 0.19.0
+		\a position 插入位置的文档绝对位置（与 QTextCursor::position() 一致）。
+		\a completion 要插入的补全文本，可以包含换行符。
+
+		在指定位置进入内联补全的待抉择状态：编辑器在右侧浮窗展示完整补全内容，
+		光标位于行尾时还会把首行画成幽灵文本。Tab 或 Enter 接受，Esc 拒绝，
+		输入其他字符或点击正文则视为放弃。
+
+		接受时编辑器会在 \a position 处一次性插入 \a completion，
+		然后发出 inlineCompletionAccepted；放弃时发出 inlineCompletionRejected。
+	*/
+	void TextEdit::showInlineCompletion(qint32 position, const QString& completion) {
+		d->showInlineCompletionSuggestion(position, completion);
+	}
+
+	/*!
 		\since YSS 0.18.0
 
 		主动退出待抉择状态，不发出被拒绝的信号。用户自己放弃时编辑器会发信号，调用方自己收起时用这个。
@@ -753,6 +770,14 @@ namespace YSSCore::Editor {
 	}
 
 	/*!
+		\since YSS 0.19.0
+		return 当前 Tab 补全弹窗是否正在显示。
+	*/
+	bool TextEdit::isTabCompleterVisible() const {
+		return d->TabCompleterWidget != nullptr && d->TabCompleterWidget->isVisible();
+	}
+
+	/*!
 		\since YSS 0.16.0
 		\a readOnly 设置TextEdit是否为只读模式。
 	*/
@@ -776,6 +801,14 @@ namespace YSSCore::Editor {
 	*/
 	SyntaxHighlighter* TextEdit::getSyntaxHighlighter() const {
 		return d->Highlighter;
+	}
+
+	/*!
+		\since YSS 0.19.0
+		return 当前由语言服务器为本文档创建的内联补全上下文提供者；未提供时返回 nullptr。
+	*/
+	InlineCompletionContextProvider* TextEdit::getInlineCompletionContextProvider() const {
+		return d->InlineCompletionContextProvider;
 	}
 
 	/*!
@@ -870,6 +903,11 @@ namespace YSSCore::Editor {
 			d->TabCompleter->deleteLater();
 			d->TabCompleter = nullptr;
 		}
+		if (d->InlineCompletionContextProvider) {
+			d->InlineCompletionContextProvider->setParent(nullptr);
+			d->InlineCompletionContextProvider->deleteLater();
+			d->InlineCompletionContextProvider = nullptr;
+		}
 		if (d->Highlighter) {
 			d->Highlighter->setDocument(nullptr);
 			d->Highlighter->setParent(nullptr);
@@ -913,6 +951,7 @@ namespace YSSCore::Editor {
 			}
 			d->TabCompleter = d->LangServer->createTabCompleter(this);
 			d->HoverInfoProvider = d->LangServer->createHoverInfoProvider(this);
+			d->InlineCompletionContextProvider = d->LangServer->createInlineCompletionContextProvider(this);
 		}
 		else {
 			yInfoF << "No Language server found for extension:" << ext;

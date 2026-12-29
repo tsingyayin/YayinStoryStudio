@@ -419,6 +419,7 @@
 				"all": "全部提示"
 			},
 			"suggestion":{
+				"inlineCompletion": "内联补全建议",
 				"inlineEdit": "替换整行建议",
 				"pureAdd": "追加内容建议",
 				"multiLineEdit": "多行插入建议",
@@ -933,6 +934,18 @@
 					"tabProviders": "模型提供商",
 					"tabPipeline": "提示词管线",
 					"tabRoles": "人格预设与路由",
+					"inlineCompletion": {
+						"title": "内联补全",
+						"description": "在编辑器中输入代码时，根据当前文件上下文请求模型补全光标处的内容。",
+						"enabled": "启用内联补全",
+						"hint": "开启后，停止输入片刻会自动请求建议；Tab 或 Enter 接受，Esc 拒绝，继续输入即放弃。需要先配置至少一个模型。",
+						"model": "补全模型",
+						"modelDefault": "（跟随主代理模型）",
+						"debounce": "触发延迟",
+						"maxTokens": "最大输出 Token",
+						"contextLines": "上下文行数"
+					},
+					"tabInlineCompletion": "内联补全",
 					"tabPersonas": "角色与指令"
 				},
 				"skillDialog": {

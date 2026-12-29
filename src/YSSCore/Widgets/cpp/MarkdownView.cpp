@@ -13,6 +13,7 @@
 #include "Widgets/MarkdownView.h"
 #include <QtCore/qcoreapplication.h>
 #include <QtCore/qlist.h>
+#include <QtCore/qmap.h>
 #include <QtCore/qmath.h>
 #include <QtCore/qregularexpression.h>
 #include <QtCore/qstringlist.h>
@@ -37,6 +38,8 @@
 #include <QtWidgets/qplaintextedit.h>
 #include <QtWidgets/qscrollbar.h>
 #include <QtWidgets/qsizePolicy.h>
+#include <QtWidgets/qstyle.h>
+#include <QtWidgets/qstyleoption.h>
 #include <QtWidgets/qtoolbutton.h>
 
 namespace {
@@ -162,6 +165,158 @@ namespace {
 		return lower.startsWith(QStringLiteral("http://"))
 			|| lower.startsWith(QStringLiteral("https://"))
 			|| lower.startsWith(QStringLiteral("mailto:"));
+	}
+
+	struct HtmlTagInfo {
+		QString Name;
+		bool Closing = false;
+		bool SelfClosing = false;
+		QMap<QString, QString> Attributes;
+	};
+
+	bool parseHtmlTag(const QString& content, HtmlTagInfo& tag) {
+		const QString trimmed = content.trimmed();
+		if (trimmed.isEmpty()) {
+			return false;
+		}
+		tag = HtmlTagInfo();
+		int i = 0;
+		if (trimmed.at(i) == QLatin1Char('/')) {
+			tag.Closing = true;
+			++i;
+		}
+		while (i < trimmed.size() && trimmed.at(i).isSpace()) {
+			++i;
+		}
+		const int nameStart = i;
+		while (i < trimmed.size() && (trimmed.at(i).isLetterOrNumber() || trimmed.at(i) == QLatin1Char('-'))) {
+			++i;
+		}
+		if (i == nameStart) {
+			return false;
+		}
+		tag.Name = trimmed.mid(nameStart, i - nameStart).toLower();
+		if (tag.Closing) {
+			return trimmed.mid(i).trimmed().isEmpty();
+		}
+		while (i < trimmed.size()) {
+			while (i < trimmed.size() && trimmed.at(i).isSpace()) {
+				++i;
+			}
+			if (i >= trimmed.size()) {
+				break;
+			}
+			if (trimmed.at(i) == QLatin1Char('/')) {
+				tag.SelfClosing = true;
+				++i;
+				continue;
+			}
+			const int attrStart = i;
+			while (i < trimmed.size() && !trimmed.at(i).isSpace() && trimmed.at(i) != QLatin1Char('=')
+				&& trimmed.at(i) != QLatin1Char('/')) {
+				++i;
+			}
+			if (i == attrStart) {
+				++i;
+				continue;
+			}
+			const QString key = trimmed.mid(attrStart, i - attrStart).toLower();
+			while (i < trimmed.size() && trimmed.at(i).isSpace()) {
+				++i;
+			}
+			QString value;
+			if (i < trimmed.size() && trimmed.at(i) == QLatin1Char('=')) {
+				++i;
+				while (i < trimmed.size() && trimmed.at(i).isSpace()) {
+					++i;
+				}
+				if (i < trimmed.size() && (trimmed.at(i) == QLatin1Char('"') || trimmed.at(i) == QLatin1Char('\''))) {
+					const QChar quote = trimmed.at(i++);
+					const int valueStart = i;
+					while (i < trimmed.size() && trimmed.at(i) != quote) {
+						++i;
+					}
+					value = trimmed.mid(valueStart, i - valueStart);
+					if (i < trimmed.size()) {
+						++i;
+					}
+				}
+				else {
+					const int valueStart = i;
+					while (i < trimmed.size() && !trimmed.at(i).isSpace()) {
+						++i;
+					}
+					value = trimmed.mid(valueStart, i - valueStart);
+				}
+			}
+			tag.Attributes.insert(key, value);
+		}
+		return true;
+	}
+
+	bool isSupportedInlineHtmlTag(const QString& name) {
+		static const QStringList tags = { QStringLiteral("font"), QStringLiteral("span"), QStringLiteral("b"),
+			QStringLiteral("strong"), QStringLiteral("i"), QStringLiteral("em"), QStringLiteral("s"),
+			QStringLiteral("del"), QStringLiteral("strike"), QStringLiteral("code"), QStringLiteral("a"),
+			QStringLiteral("br") };
+		return tags.contains(name);
+	}
+
+	QString htmlTagColor(const HtmlTagInfo& tag) {
+		QString raw;
+		if (tag.Name == QStringLiteral("font")) {
+			raw = tag.Attributes.value(QStringLiteral("color")).trimmed();
+		}
+		else if (tag.Name == QStringLiteral("span")) {
+			const QString style = tag.Attributes.value(QStringLiteral("style"));
+			for (const QString& part : style.split(QLatin1Char(';'))) {
+				const int colon = part.indexOf(QLatin1Char(':'));
+				if (colon <= 0 || part.left(colon).trimmed().compare(QStringLiteral("color"), Qt::CaseInsensitive) != 0) {
+					continue;
+				}
+				raw = part.mid(colon + 1).trimmed();
+				if (raw.endsWith(QStringLiteral("!important"), Qt::CaseInsensitive)) {
+					raw.chop(10);
+				}
+				break;
+			}
+		}
+		if (raw.isEmpty()) {
+			return QString();
+		}
+		const QColor color(raw.trimmed());
+		return color.isValid() ? color.name() : QString();
+	}
+
+	bool findMatchingHtmlClose(const QString& text, int from, const QString& name, int& closeStart, int& closeEnd) {
+		int depth = 1;
+		int position = from;
+		while (position < text.size()) {
+			const int less = text.indexOf(QLatin1Char('<'), position);
+			if (less < 0) {
+				return false;
+			}
+			const int greater = text.indexOf(QLatin1Char('>'), less + 1);
+			if (greater < 0) {
+				return false;
+			}
+			HtmlTagInfo tag;
+			if (parseHtmlTag(text.mid(less + 1, greater - less - 1), tag) && tag.Name == name) {
+				if (tag.Closing) {
+					--depth;
+					if (depth == 0) {
+						closeStart = less;
+						closeEnd = greater + 1;
+						return true;
+					}
+				}
+				else if (!tag.SelfClosing) {
+					++depth;
+				}
+			}
+			position = greater + 1;
+		}
+		return false;
 	}
 
 	class InlineRenderer {
@@ -347,6 +502,59 @@ namespace {
 				if (ch == QLatin1Char('<')) {
 					const int close = text.indexOf(QLatin1Char('>'), i + 1);
 					if (close > i + 1) {
+						HtmlTagInfo tag;
+						if (parseHtmlTag(text.mid(i + 1, close - i - 1), tag)
+							&& isSupportedInlineHtmlTag(tag.Name) && !tag.Closing) {
+							if (tag.Name == QStringLiteral("br")) {
+								output += QStringLiteral("<br/>");
+								i = close + 1;
+								continue;
+							}
+							int closeStart = -1;
+							int closeEnd = -1;
+							if (findMatchingHtmlClose(text, close + 1, tag.Name, closeStart, closeEnd)) {
+								const QString inner = text.mid(close + 1, closeStart - (close + 1));
+								QStringList openTags;
+								QStringList closeTags;
+								auto addWrapper = [&openTags, &closeTags](const QString& open, const QString& shut) {
+									openTags.append(open);
+									closeTags.prepend(shut);
+								};
+								if (tag.Name == QStringLiteral("b") || tag.Name == QStringLiteral("strong")) {
+									addWrapper(QStringLiteral("<b>"), QStringLiteral("</b>"));
+								}
+								else if (tag.Name == QStringLiteral("i") || tag.Name == QStringLiteral("em")) {
+									addWrapper(QStringLiteral("<i>"), QStringLiteral("</i>"));
+								}
+								else if (tag.Name == QStringLiteral("s") || tag.Name == QStringLiteral("del")
+									|| tag.Name == QStringLiteral("strike")) {
+									addWrapper(QStringLiteral("<s>"), QStringLiteral("</s>"));
+								}
+								else if (tag.Name == QStringLiteral("code")) {
+									addWrapper(QStringLiteral("<span style=\"font-family:monospace; background-color:%1; color:%2;\">")
+										.arg(Style.InlineCodeBackground.name(), Style.InlineCodeForeground.name()), QStringLiteral("</span>"));
+								}
+								else if (tag.Name == QStringLiteral("a")) {
+									const QString href = tag.Attributes.value(QStringLiteral("href")).trimmed();
+									if (isSafeLinkUrl(href)) {
+										addWrapper(QStringLiteral("<a href=\"%1\">").arg(href.toHtmlEscaped()), QStringLiteral("</a>"));
+									}
+								}
+								const QString color = htmlTagColor(tag);
+								if (!color.isEmpty()) {
+									addWrapper(QStringLiteral("<span style=\"color:%1;\">").arg(color), QStringLiteral("</span>"));
+								}
+								for (const QString& openTag : openTags) {
+									output += openTag;
+								}
+								renderRange(inner, output, depth + 1);
+								for (const QString& closeTag : closeTags) {
+									output += closeTag;
+								}
+								i = closeEnd;
+								continue;
+							}
+						}
 						const QString candidate = text.mid(i + 1, close - i - 1).trimmed();
 						if (isSafeLinkUrl(candidate)) {
 							output += QStringLiteral("<a href=\"%1\">%2</a>")
@@ -942,11 +1150,12 @@ namespace {
 		bool Strike = false;
 		bool Code = false;
 		QString Link;
+		QString Color;
 	};
 
 	bool sameInlineStyle(const InlineRun& left, const InlineRun& right) {
 		return left.Bold == right.Bold && left.Italic == right.Italic && left.Strike == right.Strike
-			&& left.Code == right.Code && left.Link == right.Link;
+			&& left.Code == right.Code && left.Link == right.Link && left.Color == right.Color;
 	}
 
 	void appendInlineRun(QList<InlineRun>& runs, InlineRun run) {
@@ -961,7 +1170,7 @@ namespace {
 	}
 
 	void appendInlineRun(QList<InlineRun>& runs, const QString& text, bool bold, bool italic,
-		bool strike, bool code, const QString& link) {
+		bool strike, bool code, const QString& link, const QString& color = QString()) {
 		InlineRun run;
 		run.Text = text;
 		run.Bold = bold;
@@ -969,6 +1178,7 @@ namespace {
 		run.Strike = strike;
 		run.Code = code;
 		run.Link = link;
+		run.Color = color;
 		appendInlineRun(runs, run);
 	}
 
@@ -1148,6 +1358,53 @@ namespace {
 				if (ch == QLatin1Char('<')) {
 					const int close = text.indexOf(QLatin1Char('>'), i + 1);
 					if (close > i + 1) {
+						HtmlTagInfo tag;
+						if (parseHtmlTag(text.mid(i + 1, close - i - 1), tag)
+							&& isSupportedInlineHtmlTag(tag.Name) && !tag.Closing) {
+							if (tag.Name == QStringLiteral("br")) {
+								appendInlineRun(runs, QStringLiteral("\n"), false, false, false, false, QString());
+								i = close + 1;
+								continue;
+							}
+							if (tag.SelfClosing) {
+								i = close + 1;
+								continue;
+							}
+							int closeStart = -1;
+							int closeEnd = -1;
+							if (findMatchingHtmlClose(text, close + 1, tag.Name, closeStart, closeEnd)) {
+								const QString inner = text.mid(close + 1, closeStart - (close + 1));
+								QList<InlineRun> innerRuns;
+								parseRange(inner, innerRuns, depth + 1);
+								const QString color = htmlTagColor(tag);
+								const QString href = tag.Name == QStringLiteral("a")
+									? tag.Attributes.value(QStringLiteral("href")).trimmed() : QString();
+								for (InlineRun& run : innerRuns) {
+									if (tag.Name == QStringLiteral("b") || tag.Name == QStringLiteral("strong")) {
+										run.Bold = true;
+									}
+									else if (tag.Name == QStringLiteral("i") || tag.Name == QStringLiteral("em")) {
+										run.Italic = true;
+									}
+									else if (tag.Name == QStringLiteral("s") || tag.Name == QStringLiteral("del")
+										|| tag.Name == QStringLiteral("strike")) {
+										run.Strike = true;
+									}
+									else if (tag.Name == QStringLiteral("code")) {
+										run.Code = true;
+									}
+									else if (tag.Name == QStringLiteral("a") && run.Link.isEmpty() && isSafeLinkUrl(href)) {
+										run.Link = href;
+									}
+									if (!color.isEmpty() && run.Color.isEmpty()) {
+										run.Color = color;
+									}
+									appendInlineRun(runs, run);
+								}
+								i = closeEnd;
+								continue;
+							}
+						}
 						const QString candidate = text.mid(i + 1, close - i - 1).trimmed();
 						if (isSafeLinkUrl(candidate)) {
 							appendInlineRun(runs, candidate, false, false, false, false, candidate);
@@ -1491,8 +1748,19 @@ namespace {
 			if (!run.Link.isEmpty()) {
 				font.setUnderline(true);
 			}
-			const QColor color = !run.Link.isEmpty() ? Style.Link
-				: (run.Bold ? Style.StrongText : TextColor);
+			QColor color = TextColor;
+			if (run.Bold) {
+				color = Style.StrongText;
+			}
+			if (!run.Link.isEmpty()) {
+				color = Style.Link;
+			}
+			if (!run.Color.isEmpty()) {
+				const QColor custom(run.Color);
+				if (custom.isValid()) {
+					color = custom;
+				}
+			}
 			const QString& text = run.Text;
 			qsizetype position = 0;
 			while (position < text.size()) {
@@ -1807,6 +2075,30 @@ namespace {
 	}
 }
 
+namespace {
+	class MarkdownFrameOverlay : public QWidget {
+	public:
+		explicit MarkdownFrameOverlay(QWidget* parent) : QWidget(parent) {
+			setAttribute(Qt::WA_TransparentForMouseEvents);
+			setAttribute(Qt::WA_NoSystemBackground);
+			setAttribute(Qt::WA_TranslucentBackground);
+			setFocusPolicy(Qt::NoFocus);
+		}
+	protected:
+		void paintEvent(QPaintEvent*) override {
+			QPainter painter(this);
+			QStyleOptionFrame option;
+			option.initFrom(parentWidget());
+			option.rect = rect();
+			option.frameShape = QFrame::StyledPanel;
+			option.lineWidth = 1;
+			option.midLineWidth = 0;
+			option.features = QStyleOptionFrame::None;
+			style()->drawPrimitive(QStyle::PE_FrameLineEdit, &option, &painter, parentWidget());
+		}
+	};
+}
+
 namespace YSSCore::Widgets {
 	struct MarkdownView::Private {
 		QVBoxLayout* Layout = nullptr;
@@ -1869,6 +2161,19 @@ namespace YSSCore::Widgets {
 		setProperty("mdStepDimmed", dimmed);
 		if (d->HasRendered) {
 			rebuild();
+		}
+	}
+
+	void MarkdownView::setContentPadding(int padding) {
+		padding = qMax(0, padding);
+		const QMargins margins(padding, padding, padding, padding);
+		if (d->Layout->contentsMargins() == margins) {
+			return;
+		}
+		d->Layout->setContentsMargins(margins);
+		updateGeometry();
+		if (QWidget* parent = parentWidget()) {
+			parent->updateGeometry();
 		}
 	}
 
@@ -1967,9 +2272,17 @@ namespace YSSCore::Widgets {
 		setFrameShape(QFrame::NoFrame);
 		setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
 		setVerticalScrollBarPolicy(Qt::ScrollBarAsNeeded);
-		viewport()->setAutoFillBackground(false);
-		setStyleSheet(QStringLiteral("QScrollArea { background: transparent; border: none; }"));
-		setViewportMargins(8, 6, 8, 6);
+		// QScrollArea::setWidget 会把内容控件强制设为自动填充背景，这里改回透明；
+		// 由视口按调色板 Base 绘制底色，这样外部设置的半透明调色板（如液态玻璃的
+		// applyForegroundAlpha）才能和 QTextBrowser 一样生效。不要用样式表，
+		// 样式表会冻结控件调色板，使之后父控件传播下来的透明度失效。
+		View->setAutoFillBackground(false);
+		viewport()->setAutoFillBackground(true);
+		viewport()->setBackgroundRole(QPalette::Base);
+		View->setContentPadding(5);
+		FrameOverlay = new MarkdownFrameOverlay(this);
+		FrameOverlay->setGeometry(rect());
+		FrameOverlay->raise();
 	}
 
 	MarkdownBrowser::~MarkdownBrowser() = default;
@@ -1997,6 +2310,10 @@ namespace YSSCore::Widgets {
 			if (View->minimumWidth() != width || View->maximumWidth() != width) {
 				View->setFixedWidth(width);
 			}
+		}
+		if (FrameOverlay != nullptr) {
+			FrameOverlay->setGeometry(rect());
+			FrameOverlay->raise();
 		}
 	}
 }

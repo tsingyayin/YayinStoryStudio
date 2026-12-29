@@ -139,6 +139,7 @@
     <ClCompile Include="Editor\cpp\InlayHintHoverWidget.cpp" />
     <ClCompile Include="Editor\cpp\InlayHintManager.cpp" />
     <ClCompile Include="Editor\cpp\InlayHintProvider.cpp" />
+    <ClCompile Include="Editor\cpp\InlineCompletionContextProvider.cpp" />
     <ClCompile Include="Editor\cpp\LangServer.cpp" />
     <ClCompile Include="Editor\cpp\LangServerManager.cpp" />
     <ClCompile Include="Editor\cpp\ProjectTemplateManager.cpp" />
@@ -175,6 +176,7 @@
     <ClCompile Include="YSSAgent\Common\cpp\ToolTypes.cpp" />
     <ClCompile Include="YSSAgent\Common\cpp\AgentEvents.cpp" />
     <ClCompile Include="YSSAgent\Execution\Models\cpp\ModelClient.cpp" />
+    <ClCompile Include="YSSAgent\Completion\cpp\InlineCompletion.cpp" />
     <ClCompile Include="YSSAgent\Execution\Workspace\cpp\Workspace.cpp" />
     <ClCompile Include="YSSAgent\Execution\Workspace\cpp\CommandRunner.cpp" />
     <ClCompile Include="YSSAgent\Execution\Mcp\cpp\McpClient.cpp" />
@@ -247,6 +249,7 @@
     <QtMoc Include="Editor\TabCompleterProvider.h" />
     <QtMoc Include="Editor\ProjectTemplateProvider.h" />
     <QtMoc Include="Editor\HoverInfoProvider.h" />
+    <QtMoc Include="Editor\InlineCompletionContextProvider.h" />
     <QtMoc Include="Editor\FileTemplateProvider.h" />
     <QtMoc Include="Editor\FileServerManager.h" />
     <QtMoc Include="Editor\FileServer.h" />
@@ -278,6 +281,7 @@
     <ClInclude Include="YSSAgent\Common\AgentEvents.h" />
     <ClInclude Include="YSSAgent\Execution\Models\ProtocolAdapter.h" />
     <ClInclude Include="YSSAgent\Execution\Models\ModelClient.h" />
+    <ClInclude Include="YSSAgent\Completion\InlineCompletion.h" />
     <ClInclude Include="YSSAgent\Execution\Workspace\Workspace.h" />
     <ClInclude Include="YSSAgent\Execution\Workspace\CommandRunner.h" />
     <ClInclude Include="YSSAgent\Execution\Mcp\McpClient.h" />

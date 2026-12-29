@@ -153,6 +153,7 @@
     <ClCompile Include="Editor\CodingAgent\cpp\CodingAgentPage.cpp" />
     <ClCompile Include="Editor\CodingAgent\cpp\CodingAgentTranscript.cpp" />
     <ClCompile Include="Editor\CodingAgent\cpp\CodingAgentSettingsPage.cpp" />
+    <ClCompile Include="Editor\CodingAgent\cpp\InlineCompletionController.cpp" />
     <ClCompile Include="Editor\MainEditor\cpp\MainWin.cpp" />
     <ClCompile Include="Editor\MainEditor\cpp\MainWinMenu.cpp" />
     <ClCompile Include="Editor\MainEditor\cpp\MessageCenter.cpp" />
@@ -226,6 +227,7 @@
     <ClInclude Include="Editor\MainEditor\FileTypeOpenWith.h" />
     <ClInclude Include="Editor\CodingAgent\CodingAgentTranscript.h" />
     <ClInclude Include="Editor\CodingAgent\CodingAgentSettingsPage.h" />
+    <QtMoc Include="Editor\CodingAgent\InlineCompletionController.h" />
     <ClInclude Include="Editor\MainEditor\BottomInfoWidget_p.h" />
     <QtMoc Include="Editor\MainEditor\PreferenceEditWidget.h" />
     <QtMoc Include="Editor\MainEditor\ProgramSettingsWidget.h" />

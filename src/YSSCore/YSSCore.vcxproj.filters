@@ -62,6 +62,9 @@
     <ClCompile Include="Editor\cpp\ProjectTemplateProvider.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="Editor\cpp\InlineCompletionContextProvider.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="Editor\cpp\TabCompleterProvider.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -306,6 +309,9 @@
     <QtMoc Include="Editor\HoverInfoProvider.h">
       <Filter>Header Files</Filter>
     </QtMoc>
+    <QtMoc Include="Editor\InlineCompletionContextProvider.h">
+      <Filter>Header Files</Filter>
+    </QtMoc>
     <QtMoc Include="Editor\ProjectTemplateProvider.h">
       <Filter>Header Files</Filter>
     </QtMoc>
@@ -361,6 +367,9 @@
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="YSSAgent\Execution\Models\cpp\ModelClient.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="YSSAgent\Completion\cpp\InlineCompletion.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="YSSAgent\Execution\Workspace\cpp\Workspace.cpp">
@@ -451,6 +460,9 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="YSSAgent\Execution\Models\ModelClient.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="YSSAgent\Completion\InlineCompletion.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="YSSAgent\Execution\Workspace\Workspace.h">

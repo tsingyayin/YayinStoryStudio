@@ -418,6 +418,7 @@
 				"all": "全部提示"
 			},
 			"suggestion":{
+				"inlineCompletion": "內聯補全建議",
 				"inlineEdit": "取代整行建議",
 				"pureAdd": "附加內容建議",
 				"multiLineEdit": "多行插入建議",
@@ -932,6 +933,18 @@
 					"tabProviders": "模型供應商",
 					"tabPipeline": "提示詞管線",
 					"tabRoles": "人格預設與路由",
+					"inlineCompletion": {
+						"title": "內聯補全",
+						"description": "在編輯器中輸入程式碼時，根據目前檔案上下文請求模型補全游標處的內容。",
+						"enabled": "啟用內聯補全",
+						"hint": "開啟後，停止輸入片刻會自動請求建議；Tab 或 Enter 接受，Esc 拒絕，繼續輸入即放棄。需要先設定至少一個模型。",
+						"model": "補全模型",
+						"modelDefault": "（跟隨主代理模型）",
+						"debounce": "觸發延遲",
+						"maxTokens": "最大輸出 Token",
+						"contextLines": "上下文行數"
+					},
+					"tabInlineCompletion": "內聯補全",
 					"tabPersonas": "角色與指令"
 				},
 				"skillDialog": {

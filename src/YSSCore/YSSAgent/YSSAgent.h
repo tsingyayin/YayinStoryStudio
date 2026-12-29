@@ -19,6 +19,7 @@
 #include "YSSAgent/Common/ContextTypes.h"
 #include "YSSAgent/Common/AgentEvents.h"
 #include "YSSAgent/Execution/Models/ModelClient.h"
+#include "YSSAgent/Completion/InlineCompletion.h"
 #include "YSSAgent/Execution/Workspace/Workspace.h"
 #include "YSSAgent/Execution/Workspace/CommandRunner.h"
 #include "YSSAgent/Execution/Mcp/McpClient.h"

@@ -21,6 +21,8 @@ namespace YSSCore::YSSAgent {
 		qint64 OutputTokens = 0;
 		qint64 TotalTokens = 0;
 		qint64 ReasoningTokens = 0;
+		qint64 CachedInputTokens = 0;
+		bool CacheHitReported = false;
 	};
 
 	class AgentErrorPrivate {
@@ -319,17 +321,71 @@ namespace YSSCore::YSSAgent {
 	/*!
 		\since YSS 0.19.0
 
+		获取命中缓存的输入 Token 数。
+	*/
+	qint64& TokenUsage::getCachedInputTokens() {
+		return d->CachedInputTokens;
+	}
+
+	/*!
+		\since YSS 0.19.0
+
+		获取命中缓存的输入 Token 数。
+	*/
+	qint64 TokenUsage::getCachedInputTokens() const {
+		return d->CachedInputTokens;
+	}
+
+	/*!
+		\since YSS 0.19.0
+
+		设置命中缓存的输入 Token 数。
+	*/
+	void TokenUsage::setCachedInputTokens(qint64 cachedInputTokens) {
+		d->CachedInputTokens = cachedInputTokens;
+	}
+
+	/*!
+		\since YSS 0.19.0
+
+		返回服务端是否提供了缓存命中统计。
+	*/
+	bool TokenUsage::isCacheHitReported() const {
+		return d->CacheHitReported;
+	}
+
+	/*!
+		\since YSS 0.19.0
+
+		设置服务端是否提供了缓存命中统计。
+	*/
+	void TokenUsage::setCacheHitReported(bool cacheHitReported) {
+		d->CacheHitReported = cacheHitReported;
+	}
+
+	/*!
+		\since YSS 0.19.0
+
 		将 \a other 的用量累加到当前对象；若 \a other 未提供总 Token 数，则按输入与输出之和累计。
 	*/
 	void TokenUsage::add(const TokenUsage& other) {
+		const bool hadUsage = d->InputTokens != 0 || d->OutputTokens != 0 || d->TotalTokens != 0
+			|| d->ReasoningTokens != 0 || d->CachedInputTokens != 0;
 		d->InputTokens += other.getInputTokens();
 		d->OutputTokens += other.getOutputTokens();
 		d->ReasoningTokens += other.getReasoningTokens();
+		d->CachedInputTokens += other.getCachedInputTokens();
 		if (other.getTotalTokens() > 0) {
 			d->TotalTokens += other.getTotalTokens();
 		}
 		else {
 			d->TotalTokens += other.getInputTokens() + other.getOutputTokens();
+		}
+		if (!hadUsage) {
+			d->CacheHitReported = other.isCacheHitReported();
+		}
+		else {
+			d->CacheHitReported = d->CacheHitReported && other.isCacheHitReported();
 		}
 	}
 

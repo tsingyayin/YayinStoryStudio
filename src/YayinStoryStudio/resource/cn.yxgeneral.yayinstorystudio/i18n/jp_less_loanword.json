@@ -418,6 +418,7 @@
 				"all": "すべての候補"
 			},
 			"suggestion":{
+				"inlineCompletion": "インライン補完の提案",
 				"inlineEdit": "行全体の置換の提案",
 				"pureAdd": "内容追加の提案",
 				"multiLineEdit": "複数行挿入の提案",
@@ -932,6 +933,18 @@
 					"tabProviders": "Model Providers",
 					"tabPipeline": "Prompt Pipeline",
 					"tabRoles": "Preset Personas & Routing",
+					"inlineCompletion": {
+						"title": "Inline Completion",
+						"description": "Request a model completion at the cursor from the current file context while typing in the editor.",
+						"enabled": "Enable inline completion",
+						"hint": "When enabled, suggestions are requested automatically after a short pause. Tab or Enter accepts, Esc rejects, and typing anything else dismisses the suggestion. At least one model must be configured first.",
+						"model": "Completion model",
+						"modelDefault": "Follow the lead agent model",
+						"debounce": "Trigger delay",
+						"maxTokens": "Max output tokens",
+						"contextLines": "Context lines"
+					},
+					"tabInlineCompletion": "Inline Completion",
 					"tabPersonas": "人格と指示"
 				},
 				"skillDialog": {

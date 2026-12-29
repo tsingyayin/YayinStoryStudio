@@ -25,6 +25,7 @@ namespace YSSCore::Editor {
 	class LangServer;
 	class InlayHint;
 	class InlayHintHoverWidget;
+	class InlineCompletionContextProvider;
 }
 class QVBoxLayout;
 class QComboBox;
@@ -54,9 +55,10 @@ namespace YSSCore::__Private__ {
 		\li Inline 行内建议：只作用于目标行，不增加行。pureAdd 时把文字追加到行尾，否则替换整行。
 		\li Block 多行建议：在目标行之前插入若干行，因此需要在行间画出插入位置指示。
 		\li Remove 行删除建议：删除从目标行开始的若干行，在要删除的行上叠一层半透明红底。
+		\li InlineCompletion 内联补全建议：在任意光标位置插入一段文字，行尾位置会把首行绘制成幽灵文本。
 		\endlist
 	*/
-	enum class SuggestionKind { None = 0, Inline, Block, Remove };
+	enum class SuggestionKind { None = 0, Inline, Block, Remove, InlineCompletion };
 }
 // Main Implementation
 namespace YSSCore::__Private__ {
@@ -188,6 +190,7 @@ namespace YSSCore::__Private__ {
 		void paintInlayHint(QPainter& painter, const QRectF& gapRect, const YSSCore::Editor::InlayHint& hint) const;
 		void paintSuggestionIndicator(QPainter& painter, const QRect& clipRect);
 		void paintPureAddSuggestion(QPainter& painter, const QRect& clipRect);
+		void paintInlineCompletionSuggestion(QPainter& painter, const QRect& clipRect);
 		void paintRemoveSuggestion(QPainter& painter, const QRect& clipRect);
 		bool visibleLines(qint32& firstLine, qint32& lastLine, const QRect& clipRect) const;
 	};
@@ -268,6 +271,7 @@ namespace YSSCore::__Private__ {
 		YSSCore::Editor::TabCompleterProvider* TabCompleter = nullptr;
 		YSSCore::__Private__::TabCompleterWidget* TabCompleterWidget = nullptr;
 		YSSCore::Editor::HoverInfoProvider* HoverInfoProvider = nullptr;
+		YSSCore::Editor::InlineCompletionContextProvider* InlineCompletionContextProvider = nullptr;
 		YSSCore::__Private__::HoverInfoWidget* HoverInfoWidget = nullptr;
 		// 图片内联提示的悬停浮窗按 Provider 模块ID缓存，所有权归当前 TextEdit。
 		QMap<QString, YSSCore::Editor::InlayHintHoverWidget*> InlayHintHoverWidgets;
@@ -283,6 +287,7 @@ namespace YSSCore::__Private__ {
 		// SgtItems 中每一项都是一条建议，行内建议只有一行，多行建议有多行；删除建议没有候选内容。
 		SuggestionKind SgtKind = SuggestionKind::None;
 		qint32 SgtLine = -1;
+		qint32 SgtPosition = -1;
 		QList<QStringList> SgtItems;
 		qint32 SgtIndex = 0;
 		qint32 SgtRemoveSize = 0;
@@ -349,6 +354,7 @@ namespace YSSCore::__Private__ {
 		bool findInlayHintAt(const QPoint& viewportPos, qint32& lineNumber, qint32& column, QString& multi) const;
 		void showSuggestion(SuggestionKind kind, qint32 line, const QList<QStringList>& items, bool pureAdd = false);
 		void showRemoveSuggestion(qint32 from, qint32 size);
+		void showInlineCompletionSuggestion(qint32 position, const QString& completion);
 		void dismissSuggestion(bool notifyRejected);
 		void acceptSuggestion();
 		void cycleSuggestion(qint32 delta);

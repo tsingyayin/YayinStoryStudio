@@ -103,6 +103,21 @@ namespace YSSCore::YSSAgent {
 		qint32& getMaxToolResultChars();
 		qint32 getMaxToolResultChars() const;
 		void setMaxToolResultChars(qint32 maxToolResultChars);
+		bool& isInlineCompletionEnabled();
+		bool isInlineCompletionEnabled() const;
+		void setInlineCompletionEnabled(bool inlineCompletionEnabled);
+		QString& getInlineCompletionModelId();
+		const QString& getInlineCompletionModelId() const;
+		void setInlineCompletionModelId(const QString& inlineCompletionModelId);
+		qint32& getInlineCompletionDebounceMs();
+		qint32 getInlineCompletionDebounceMs() const;
+		void setInlineCompletionDebounceMs(qint32 inlineCompletionDebounceMs);
+		qint32& getInlineCompletionMaxTokens();
+		qint32 getInlineCompletionMaxTokens() const;
+		void setInlineCompletionMaxTokens(qint32 inlineCompletionMaxTokens);
+		qint32& getInlineCompletionContextLines();
+		qint32 getInlineCompletionContextLines() const;
+		void setInlineCompletionContextLines(qint32 inlineCompletionContextLines);
 	public:
 		static CodingAgentSettings defaults();
 		static CodingAgentSettings fromJson(const QJsonObject& object);

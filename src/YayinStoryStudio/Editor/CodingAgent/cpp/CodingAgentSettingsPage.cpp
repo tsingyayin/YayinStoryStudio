@@ -1280,6 +1280,8 @@ namespace YSS::Editor {
 			VITRL("YSS::editor.codingAgent.settings.tabRoles"));
 		SettingsTabs->addTab(makeSettingsPage({ buildWorkspaceCard(), buildRuntimeCard() }),
 			VITRL("YSS::editor.codingAgent.settings.tabWorkspace"));
+		SettingsTabs->addTab(makeSettingsPage({ buildInlineCompletionCard() }),
+			VITRL("YSS::editor.codingAgent.settings.tabInlineCompletion"));
 		SettingsTabs->addTab(makeSettingsPage({ buildToolsCard(), buildMcpCard(), buildSkillCard() }),
 			VITRL("YSS::editor.codingAgent.settings.tabTools"));
 		root->addWidget(SettingsTabs, 1);
@@ -1498,6 +1500,55 @@ namespace YSS::Editor {
 			markDirty();
 		});
 		for (QSpinBox* spin : { MaxStepsSpin, MaxToolCallsSpin, MaxDepthSpin, KeepRecentSpin, MaxToolCharsSpin }) {
+			QObject::connect(spin, &QSpinBox::valueChanged, this, [this](int) { markDirty(); });
+		}
+		return card;
+	}
+
+	QWidget* CodingAgentSettingsPage::buildInlineCompletionCard() {
+		QVBoxLayout* layout = nullptr;
+		QFrame* card = makeCard(VITRL("YSS::editor.codingAgent.settings.inlineCompletion.title"),
+			VITRL("YSS::editor.codingAgent.settings.inlineCompletion.description"), &layout);
+		InlineCompletionCheck = new QCheckBox(VITRL("YSS::editor.codingAgent.settings.inlineCompletion.enabled"), card);
+		InlineCompletionCheck->setObjectName(QStringLiteral("agentCheckBox"));
+		layout->addWidget(InlineCompletionCheck);
+		auto* hint = new QLabel(VITRL("YSS::editor.codingAgent.settings.inlineCompletion.hint"), card);
+		hint->setObjectName(QStringLiteral("agentFieldHint"));
+		hint->setWordWrap(true);
+		layout->addWidget(hint);
+
+		auto* grid = new QGridLayout();
+		grid->setHorizontalSpacing(12);
+		grid->setVerticalSpacing(8);
+		InlineCompletionModelCombo = new AgentComboBox(card);
+		InlineCompletionModelCombo->setObjectName(QStringLiteral("agentCombo"));
+		InlineCompletionDebounceSpin = new AgentSpinBox(card);
+		InlineCompletionDebounceSpin->setObjectName(QStringLiteral("agentSpinBox"));
+		InlineCompletionDebounceSpin->setRange(150, 5000);
+		InlineCompletionDebounceSpin->setSingleStep(50);
+		InlineCompletionDebounceSpin->setSuffix(QStringLiteral(" ms"));
+		InlineCompletionMaxTokensSpin = new AgentSpinBox(card);
+		InlineCompletionMaxTokensSpin->setObjectName(QStringLiteral("agentSpinBox"));
+		InlineCompletionMaxTokensSpin->setRange(16, 2048);
+		InlineCompletionMaxTokensSpin->setSingleStep(16);
+		InlineCompletionContextLinesSpin = new AgentSpinBox(card);
+		InlineCompletionContextLinesSpin->setObjectName(QStringLiteral("agentSpinBox"));
+		InlineCompletionContextLinesSpin->setRange(10, 1000);
+		InlineCompletionContextLinesSpin->setSingleStep(10);
+		grid->addWidget(makeFieldLabel(VITRL("YSS::editor.codingAgent.settings.inlineCompletion.model"), card), 0, 0);
+		grid->addWidget(InlineCompletionModelCombo, 0, 1);
+		grid->addWidget(makeFieldLabel(VITRL("YSS::editor.codingAgent.settings.inlineCompletion.debounce"), card), 1, 0);
+		grid->addWidget(InlineCompletionDebounceSpin, 1, 1);
+		grid->addWidget(makeFieldLabel(VITRL("YSS::editor.codingAgent.settings.inlineCompletion.maxTokens"), card), 2, 0);
+		grid->addWidget(InlineCompletionMaxTokensSpin, 2, 1);
+		grid->addWidget(makeFieldLabel(VITRL("YSS::editor.codingAgent.settings.inlineCompletion.contextLines"), card), 3, 0);
+		grid->addWidget(InlineCompletionContextLinesSpin, 3, 1);
+		grid->setColumnStretch(1, 1);
+		layout->addLayout(grid);
+
+		QObject::connect(InlineCompletionCheck, &QCheckBox::toggled, this, [this](bool) { markDirty(); });
+		QObject::connect(InlineCompletionModelCombo, &QComboBox::currentIndexChanged, this, [this](int) { markDirty(); });
+		for (QSpinBox* spin : { InlineCompletionDebounceSpin, InlineCompletionMaxTokensSpin, InlineCompletionContextLinesSpin }) {
 			QObject::connect(spin, &QSpinBox::valueChanged, this, [this](int) { markDirty(); });
 		}
 		return card;
@@ -1760,6 +1811,7 @@ namespace YSS::Editor {
 		Loading = true;
 		Draft = Host->getSettings();
 		refreshModelWidgets();
+		refreshInlineCompletionWidgets(Draft.getInlineCompletionModelId());
 		refreshPromptGroupWidgets();
 		refreshToolWidgets();
 		refreshMcpWidgets();
@@ -1788,6 +1840,16 @@ namespace YSS::Editor {
 			WorkspaceInstructionsEdit->setPlainText(Draft.getWorkspaceInstructions());
 			AuthorNoteEdit->setPlainText(Draft.getAuthorNote());
 		}
+		{
+			const QSignalBlocker b1(InlineCompletionCheck);
+			const QSignalBlocker b2(InlineCompletionDebounceSpin);
+			const QSignalBlocker b3(InlineCompletionMaxTokensSpin);
+			const QSignalBlocker b4(InlineCompletionContextLinesSpin);
+			InlineCompletionCheck->setChecked(Draft.isInlineCompletionEnabled());
+			InlineCompletionDebounceSpin->setValue(Draft.getInlineCompletionDebounceMs());
+			InlineCompletionMaxTokensSpin->setValue(Draft.getInlineCompletionMaxTokens());
+			InlineCompletionContextLinesSpin->setValue(Draft.getInlineCompletionContextLines());
+		}
 		updateAutoApproveHint();
 		updateResolvedWorkspaceLabel();
 		Loading = false;
@@ -1815,6 +1877,11 @@ namespace YSS::Editor {
 		}
 		Draft.getWorkspaceInstructions() = WorkspaceInstructionsEdit->toPlainText();
 		Draft.getAuthorNote() = AuthorNoteEdit->toPlainText();
+		Draft.isInlineCompletionEnabled() = InlineCompletionCheck->isChecked();
+		Draft.getInlineCompletionModelId() = InlineCompletionModelCombo->currentData().toString();
+		Draft.getInlineCompletionDebounceMs() = InlineCompletionDebounceSpin->value();
+		Draft.getInlineCompletionMaxTokens() = InlineCompletionMaxTokensSpin->value();
+		Draft.getInlineCompletionContextLines() = InlineCompletionContextLinesSpin->value();
 	}
 
 	QList<ModelBinding> CodingAgentSettingsPage::resolvedModels() const {
@@ -1872,7 +1939,31 @@ namespace YSS::Editor {
 		if (ModelList->currentItem() == nullptr && ModelList->count() > 0) {
 			ModelList->setCurrentRow(0);
 		}
+		if (!Loading) {
+			refreshInlineCompletionWidgets();
+		}
 		updateButtons();
+	}
+
+	void CodingAgentSettingsPage::refreshInlineCompletionWidgets(const QString& selectedId) {
+		if (InlineCompletionModelCombo == nullptr) {
+			return;
+		}
+		const QString wanted = !selectedId.isEmpty() ? selectedId
+			: (InlineCompletionModelCombo->currentIndex() >= 0
+				? InlineCompletionModelCombo->currentData().toString() : Draft.getInlineCompletionModelId());
+		const QSignalBlocker blocker(InlineCompletionModelCombo);
+		InlineCompletionModelCombo->clear();
+		InlineCompletionModelCombo->addItem(VITRL("YSS::editor.codingAgent.settings.inlineCompletion.modelDefault"), QString());
+		for (const ModelBinding& binding : Draft.resolveModelBindings()) {
+			const QString display = binding.getDisplayName().trimmed().isEmpty() ? binding.getModelName() : binding.getDisplayName().trimmed();
+			InlineCompletionModelCombo->addItem(QStringLiteral("%1  ·  %2").arg(display, binding.getModelName()), binding.getId());
+		}
+		int index = InlineCompletionModelCombo->findData(wanted);
+		if (index < 0) {
+			index = InlineCompletionModelCombo->findData(Draft.getInlineCompletionModelId());
+		}
+		InlineCompletionModelCombo->setCurrentIndex(index >= 0 ? index : 0);
 	}
 
 	void CodingAgentSettingsPage::refreshPromptGroupWidgets(const QString& selectedIdIn) {

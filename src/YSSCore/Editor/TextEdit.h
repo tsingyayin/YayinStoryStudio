@@ -24,6 +24,7 @@ namespace YSSCore::Editor {
 	class HoverInfoProvider;
 	class SyntaxHighlighter;
 	class SyntaxHighlighterPrivate;
+	class InlineCompletionContextProvider;
 }
 // Main
 namespace YSSCore::Editor {
@@ -43,6 +44,8 @@ namespace YSSCore::Editor {
 		void modifySuggestionRejected(qint32 lineNumber, const QString& suggestion);
 		void ghostTextAccepted(qint32 insertLine, const QStringList& ghostText);
 		void ghostTextRejected(qint32 insertLine, const QStringList& ghostText);
+		void inlineCompletionAccepted(qint32 position, const QString& completion);
+		void inlineCompletionRejected(qint32 position, const QString& completion);
 		void blockRemoveAccepted(qint32 from, qint32 size);
 		void blockRemoveRejected(qint32 from, qint32 size);
 		void messageChanged();
@@ -77,9 +80,11 @@ namespace YSSCore::Editor {
 		TabCompleterItem::CompleterLevel getCompleterLevel() const;
 		void setCompleterTypeFilter(TabCompleterItem::ItemTypes filter);
 		TabCompleterItem::ItemTypes getCompleterTypeFilter() const;
+		bool isTabCompleterVisible() const;
 		void setReadOnly(bool readOnly);
 		bool isReadOnly() const;
 		SyntaxHighlighter* getSyntaxHighlighter() const;
+		InlineCompletionContextProvider* getInlineCompletionContextProvider() const;
 	public:
 		ICustomDocumentData* getBlockData(qint32 blockNumber, const std::type_index& type) const;
 		void setBlockData(qint32 blockNumber, const std::type_index& type, ICustomDocumentData* data);
@@ -128,6 +133,7 @@ namespace YSSCore::Editor {
 		void showLineSuggestions(qint32 lineNumber, const QStringList& suggestions, bool pureAdd = false);
 		void showBlockSuggestions(qint32 insertLine, const QList<QStringList>& suggestions);
 		void showBlockRemoveSuggestions(qint32 from, qint32 size);
+		void showInlineCompletion(qint32 position, const QString& completion);
 		void dismissSuggestions();
 		bool hasActiveSuggestions() const;
 	protected:

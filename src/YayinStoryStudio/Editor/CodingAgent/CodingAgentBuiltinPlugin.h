@@ -16,6 +16,8 @@
 #include "YSSAgent/Host/CodingAgentHost.h"
 
 namespace YSS::Editor {
+	class InlineCompletionController;
+
 	class CodingAgentBuiltinPlugin : public YSSCore::Editor::EditorPlugin {
 		Q_OBJECT;
 	public:
@@ -29,6 +31,7 @@ namespace YSS::Editor {
 	private:
 		static CodingAgentBuiltinPlugin* Instance;
 		YSSCore::YSSAgent::CodingAgentHost* Host = nullptr;
+		InlineCompletionController* InlineCompletion = nullptr;
 	};
 }
 #endif // YayinStoryStudio_Editor_CodingAgent_CodingAgentBuiltinPlugin_h

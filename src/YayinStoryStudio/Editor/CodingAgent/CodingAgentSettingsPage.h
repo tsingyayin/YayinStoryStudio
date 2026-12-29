@@ -45,6 +45,7 @@ namespace YSS::Editor {
 		QWidget* buildPromptGroupCard();
 		QWidget* buildWorkspaceCard();
 		QWidget* buildRuntimeCard();
+		QWidget* buildInlineCompletionCard();
 		QWidget* buildToolsCard();
 		QWidget* buildMcpCard();
 		QWidget* buildSkillCard();
@@ -60,6 +61,7 @@ namespace YSS::Editor {
 		void refreshRouteWidgets(const QString& selectedId = QString());
 		void refreshSkillWidgets(const QString& selectedId = QString());
 		void refreshMcpWidgets(const QString& selectedName = QString());
+		void refreshInlineCompletionWidgets(const QString& selectedId = QString());
 		void refreshToolWidgets();
 		void updateResolvedWorkspaceLabel();
 		void updateButtons();
@@ -151,6 +153,12 @@ namespace YSS::Editor {
 		QSpinBox* MaxDepthSpin = nullptr;
 		QSpinBox* KeepRecentSpin = nullptr;
 		QSpinBox* MaxToolCharsSpin = nullptr;
+
+		QCheckBox* InlineCompletionCheck = nullptr;
+		QComboBox* InlineCompletionModelCombo = nullptr;
+		QSpinBox* InlineCompletionDebounceSpin = nullptr;
+		QSpinBox* InlineCompletionMaxTokensSpin = nullptr;
+		QSpinBox* InlineCompletionContextLinesSpin = nullptr;
 
 		QMap<QString, QCheckBox*> ToolChecks;
 

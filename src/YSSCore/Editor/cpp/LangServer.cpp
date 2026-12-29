@@ -166,6 +166,21 @@ namespace YSSCore::Editor {
 	}
 
 	/*!
+		\since YSS 0.19.0
+		\a doc 需要内联补全上下文提示词注入功能的文本编辑器
+
+		return 所创建的内联补全上下文提供者实例。默认实现返回nullptr，表示不提供语言相关的提示词注入。
+
+		传入该函数的TextEdit将会接管InlineCompletionContextProvider的所有权，且独占使用。
+		因此，你应该为每一次调用都创建新的InlineCompletionContextProvider实例，而不是复用同一个实例。
+		如果你需要在不同的文档之间共享某些数据（如语法规则、符号表等），请另外创建一个数据管理类，
+		并在InlineCompletionContextProvider中引用它。
+	*/
+	InlineCompletionContextProvider* LangServer::createInlineCompletionContextProvider(TextEdit* doc) {
+		return nullptr;
+	}
+
+	/*!
 		\since YSS 0.13.0
 		\a doc 需要格式化功能的文本编辑器
 

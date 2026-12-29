@@ -125,6 +125,9 @@
     <ClCompile Include="Editor\CodingAgent\cpp\CodingAgentSettingsPage.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="Editor\CodingAgent\cpp\InlineCompletionController.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="Editor\MainEditor\cpp\BottomInfoWidget.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -251,6 +254,9 @@
       <Filter>Header Files</Filter>
     </QtMoc>
     <QtMoc Include="Editor\CodingAgent\CodingAgentPage.h">
+      <Filter>Header Files</Filter>
+    </QtMoc>
+    <QtMoc Include="Editor\CodingAgent\InlineCompletionController.h">
       <Filter>Header Files</Filter>
     </QtMoc>
     <QtMoc Include="Editor\MainEditor\MessageViewer.h">

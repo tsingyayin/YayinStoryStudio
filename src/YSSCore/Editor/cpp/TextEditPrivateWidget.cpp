@@ -748,6 +748,7 @@ namespace YSSCore::__Private__ {
 		this->paintRemoveSuggestion(painter, event->rect());
 		this->paintSuggestionIndicator(painter, event->rect());
 		this->paintPureAddSuggestion(painter, event->rect());
+		this->paintInlineCompletionSuggestion(painter, event->rect());
 	}
 
 	/*!
@@ -1101,6 +1102,60 @@ namespace YSSCore::__Private__ {
 		painter.setFont(font);
 		painter.setPen(VISTM->getColor(QStringLiteral("InlayHint")));
 		painter.drawText(QPointF(lineRect.left() + 6, lineRect.top() + metrics.ascent()), text);
+		painter.restore();
+	}
+
+	/*!
+		内联补全建议：只把首行画在光标位置。光标位于行尾时整段补全看起来就是行尾的幽灵文本；
+		行中位置继续由右侧建议浮窗展示完整内容，避免幽灵文本盖住光标后面的正文。
+		多行补全的后续行同样交给浮窗，接受时才会一次性插入文档。
+	*/
+	void InlayHintTextEdit::paintInlineCompletionSuggestion(QPainter& painter, const QRect& clipRect) {
+		YSSCore::__Private__::TextEditPrivate* d = this->editor->d;
+		if (d->SgtKind != YSSCore::__Private__::SuggestionKind::InlineCompletion) {
+			return;
+		}
+		QTextDocument* document = this->document();
+		if (document == nullptr) {
+			return;
+		}
+		const QString text = d->currentSuggestionText();
+		if (text.isEmpty()) {
+			return;
+		}
+		const qint32 maxPosition = qMax(0, document->characterCount() - 1);
+		const qint32 position = qBound(0, d->SgtPosition, maxPosition);
+		QTextCursor anchor(document);
+		anchor.setPosition(position);
+		if (not anchor.atBlockEnd()) {
+			return;
+		}
+		const QString firstLine = text.section(QChar('\n'), 0, 0);
+		if (firstLine.isEmpty()) {
+			return;
+		}
+		const QRect lineRect = this->cursorRect(anchor);
+		if (not lineRect.isValid()) {
+			return;
+		}
+		QFont font = document->defaultFont();
+		const QFontMetricsF metrics(font);
+		const QRectF ghostRect(lineRect.left() + 6, lineRect.top(), metrics.horizontalAdvance(firstLine), lineRect.height());
+		if (not ghostRect.intersects(clipRect)) {
+			return;
+		}
+		painter.save();
+		painter.setClipRect(clipRect);
+		painter.setFont(font);
+		QColor color = VISTM->getColor(QStringLiteral("InlayHint"));
+		if (not color.isValid()) {
+			color = this->palette().color(QPalette::PlaceholderText);
+		}
+		if (not color.isValid()) {
+			color = QColor(140, 140, 140);
+		}
+		painter.setPen(color);
+		painter.drawText(QPointF(lineRect.left() + 6, lineRect.top() + metrics.ascent()), firstLine);
 		painter.restore();
 	}
 

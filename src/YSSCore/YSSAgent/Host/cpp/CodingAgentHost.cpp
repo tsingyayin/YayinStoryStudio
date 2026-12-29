@@ -593,6 +593,13 @@ namespace YSSCore::YSSAgent {
 			settings.getMaxSubagentDepth() = qBound<qint32>(0, settings.getMaxSubagentDepth(), 10);
 			settings.getKeepRecentMessages() = qBound<qint32>(2, settings.getKeepRecentMessages(), 200);
 			settings.getMaxToolResultChars() = qBound<qint32>(256, settings.getMaxToolResultChars(), 200000);
+			settings.getInlineCompletionDebounceMs() = qBound<qint32>(150, settings.getInlineCompletionDebounceMs(), 5000);
+			settings.getInlineCompletionMaxTokens() = qBound<qint32>(16, settings.getInlineCompletionMaxTokens(), 2048);
+			settings.getInlineCompletionContextLines() = qBound<qint32>(10, settings.getInlineCompletionContextLines(), 1000);
+			if (!settings.getInlineCompletionModelId().isEmpty()
+				&& !settings.findModelBinding(settings.getInlineCompletionModelId()).isValid()) {
+				settings.getInlineCompletionModelId().clear();
+			}
 		}
 	}
 
@@ -685,6 +692,11 @@ namespace YSSCore::YSSAgent {
 		settings.getMaxSubagentDepth() = object.value(QStringLiteral("maxSubagentDepth")).toInt(settings.getMaxSubagentDepth());
 		settings.getKeepRecentMessages() = object.value(QStringLiteral("keepRecentMessages")).toInt(settings.getKeepRecentMessages());
 		settings.getMaxToolResultChars() = object.value(QStringLiteral("maxToolResultChars")).toInt(settings.getMaxToolResultChars());
+		settings.isInlineCompletionEnabled() = object.value(QStringLiteral("inlineCompletionEnabled")).toBool(false);
+		settings.getInlineCompletionModelId() = object.value(QStringLiteral("inlineCompletionModelId")).toString();
+		settings.getInlineCompletionDebounceMs() = object.value(QStringLiteral("inlineCompletionDebounceMs")).toInt(settings.getInlineCompletionDebounceMs());
+		settings.getInlineCompletionMaxTokens() = object.value(QStringLiteral("inlineCompletionMaxTokens")).toInt(settings.getInlineCompletionMaxTokens());
+		settings.getInlineCompletionContextLines() = object.value(QStringLiteral("inlineCompletionContextLines")).toInt(settings.getInlineCompletionContextLines());
 		normalizeSettings(settings);
 		return settings;
 	}
@@ -735,6 +747,11 @@ namespace YSSCore::YSSAgent {
 		object.insert(QStringLiteral("maxSubagentDepth"), getMaxSubagentDepth());
 		object.insert(QStringLiteral("keepRecentMessages"), getKeepRecentMessages());
 		object.insert(QStringLiteral("maxToolResultChars"), getMaxToolResultChars());
+		object.insert(QStringLiteral("inlineCompletionEnabled"), isInlineCompletionEnabled());
+		object.insert(QStringLiteral("inlineCompletionModelId"), getInlineCompletionModelId());
+		object.insert(QStringLiteral("inlineCompletionDebounceMs"), getInlineCompletionDebounceMs());
+		object.insert(QStringLiteral("inlineCompletionMaxTokens"), getInlineCompletionMaxTokens());
+		object.insert(QStringLiteral("inlineCompletionContextLines"), getInlineCompletionContextLines());
 		return object;
 	}
 
@@ -761,6 +778,11 @@ namespace YSSCore::YSSAgent {
 		qint32 MaxSubagentDepth = 2;
 		qint32 KeepRecentMessages = 8;
 		qint32 MaxToolResultChars = 4000;
+		bool InlineCompletionEnabled = false;
+		QString InlineCompletionModelId;
+		qint32 InlineCompletionDebounceMs = 500;
+		qint32 InlineCompletionMaxTokens = 128;
+		qint32 InlineCompletionContextLines = 120;
 	};
 
 	/*!
@@ -1080,6 +1102,21 @@ namespace YSSCore::YSSAgent {
 		设置工具结果最大字符数。
 	*/
 	void CodingAgentSettings::setMaxToolResultChars(qint32 maxToolResultChars) { d->MaxToolResultChars = maxToolResultChars; }
+	bool& CodingAgentSettings::isInlineCompletionEnabled() { return d->InlineCompletionEnabled; }
+	bool CodingAgentSettings::isInlineCompletionEnabled() const { return d->InlineCompletionEnabled; }
+	void CodingAgentSettings::setInlineCompletionEnabled(bool inlineCompletionEnabled) { d->InlineCompletionEnabled = inlineCompletionEnabled; }
+	QString& CodingAgentSettings::getInlineCompletionModelId() { return d->InlineCompletionModelId; }
+	const QString& CodingAgentSettings::getInlineCompletionModelId() const { return d->InlineCompletionModelId; }
+	void CodingAgentSettings::setInlineCompletionModelId(const QString& inlineCompletionModelId) { d->InlineCompletionModelId = inlineCompletionModelId; }
+	qint32& CodingAgentSettings::getInlineCompletionDebounceMs() { return d->InlineCompletionDebounceMs; }
+	qint32 CodingAgentSettings::getInlineCompletionDebounceMs() const { return d->InlineCompletionDebounceMs; }
+	void CodingAgentSettings::setInlineCompletionDebounceMs(qint32 inlineCompletionDebounceMs) { d->InlineCompletionDebounceMs = inlineCompletionDebounceMs; }
+	qint32& CodingAgentSettings::getInlineCompletionMaxTokens() { return d->InlineCompletionMaxTokens; }
+	qint32 CodingAgentSettings::getInlineCompletionMaxTokens() const { return d->InlineCompletionMaxTokens; }
+	void CodingAgentSettings::setInlineCompletionMaxTokens(qint32 inlineCompletionMaxTokens) { d->InlineCompletionMaxTokens = inlineCompletionMaxTokens; }
+	qint32& CodingAgentSettings::getInlineCompletionContextLines() { return d->InlineCompletionContextLines; }
+	qint32 CodingAgentSettings::getInlineCompletionContextLines() const { return d->InlineCompletionContextLines; }
+	void CodingAgentSettings::setInlineCompletionContextLines(qint32 inlineCompletionContextLines) { d->InlineCompletionContextLines = inlineCompletionContextLines; }
 
 	class ConversationItemPrivate {
 		friend class ConversationItem;

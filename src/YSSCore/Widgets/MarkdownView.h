@@ -30,6 +30,7 @@ namespace YSSCore::Widgets {
 		QString markdown() const;
 		void setAlignment(Qt::Alignment alignment);
 		void setStepDimmed(bool dimmed);
+		void setContentPadding(int padding);
 
 		bool hasHeightForWidth() const override;
 		int heightForWidth(int width) const override;
@@ -61,6 +62,7 @@ namespace YSSCore::Widgets {
 
 	private:
 		MarkdownView* View = nullptr;
+		QWidget* FrameOverlay = nullptr;
 	};
 }
 #endif // YSSCore_Widgets_MarkdownView_h

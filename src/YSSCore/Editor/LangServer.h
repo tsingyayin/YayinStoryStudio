@@ -13,6 +13,7 @@ namespace YSSCore::Editor {
 	class SyntaxHighlighter;
 	class FormatNormalizer;
 	class ColorThemeProvider;
+	class InlineCompletionContextProvider;
 	class TextEdit;
 }
 // Main
@@ -26,6 +27,7 @@ namespace YSSCore::Editor {
 		virtual SyntaxHighlighter* createHighlighter(TextEdit* doc) = 0;
 		virtual TabCompleterProvider* createTabCompleter(TextEdit* doc);
 		virtual HoverInfoProvider* createHoverInfoProvider(TextEdit* doc);
+		virtual InlineCompletionContextProvider* createInlineCompletionContextProvider(TextEdit* doc);
 		virtual FormatNormalizer* createFormatNormalizer(TextEdit* doc);
 		ColorThemeProvider* getColorThemeProvider();
 		QString getLangID();

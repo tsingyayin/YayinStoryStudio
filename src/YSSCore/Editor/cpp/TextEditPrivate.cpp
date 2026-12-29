@@ -1447,6 +1447,7 @@ namespace YSSCore::__Private__ {
 		hideInlayHintHover();
 		SgtKind = kind;
 		SgtLine = line;
+		SgtPosition = -1;
 		SgtItems = items;
 		SgtIndex = 0;
 		SgtPureAdd = kind == SuggestionKind::Inline and pureAdd;
@@ -1456,6 +1457,57 @@ namespace YSSCore::__Private__ {
 		adjustSuggestionPosition();
 		SuggestionWidget->show();
 		// 指示线、行尾虚影和删除底色都画在文本流里，需要重绘一次。
+		Text->viewport()->update();
+	}
+
+	/*!
+		\a position 插入位置的文档绝对位置。
+		\a completion 要插入的补全文本，可以包含换行符。
+
+		进入内联补全的待抉择状态：在右侧浮窗展示完整内容，光标位于行尾时在文本流里
+		把首行画成幽灵文本。因为插入位置是固定位置，所以文档内容一旦变化就会被
+		TextEdit 的 contentsChanged 处理器直接收起，不会出现锚点漂移。
+	*/
+	void TextEditPrivate::showInlineCompletionSuggestion(qint32 position, const QString& completion) {
+		if (SuggestionWidget == nullptr or completion.isEmpty()) {
+			dismissSuggestion(false);
+			return;
+		}
+		QTextDocument* document = Text->document();
+		if (document == nullptr) {
+			dismissSuggestion(false);
+			return;
+		}
+		const qint32 maxPosition = qMax(0, document->characterCount() - 1);
+		if (position < 0 or position > maxPosition) {
+			dismissSuggestion(false);
+			return;
+		}
+		QTextCursor cursor(document);
+		cursor.setPosition(position);
+		const qint32 line = cursor.blockNumber();
+		if (document->blockCount() <= 0 or line < 0 or line >= document->blockCount()) {
+			dismissSuggestion(false);
+			return;
+		}
+		if (TabCompleterWidget and TabCompleterWidget->isVisible()) {
+			TabCompleterWidget->hide();
+		}
+		if (HoverInfoWidget and HoverInfoWidget->isVisible()) {
+			HoverInfoWidget->hide();
+		}
+		hideInlayHintHover();
+		SgtKind = SuggestionKind::InlineCompletion;
+		SgtLine = line;
+		SgtPosition = position;
+		SgtItems = { QStringList{ completion } };
+		SgtIndex = 0;
+		SgtPureAdd = false;
+		SgtRemoveSize = 0;
+		SgtTitleKey.clear();
+		updateSuggestionWidget();
+		adjustSuggestionPosition();
+		SuggestionWidget->show();
 		Text->viewport()->update();
 	}
 
@@ -1483,6 +1535,7 @@ namespace YSSCore::__Private__ {
 		}
 		SgtKind = SuggestionKind::Remove;
 		SgtLine = from;
+		SgtPosition = -1;
 		SgtItems.clear();
 		SgtIndex = 0;
 		SgtPureAdd = false;
@@ -1506,10 +1559,12 @@ namespace YSSCore::__Private__ {
 		}
 		const SuggestionKind kind = SgtKind;
 		const qint32 line = SgtLine;
+		const qint32 position = SgtPosition;
 		const qint32 removeSize = SgtRemoveSize;
 		const QStringList current = (SgtIndex >= 0 and SgtIndex < SgtItems.size()) ? SgtItems.at(SgtIndex) : QStringList();
 		SgtKind = SuggestionKind::None;
 		SgtLine = -1;
+		SgtPosition = -1;
 		SgtItems.clear();
 		SgtIndex = 0;
 		SgtRemoveSize = 0;
@@ -1528,6 +1583,9 @@ namespace YSSCore::__Private__ {
 		else if (kind == SuggestionKind::Block) {
 			emit q->ghostTextRejected(line, current);
 		}
+		else if (kind == SuggestionKind::InlineCompletion) {
+			emit q->inlineCompletionRejected(position, current.join(QChar('\n')));
+		}
 		else {
 			emit q->blockRemoveRejected(line, removeSize);
 		}
@@ -1545,6 +1603,7 @@ namespace YSSCore::__Private__ {
 		}
 		const SuggestionKind kind = SgtKind;
 		const qint32 line = SgtLine;
+		const qint32 position = SgtPosition;
 		const qint32 removeSize = SgtRemoveSize;
 		const bool pureAdd = SgtPureAdd;
 		const QStringList current = (SgtIndex >= 0 and SgtIndex < SgtItems.size()) ? SgtItems.at(SgtIndex) : QStringList();
@@ -1552,6 +1611,7 @@ namespace YSSCore::__Private__ {
 		const bool lineWasVisible = isSuggestionLineVisible(ignored);
 		SgtKind = SuggestionKind::None;
 		SgtLine = -1;
+		SgtPosition = -1;
 		SgtItems.clear();
 		SgtIndex = 0;
 		SgtRemoveSize = 0;
@@ -1578,6 +1638,15 @@ namespace YSSCore::__Private__ {
 				}
 				Text->setTextCursor(cursor);
 			}
+		}
+		else if (kind == SuggestionKind::InlineCompletion) {
+			const qint32 maxPosition = qMax(0, document->characterCount() - 1);
+			QTextCursor cursor(document);
+			cursor.setPosition(qBound(0, position, maxPosition));
+			cursor.beginEditBlock();
+			cursor.insertText(current.join(QChar('\n')));
+			cursor.endEditBlock();
+			Text->setTextCursor(cursor);
 		}
 		else if (kind == SuggestionKind::Block) {
 			const QString text = current.join(QChar('\n'));
@@ -1640,6 +1709,9 @@ namespace YSSCore::__Private__ {
 		else if (kind == SuggestionKind::Block) {
 			emit q->ghostTextAccepted(line, current);
 		}
+		else if (kind == SuggestionKind::InlineCompletion) {
+			emit q->inlineCompletionAccepted(position, current.join(QChar('\n')));
+		}
 		else {
 			emit q->blockRemoveAccepted(line, removeSize);
 		}
@@ -1700,6 +1772,9 @@ namespace YSSCore::__Private__ {
 				break;
 			case SuggestionKind::Block:
 				title = VITRL("YSS::editor.textEdit.suggestion.multiLineEdit");
+				break;
+			case SuggestionKind::InlineCompletion:
+				title = VITRL("YSS::editor.textEdit.suggestion.inlineCompletion");
 				break;
 			default:
 				title = VITRL("YSS::editor.textEdit.suggestion.blockRemove");
