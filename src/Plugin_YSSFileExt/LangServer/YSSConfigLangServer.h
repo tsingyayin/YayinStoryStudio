@@ -25,6 +25,7 @@ namespace YSSFileExt {
 			const QStringList& syntaxThemeFiles, const QString& templateTextPath,
 			YSSConfigAnalyzeFn analyzeFn, YSSConfigColorFn colorFn);
 		virtual YSSCore::Editor::SyntaxHighlighter* createHighlighter(YSSCore::Editor::TextEdit* doc) override;
+		virtual YSSCore::Editor::InlineCompletionContextProvider* createInlineCompletionContextProvider(YSSCore::Editor::TextEdit* doc) override;
 	private:
 		YSSConfigAnalyzeFn AnalyzeFn;
 		YSSConfigColorFn ColorFn;

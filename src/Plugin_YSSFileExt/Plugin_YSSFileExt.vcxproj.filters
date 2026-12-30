@@ -44,6 +44,9 @@
     <ClCompile Include="LangServer\cpp\YSSConfigLangServer.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="LangServer\cpp\YSSInlineCompletionContextProvider.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="LangServer\cpp\YamlLangServer.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -77,6 +80,9 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="LangServer\YSSConfigLangServer.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="LangServer\YSSInlineCompletionContextProvider.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="LangServer\XmlLangServer.h">

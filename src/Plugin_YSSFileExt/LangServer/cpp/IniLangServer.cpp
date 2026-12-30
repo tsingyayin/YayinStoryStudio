@@ -11,8 +11,10 @@
 	   features remain basically stable.
 */
 #include "LangServer/IniLangServer.h"
+#include "LangServer/YSSInlineCompletionContextProvider.h"
 #include <QtCore/qset.h>
 #include <QtCore/qlist.h>
+#include <QtCore/qmap.h>
 
 namespace YSSFileExt {
 	enum class IniTokenType {
@@ -181,6 +183,130 @@ namespace YSSFileExt {
 				break;
 			default:
 				break; // Equals / Plain 保持 PlainText
+			}
+		}
+	}
+
+	namespace InlineCompletionContext {
+		namespace {
+			QString iniUnquoteName(const QString& raw) {
+				QString name = raw.trimmed();
+				if (name.length() >= 2
+					&& ((name.startsWith(QLatin1Char('"')) && name.endsWith(QLatin1Char('"')))
+						|| (name.startsWith(QLatin1Char('\'')) && name.endsWith(QLatin1Char('\''))))) {
+					name = name.mid(1, name.length() - 2);
+				}
+				return name;
+			}
+
+			QString iniSectionNameFromToken(const QString& tokenText) {
+				QString name = tokenText.trimmed();
+				if (name.startsWith(QLatin1Char('['))) {
+					name.remove(0, 1);
+				}
+				if (name.endsWith(QLatin1Char(']'))) {
+					name.chop(1);
+				}
+				return iniUnquoteName(name);
+			}
+		}
+
+		void appendIniContext(QStringList& out, const YSSInlineCompletionDocument& document) {
+			QString currentSection;
+			QStringList sections;
+			QMap<QString, QStringList> sectionKeys;
+
+			for (qint32 li = 0; li < document.Line; ++li) {
+				const QString& line = document.Lines.at(li);
+				const QList<IniToken> tokens = lexIniLine(line, li, nullptr);
+				if (tokens.isEmpty()) {
+					continue;
+				}
+				const IniToken& first = tokens.first();
+				if (first.type == IniTokenType::Section) {
+					currentSection = iniSectionNameFromToken(first.text);
+					if (!sections.contains(currentSection)) {
+						sections.append(currentSection);
+					}
+				}
+				else if (first.type == IniTokenType::Key) {
+					const QString key = iniUnquoteName(first.text);
+					if (!key.isEmpty() && !sectionKeys[currentSection].contains(key)) {
+						sectionKeys[currentSection].append(key);
+					}
+				}
+			}
+
+			const QString currentLine = document.Lines.value(document.Line);
+			const QList<IniToken> tokens = lexIniLine(currentLine, document.Line, nullptr);
+			bool lineIsSectionHeader = false;
+			bool insideComment = false;
+			const IniToken* keyToken = nullptr;
+			const IniToken* equalsToken = nullptr;
+			const IniToken* valueToken = nullptr;
+			bool lineHasPlainToken = false;
+			for (const IniToken& token : tokens) {
+				if (token.type == IniTokenType::Comment && token.column < document.Column) {
+					insideComment = true;
+				}
+				else if (token.type == IniTokenType::Section) {
+					lineIsSectionHeader = true;
+				}
+				else if (token.type == IniTokenType::Key && keyToken == nullptr) {
+					keyToken = &token;
+				}
+				else if (token.type == IniTokenType::Equals && equalsToken == nullptr) {
+					equalsToken = &token;
+				}
+				else if (token.type == IniTokenType::Value && valueToken == nullptr) {
+					valueToken = &token;
+				}
+				else if (token.type == IniTokenType::Plain) {
+					lineHasPlainToken = true;
+				}
+			}
+
+			if (lineIsSectionHeader) {
+				out.append(QStringLiteral("Current line is an INI section header."));
+				out.append(QStringLiteral("Sections already defined before this line: %1").arg(formatTokenList(sections, 24)));
+			}
+			else {
+				out.append(currentSection.isEmpty()
+					? QStringLiteral("Current INI section: (top-level, before the first [section])")
+					: QStringLiteral("Current INI section: [%1]").arg(currentSection));
+				out.append(QStringLiteral("Keys already defined in the current section: %1")
+					.arg(formatTokenList(sectionKeys.value(currentSection))));
+				if (!sections.isEmpty()) {
+					out.append(QStringLiteral("Sections already defined in the document: %1").arg(formatTokenList(sections, 24)));
+				}
+			}
+
+			if (insideComment) {
+				out.append(QStringLiteral("Cursor is inside an INI comment."));
+			}
+			else if (!lineIsSectionHeader) {
+				if (keyToken != nullptr && equalsToken != nullptr) {
+					const QString key = iniUnquoteName(keyToken->text);
+					if (document.Column <= equalsToken->column) {
+						out.append(QStringLiteral("Cursor is in the key name before '=' (key prefix: \"%1\").")
+							.arg(currentLine.left(document.Column).trimmed()));
+					}
+					else {
+						out.append(QStringLiteral("Current key: \"%1\"; cursor is in the value part after '='.").arg(key));
+						if (valueToken == nullptr) {
+							out.append(QStringLiteral("Cursor is at the value position; no value text has been typed yet."));
+						}
+					}
+				}
+				else if (keyToken != nullptr || lineHasPlainToken) {
+					out.append(QStringLiteral("Cursor is in an incomplete INI entry; the '=' separator has not been typed yet."));
+				}
+				else if (currentLine.left(document.Column).trimmed().isEmpty()) {
+					out.append(QStringLiteral("Cursor is at the start of a line; a [section], key=value entry, or comment may be inserted."));
+				}
+				else {
+					out.append(QStringLiteral("Cursor is in an INI key or plain text position."));
+				}
 			}
 		}
 	}

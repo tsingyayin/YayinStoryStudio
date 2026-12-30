@@ -123,6 +123,7 @@
     <ClCompile Include="LangServer\cpp\YSSConfigLangDocument.cpp" />
     <ClCompile Include="LangServer\cpp\YSSConfigLangHighlighter.cpp" />
     <ClCompile Include="LangServer\cpp\YSSConfigLangServer.cpp" />
+    <ClCompile Include="LangServer\cpp\YSSInlineCompletionContextProvider.cpp" />
     <ClCompile Include="main.cpp" />
   </ItemGroup>
   <ItemGroup>
@@ -138,6 +139,7 @@
     <ClInclude Include="LangServer\XmlLangServer.h" />
     <ClInclude Include="LangServer\YamlLangServer.h" />
     <ClInclude Include="LangServer\YSSConfigLangServer.h" />
+    <ClInclude Include="LangServer\YSSInlineCompletionContextProvider.h" />
     <ClInclude Include="Macro.h" />
     <QtMoc Include="Plugin_YSSFileExt.h" />
   </ItemGroup>

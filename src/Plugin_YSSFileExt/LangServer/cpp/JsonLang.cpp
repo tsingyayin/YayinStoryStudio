@@ -11,6 +11,7 @@
 	   features remain basically stable.
 */
 #include "LangServer/JsonLang.h"
+#include "LangServer/YSSInlineCompletionContextProvider.h"
 #include <QtCore/qhash.h>
 #include <QtCore/qset.h>
 
@@ -610,6 +611,204 @@ namespace YSSFileExt {
 				break;
 			default:
 				break; // 结构符号保持 PlainText
+			}
+		}
+	}
+
+	namespace InlineCompletionContext {
+		void appendJsonContext(QStringList& out, const YSSInlineCompletionDocument& document) {
+			struct JsonContextFrame {
+				QChar Type;
+				QString PathKey;
+				QStringList Keys;
+				QString PendingKey;
+				bool HasPendingKey = false;
+				bool ExpectingKey = true;
+				bool ExpectingValue = false;
+				qint32 NextIndex = 0;
+			};
+			QList<JsonContextFrame> stack;
+			bool cursorInsideString = false;
+
+			auto addKey = [](JsonContextFrame& frame, const QString& key) {
+				if (!frame.Keys.contains(key)) {
+					frame.Keys.append(key);
+				}
+			};
+			auto startValue = [&](bool container, QChar containerType) {
+				QString pathKey;
+				if (stack.isEmpty()) {
+					if (container) {
+						JsonContextFrame root;
+						root.Type = containerType;
+						stack.append(root);
+					}
+					return;
+				}
+				JsonContextFrame& parent = stack.last();
+				bool pushChild = container;
+				if (parent.Type == QLatin1Char('{')) {
+					if (!parent.ExpectingValue) {
+						pushChild = false;
+					}
+					else {
+						pathKey = parent.PendingKey;
+						addKey(parent, pathKey);
+						parent.PendingKey.clear();
+						parent.HasPendingKey = false;
+						parent.ExpectingValue = false;
+						parent.ExpectingKey = false;
+					}
+				}
+				else {
+					pathKey = QStringLiteral("[%1]").arg(parent.NextIndex++);
+				}
+				if (pushChild) {
+					JsonContextFrame child;
+					child.Type = containerType;
+					child.PathKey = pathKey;
+					stack.append(child);
+				}
+			};
+			auto processToken = [&](const JsonToken& token) {
+				switch (token.type) {
+				case JsonTokenType::LBrace:
+					startValue(true, QLatin1Char('{'));
+					break;
+				case JsonTokenType::LBracket:
+					startValue(true, QLatin1Char('['));
+					break;
+				case JsonTokenType::RBrace:
+				case JsonTokenType::RBracket: {
+					const QChar wanted = token.type == JsonTokenType::RBrace ? QLatin1Char('{') : QLatin1Char('[');
+					for (qint32 i = stack.size() - 1; i >= 0; --i) {
+						if (stack.at(i).Type == wanted) {
+							while (stack.size() > i) {
+								stack.removeLast();
+							}
+							break;
+						}
+					}
+					break;
+				}
+				case JsonTokenType::Colon:
+					if (!stack.isEmpty() && stack.last().Type == QLatin1Char('{') && stack.last().HasPendingKey) {
+						stack.last().ExpectingValue = true;
+					}
+					break;
+				case JsonTokenType::Comma:
+					if (!stack.isEmpty() && stack.last().Type == QLatin1Char('{')) {
+						JsonContextFrame& frame = stack.last();
+						if (!frame.ExpectingValue && !frame.HasPendingKey) {
+							frame.ExpectingKey = true;
+						}
+					}
+					break;
+				case JsonTokenType::String: {
+					if (stack.isEmpty()) {
+						break;
+					}
+					JsonContextFrame& frame = stack.last();
+					if (frame.Type == QLatin1Char('{') && frame.ExpectingKey && !frame.ExpectingValue) {
+						QString key = token.text;
+						if (key.length() >= 2 && key.startsWith(QLatin1Char('"')) && key.endsWith(QLatin1Char('"'))) {
+							key = key.mid(1, key.length() - 2);
+						}
+						frame.PendingKey = key;
+						frame.HasPendingKey = true;
+						frame.ExpectingKey = false;
+					}
+					else {
+						startValue(false, QChar());
+					}
+					break;
+				}
+				case JsonTokenType::Number:
+				case JsonTokenType::True:
+				case JsonTokenType::False:
+				case JsonTokenType::Null:
+				case JsonTokenType::Unexpected:
+					if (!stack.isEmpty()) {
+						startValue(false, QChar());
+					}
+					break;
+				default:
+					break;
+				}
+			};
+
+			for (qint32 lineIndex = 0; lineIndex <= document.Line; ++lineIndex) {
+				const QString& line = document.Lines.at(lineIndex);
+				const bool isCurrentLine = lineIndex == document.Line;
+				const QList<JsonToken> tokens = lexJsonLine(line, lineIndex, nullptr);
+				for (const JsonToken& token : tokens) {
+					if (!isCurrentLine) {
+						processToken(token);
+						continue;
+					}
+					if (token.column >= document.Column) {
+						break;
+					}
+					const qint32 tokenEnd = token.column + token.length;
+					if (token.type == JsonTokenType::String) {
+						const bool terminated = token.text.length() >= 2 && token.text.endsWith(QLatin1Char('"'));
+						if (document.Column < tokenEnd || (!terminated && document.Column == tokenEnd)) {
+							cursorInsideString = true;
+							break;
+						}
+					}
+					if (tokenEnd <= document.Column) {
+						processToken(token);
+						continue;
+					}
+					break;
+				}
+				if (cursorInsideString) {
+					break;
+				}
+			}
+
+			QString path;
+			for (qint32 i = 1; i < stack.size(); ++i) {
+				path = joinPath(path, stack.at(i).PathKey);
+			}
+			out.append(path.isEmpty() ? QStringLiteral("JSON path: (document root)") : QStringLiteral("JSON path: %1").arg(path));
+
+			if (stack.isEmpty()) {
+				out.append(cursorInsideString
+					? QStringLiteral("Cursor is inside a JSON string.")
+					: QStringLiteral("Cursor is at the document root; a JSON value is expected."));
+				return;
+			}
+			const JsonContextFrame& frame = stack.last();
+			if (frame.Type == QLatin1Char('{')) {
+				out.append(QStringLiteral("Keys already defined in current object: %1").arg(formatTokenList(frame.Keys)));
+				if (cursorInsideString) {
+					if (frame.ExpectingKey) {
+						out.append(QStringLiteral("Cursor is inside a JSON string while typing an object key."));
+					}
+					else if (frame.ExpectingValue && frame.HasPendingKey) {
+						out.append(QStringLiteral("Current key: \"%1\"; cursor is inside its JSON string value.").arg(frame.PendingKey));
+					}
+					else {
+						out.append(QStringLiteral("Cursor is inside a JSON string."));
+					}
+				}
+				else if (frame.ExpectingValue && frame.HasPendingKey) {
+					out.append(QStringLiteral("Current key: \"%1\"; cursor is after ':' and a JSON value is expected.").arg(frame.PendingKey));
+				}
+				else if (frame.ExpectingKey) {
+					out.append(QStringLiteral("Cursor is at a member position in the current object (a key or '}' is expected)."));
+				}
+				else {
+					out.append(QStringLiteral("Cursor is after a member value in the current object (',' or '}' is expected)."));
+				}
+			}
+			else {
+				out.append(QStringLiteral("Current array: %1 completed element(s) before the cursor.").arg(frame.NextIndex));
+				out.append(cursorInsideString
+					? QStringLiteral("Cursor is inside a JSON string in the current array.")
+					: QStringLiteral("Cursor is at an element position in the current array."));
 			}
 		}
 	}

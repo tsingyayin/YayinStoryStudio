@@ -11,6 +11,7 @@
 	   features remain basically stable.
 */
 #include "LangServer/XmlLangServer.h"
+#include "LangServer/YSSInlineCompletionContextProvider.h"
 #include <Editor/TextEdit.h>
 #include <Editor/ColorThemeProvider.h>
 #include <Widgets/ThemeManager.h>
@@ -429,6 +430,480 @@ namespace YSSFileExt {
 			}
 		}
 		highlighter->applyBlockState(state);
+	}
+
+	namespace InlineCompletionContext {
+		namespace {
+			enum class XmlContextState {
+				Normal,
+				AfterLt,
+				TagName,
+				InTag,
+				AttrName,
+				AfterAttrName,
+				AttrValueStart,
+				AttrValueDouble,
+				AttrValueSingle,
+				AttrValueUnquoted,
+				SlashInTag,
+				Comment,
+				CData,
+				Prolog,
+				Doctype
+			};
+
+			struct XmlContextElement {
+				QString Name;
+				QStringList Attributes;
+				QStringList Children;
+			};
+
+			struct XmlContextScanResult {
+				QList<XmlContextElement> Stack;
+				QStringList KnownElements;
+				XmlContextState State = XmlContextState::Normal;
+				bool ClosingTag = false;
+				bool SelfClosing = false;
+				QString TagName;
+				QStringList TagAttrs;
+				QString LastAttrName;
+				QString AttrName;
+			};
+
+			bool xmlIsNameChar(QChar c) {
+				return c.isLetterOrNumber() || c == QLatin1Char('_') || c == QLatin1Char(':')
+					|| c == QLatin1Char('-') || c == QLatin1Char('.');
+			}
+
+			XmlContextScanResult scanXmlPrefix(const QString& text) {
+				XmlContextScanResult result;
+				auto recordAttr = [&]() {
+					if (!result.AttrName.isEmpty()) {
+						if (!result.TagAttrs.contains(result.AttrName)) {
+							result.TagAttrs.append(result.AttrName);
+						}
+						result.LastAttrName = result.AttrName;
+						result.AttrName.clear();
+					}
+				};
+				auto resetTag = [&]() {
+					result.ClosingTag = false;
+					result.SelfClosing = false;
+					result.TagName.clear();
+					result.TagAttrs.clear();
+					result.LastAttrName.clear();
+					result.AttrName.clear();
+				};
+				auto completeTag = [&]() {
+					if (result.ClosingTag) {
+						if (!result.TagName.isEmpty()) {
+							for (qint32 i = result.Stack.size() - 1; i >= 0; --i) {
+								if (result.Stack.at(i).Name == result.TagName) {
+									while (result.Stack.size() > i) {
+										result.Stack.removeLast();
+									}
+									break;
+								}
+							}
+						}
+					}
+					else if (!result.TagName.isEmpty()) {
+						if (!result.KnownElements.contains(result.TagName)) {
+							result.KnownElements.append(result.TagName);
+						}
+						if (!result.Stack.isEmpty() && !result.Stack.last().Children.contains(result.TagName)) {
+							result.Stack.last().Children.append(result.TagName);
+						}
+						if (!result.SelfClosing) {
+							XmlContextElement element;
+							element.Name = result.TagName;
+							element.Attributes = result.TagAttrs;
+							result.Stack.append(element);
+						}
+					}
+					resetTag();
+				};
+
+				qint32 i = 0;
+				const qint32 n = text.size();
+				while (i < n) {
+					const QChar ch = text.at(i);
+					switch (result.State) {
+					case XmlContextState::Normal:
+						if (ch != QLatin1Char('<')) {
+							++i;
+							break;
+						}
+						if (i + 1 >= n) {
+							result.State = XmlContextState::AfterLt;
+							i = n;
+							break;
+						}
+						if (text.mid(i, 4) == QStringLiteral("<!--")) {
+							result.State = XmlContextState::Comment;
+							i += 4;
+						}
+						else if (text.mid(i, 9) == QStringLiteral("<![CDATA[")) {
+							result.State = XmlContextState::CData;
+							i += 9;
+						}
+						else if (text.mid(i, 2) == QStringLiteral("<?")) {
+							result.State = XmlContextState::Prolog;
+							i += 2;
+						}
+						else if (text.mid(i, 2) == QStringLiteral("<!")) {
+							result.State = XmlContextState::Doctype;
+							i += 2;
+						}
+						else {
+							resetTag();
+							if (text.mid(i, 2) == QStringLiteral("</")) {
+								result.ClosingTag = true;
+								result.State = XmlContextState::TagName;
+								i += 2;
+							}
+							else {
+								result.State = XmlContextState::TagName;
+								i += 1;
+							}
+						}
+						break;
+					case XmlContextState::AfterLt:
+						i = n;
+						break;
+					case XmlContextState::TagName:
+						if (ch.isSpace()) {
+							if (!result.TagName.isEmpty()) {
+								result.State = XmlContextState::InTag;
+							}
+							++i;
+						}
+						else if (ch == QLatin1Char('>')) {
+							++i;
+							result.State = XmlContextState::Normal;
+							completeTag();
+						}
+						else if (ch == QLatin1Char('/')) {
+							++i;
+							if (!result.TagName.isEmpty()) {
+								result.SelfClosing = true;
+								result.State = XmlContextState::SlashInTag;
+							}
+						}
+						else if (xmlIsNameChar(ch)) {
+							result.TagName.append(ch);
+							++i;
+						}
+						else {
+							result.State = XmlContextState::InTag;
+						}
+						break;
+					case XmlContextState::InTag:
+						if (ch.isSpace()) {
+							++i;
+						}
+						else if (ch == QLatin1Char('>')) {
+							++i;
+							result.State = XmlContextState::Normal;
+							completeTag();
+						}
+						else if (ch == QLatin1Char('/')) {
+							result.SelfClosing = true;
+							result.State = XmlContextState::SlashInTag;
+							++i;
+						}
+						else if (xmlIsNameChar(ch)) {
+							result.AttrName.clear();
+							result.AttrName.append(ch);
+							result.State = XmlContextState::AttrName;
+							++i;
+						}
+						else {
+							++i;
+						}
+						break;
+					case XmlContextState::AttrName:
+						if (ch.isSpace()) {
+							recordAttr();
+							result.State = XmlContextState::AfterAttrName;
+							++i;
+						}
+						else if (ch == QLatin1Char('=')) {
+							recordAttr();
+							result.State = XmlContextState::AttrValueStart;
+							++i;
+						}
+						else if (ch == QLatin1Char('>')) {
+							recordAttr();
+							++i;
+							result.State = XmlContextState::Normal;
+							completeTag();
+						}
+						else if (ch == QLatin1Char('/')) {
+							recordAttr();
+							result.SelfClosing = true;
+							result.State = XmlContextState::SlashInTag;
+							++i;
+						}
+						else {
+							result.AttrName.append(ch);
+							++i;
+						}
+						break;
+					case XmlContextState::AfterAttrName:
+						if (ch.isSpace()) {
+							++i;
+						}
+						else if (ch == QLatin1Char('=')) {
+							result.State = XmlContextState::AttrValueStart;
+							++i;
+						}
+						else if (ch == QLatin1Char('>')) {
+							++i;
+							result.State = XmlContextState::Normal;
+							completeTag();
+						}
+						else if (ch == QLatin1Char('/')) {
+							result.SelfClosing = true;
+							result.State = XmlContextState::SlashInTag;
+							++i;
+						}
+						else {
+							result.AttrName.clear();
+							result.AttrName.append(ch);
+							result.State = XmlContextState::AttrName;
+							++i;
+						}
+						break;
+					case XmlContextState::AttrValueStart:
+						if (ch.isSpace()) {
+							++i;
+						}
+						else if (ch == QLatin1Char('"')) {
+							result.State = XmlContextState::AttrValueDouble;
+							++i;
+						}
+						else if (ch == QLatin1Char('\'')) {
+							result.State = XmlContextState::AttrValueSingle;
+							++i;
+						}
+						else if (ch == QLatin1Char('>')) {
+							++i;
+							result.State = XmlContextState::Normal;
+							completeTag();
+						}
+						else if (ch == QLatin1Char('/')) {
+							result.SelfClosing = true;
+							result.State = XmlContextState::SlashInTag;
+							++i;
+						}
+						else {
+							result.State = XmlContextState::AttrValueUnquoted;
+						}
+						break;
+					case XmlContextState::AttrValueDouble:
+					case XmlContextState::AttrValueSingle: {
+						const QChar quote = result.State == XmlContextState::AttrValueDouble
+							? QLatin1Char('"') : QLatin1Char('\'');
+						if (ch == quote) {
+							result.State = XmlContextState::InTag;
+						}
+						++i;
+						break;
+					}
+					case XmlContextState::AttrValueUnquoted:
+						if (ch.isSpace()) {
+							result.State = XmlContextState::InTag;
+							++i;
+						}
+						else if (ch == QLatin1Char('>')) {
+							++i;
+							result.State = XmlContextState::Normal;
+							completeTag();
+						}
+						else if (ch == QLatin1Char('/')) {
+							result.SelfClosing = true;
+							result.State = XmlContextState::SlashInTag;
+							++i;
+						}
+						else {
+							++i;
+						}
+						break;
+					case XmlContextState::SlashInTag:
+						if (ch == QLatin1Char('>')) {
+							++i;
+							result.State = XmlContextState::Normal;
+							completeTag();
+						}
+						else if (ch.isSpace()) {
+							++i;
+						}
+						else {
+							result.SelfClosing = false;
+							result.State = XmlContextState::InTag;
+						}
+						break;
+					case XmlContextState::Comment: {
+						const qint32 end = text.indexOf(QStringLiteral("-->"), i);
+						if (end < 0) {
+							i = n;
+						}
+						else {
+							i = end + 3;
+							result.State = XmlContextState::Normal;
+						}
+						break;
+					}
+					case XmlContextState::CData: {
+						const qint32 end = text.indexOf(QStringLiteral("]]>"), i);
+						if (end < 0) {
+							i = n;
+						}
+						else {
+							i = end + 3;
+							result.State = XmlContextState::Normal;
+						}
+						break;
+					}
+					case XmlContextState::Prolog: {
+						const qint32 end = text.indexOf(QStringLiteral("?>"), i);
+						if (end < 0) {
+							i = n;
+						}
+						else {
+							i = end + 2;
+							result.State = XmlContextState::Normal;
+						}
+						break;
+					}
+					case XmlContextState::Doctype: {
+						const qint32 end = text.indexOf(QLatin1Char('>'), i);
+						if (end < 0) {
+							i = n;
+						}
+						else {
+							i = end + 1;
+							result.State = XmlContextState::Normal;
+						}
+						break;
+					}
+					}
+				}
+				return result;
+			}
+
+			QString xmlElementPath(const QList<XmlContextElement>& stack) {
+				QStringList names;
+				for (const XmlContextElement& element : stack) {
+					names.append(element.Name);
+				}
+				return names.join(QStringLiteral(" > "));
+			}
+		}
+
+		void appendXmlContext(QStringList& out, const YSSInlineCompletionDocument& document) {
+			const XmlContextScanResult scan = scanXmlPrefix(document.FullText.left(document.Position));
+			const QString path = xmlElementPath(scan.Stack);
+			out.append(path.isEmpty()
+				? QStringLiteral("Open XML element path: (root level)")
+				: QStringLiteral("Open XML element path: %1").arg(path));
+
+			switch (scan.State) {
+			case XmlContextState::Normal: {
+				if (!scan.Stack.isEmpty()) {
+					const XmlContextElement& top = scan.Stack.last();
+					out.append(QStringLiteral("Current element: <%1>; attributes: %2")
+						.arg(top.Name, formatTokenList(top.Attributes)));
+					out.append(QStringLiteral("Child elements already present in <%1>: %2")
+						.arg(top.Name, formatTokenList(top.Children)));
+				}
+				else {
+					out.append(QStringLiteral("Cursor is in XML text at the document root; a root element may be expected."));
+				}
+				if (!scan.KnownElements.isEmpty()) {
+					out.append(QStringLiteral("Element names already seen in the document: %1")
+						.arg(formatTokenList(scan.KnownElements, 30)));
+				}
+				break;
+			}
+			case XmlContextState::AfterLt:
+				out.append(QStringLiteral("Cursor is right after '<'; a start tag name, a closing tag (</name>), or a comment/CDATA/processing instruction may be inserted."));
+				if (!scan.KnownElements.isEmpty()) {
+					out.append(QStringLiteral("Element names already seen in the document: %1")
+						.arg(formatTokenList(scan.KnownElements, 30)));
+				}
+				break;
+			case XmlContextState::TagName:
+				if (scan.ClosingTag) {
+					out.append(QStringLiteral("Cursor is typing a closing tag name."));
+					if (!scan.Stack.isEmpty()) {
+						out.append(QStringLiteral("Currently open element: <%1>.").arg(scan.Stack.last().Name));
+					}
+				}
+				else {
+					out.append(QStringLiteral("Cursor is typing a start tag name (prefix: \"%1\").").arg(scan.TagName));
+					if (!scan.Stack.isEmpty()) {
+						out.append(QStringLiteral("Parent element: <%1>; child elements already present: %2")
+							.arg(scan.Stack.last().Name, formatTokenList(scan.Stack.last().Children)));
+					}
+					if (!scan.KnownElements.isEmpty()) {
+						out.append(QStringLiteral("Element names already seen in the document: %1")
+							.arg(formatTokenList(scan.KnownElements, 30)));
+					}
+				}
+				break;
+			case XmlContextState::InTag:
+			case XmlContextState::AttrName:
+			case XmlContextState::AfterAttrName:
+			case XmlContextState::AttrValueStart:
+			case XmlContextState::AttrValueDouble:
+			case XmlContextState::AttrValueSingle:
+			case XmlContextState::AttrValueUnquoted:
+			case XmlContextState::SlashInTag: {
+				const QString tagName = scan.TagName.isEmpty() ? QStringLiteral("?") : scan.TagName;
+				if (scan.ClosingTag) {
+					out.append(QStringLiteral("Cursor is inside the closing tag </%1>.").arg(tagName));
+					break;
+				}
+				out.append(QStringLiteral("Cursor is inside the start tag <%1>.").arg(tagName));
+				out.append(QStringLiteral("Attributes already present on this tag: %1").arg(formatTokenList(scan.TagAttrs)));
+				if (scan.State == XmlContextState::AttrName) {
+					out.append(QStringLiteral("Cursor is in an attribute name (partial: \"%1\").").arg(scan.AttrName));
+				}
+				else if (scan.State == XmlContextState::AfterAttrName) {
+					out.append(QStringLiteral("Cursor is after attribute name \"%1\"; '=' is expected.").arg(scan.LastAttrName));
+				}
+				else if (scan.State == XmlContextState::AttrValueStart) {
+					out.append(QStringLiteral("Cursor is after '=' for attribute \"%1\"; a quoted attribute value is expected.").arg(scan.LastAttrName));
+				}
+				else if (scan.State == XmlContextState::AttrValueDouble
+					|| scan.State == XmlContextState::AttrValueSingle
+					|| scan.State == XmlContextState::AttrValueUnquoted) {
+					out.append(QStringLiteral("Cursor is inside the value of attribute \"%1\".").arg(scan.LastAttrName));
+				}
+				else if (scan.State == XmlContextState::SlashInTag) {
+					out.append(QStringLiteral("Cursor is after '/' inside the tag; '>' is expected to self-close it."));
+				}
+				else {
+					out.append(QStringLiteral("Cursor is between attributes or before '>' of this start tag; complete an attribute or close the tag."));
+				}
+				break;
+			}
+			case XmlContextState::Comment:
+				out.append(QStringLiteral("Cursor is inside an XML comment; its content is not markup."));
+				break;
+			case XmlContextState::CData:
+				out.append(QStringLiteral("Cursor is inside a CDATA section; its content is literal text."));
+				break;
+			case XmlContextState::Prolog:
+				out.append(QStringLiteral("Cursor is inside an XML processing instruction (<? ... ?>)."));
+				break;
+			case XmlContextState::Doctype:
+				out.append(QStringLiteral("Cursor is inside an XML declaration or DOCTYPE (<! ... >)."));
+				break;
+			}
+		}
 	}
 
 	// ---------------------------------------------------------------------------

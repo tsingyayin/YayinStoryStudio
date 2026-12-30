@@ -11,6 +11,7 @@
 	   features remain basically stable.
 */
 #include "LangServer/TomlLangServer.h"
+#include "LangServer/YSSInlineCompletionContextProvider.h"
 #include <Editor/TextEdit.h>
 #include <Editor/ColorThemeProvider.h>
 #include <Widgets/ThemeManager.h>
@@ -387,6 +388,198 @@ namespace YSSFileExt {
 			}
 			default:
 				break; // 结构符号保持 PlainText
+			}
+		}
+	}
+
+	namespace InlineCompletionContext {
+		namespace {
+			// 跟踪 TOML 多行字符串（""" / '''）的开启与关闭状态。delimiter 为空表示当前不在多行字符串中。
+			void tomlAdvanceMultilineString(const QString& text, QString& delimiter) {
+				qint32 i = 0;
+				const qint32 n = text.size();
+				while (i < n) {
+					if (!delimiter.isEmpty()) {
+						const qint32 end = text.indexOf(delimiter, i);
+						if (end < 0) {
+							return;
+						}
+						i = end + delimiter.size();
+						delimiter.clear();
+						continue;
+					}
+					const QChar c = text.at(i);
+					if (c == QLatin1Char('#')) {
+						return;
+					}
+					if (c == QLatin1Char('"')) {
+						if (text.mid(i, 3) == QStringLiteral("\"\"\"")) {
+							delimiter = QStringLiteral("\"\"\"");
+							i += 3;
+							continue;
+						}
+						++i;
+						while (i < n) {
+							if (text.at(i) == QLatin1Char('\\')) {
+								i += 2;
+								continue;
+							}
+							if (text.at(i) == QLatin1Char('"')) {
+								++i;
+								break;
+							}
+							++i;
+						}
+						continue;
+					}
+					if (c == QLatin1Char('\'')) {
+						if (text.mid(i, 3) == QStringLiteral("'''")) {
+							delimiter = QStringLiteral("'''");
+							i += 3;
+							continue;
+						}
+						const qint32 end = text.indexOf(QLatin1Char('\''), i + 1);
+						i = end < 0 ? n : end + 1;
+						continue;
+					}
+					++i;
+				}
+			}
+
+			qint32 tomlFindCommentStart(const QString& text) {
+				qint32 i = 0;
+				const qint32 n = text.size();
+				while (i < n) {
+					const QChar c = text.at(i);
+					if (c == QLatin1Char('#')) {
+						return i;
+					}
+					if (c == QLatin1Char('"') || c == QLatin1Char('\'')) {
+						const QChar quote = c;
+						++i;
+						while (i < n) {
+							if (quote == QLatin1Char('"') && text.at(i) == QLatin1Char('\\')) {
+								i += 2;
+								continue;
+							}
+							if (text.at(i) == quote) {
+								++i;
+								break;
+							}
+							++i;
+						}
+						continue;
+					}
+					++i;
+				}
+				return -1;
+			}
+		}
+
+		void appendTomlContext(QStringList& out, const YSSInlineCompletionDocument& document) {
+			QString currentTable;
+			bool currentTableIsArray = false;
+			QStringList currentTableKeys;
+			QStringList definedTables;
+			QString multilineDelimiter;
+
+			for (qint32 li = 0; li < document.Line; ++li) {
+				const QString& line = document.Lines.at(li);
+				const bool wasInMultiline = !multilineDelimiter.isEmpty();
+				tomlAdvanceMultilineString(line, multilineDelimiter);
+				if (wasInMultiline) {
+					continue;
+				}
+				const QString trimmed = line.trimmed();
+				if (trimmed.isEmpty() || trimmed.startsWith(QLatin1Char('#'))) {
+					continue;
+				}
+				if (trimmed.startsWith(QStringLiteral("[["))) {
+					const qint32 end = trimmed.indexOf(QStringLiteral("]]"));
+					if (end > 2) {
+						currentTable = normalizeTomlPath(trimmed.mid(2, end - 2)).trimmed();
+						currentTableIsArray = true;
+						currentTableKeys.clear();
+						definedTables.append(QStringLiteral("[[%1]]").arg(currentTable));
+					}
+					continue;
+				}
+				if (trimmed.startsWith(QLatin1Char('['))) {
+					const qint32 end = trimmed.indexOf(QLatin1Char(']'));
+					if (end > 1) {
+						currentTable = normalizeTomlPath(trimmed.mid(1, end - 1)).trimmed();
+						currentTableIsArray = false;
+						currentTableKeys.clear();
+						definedTables.append(QStringLiteral("[%1]").arg(currentTable));
+					}
+					continue;
+				}
+				const qint32 equals = findTomlEquals(trimmed);
+				if (equals < 0) {
+					continue;
+				}
+				const QString key = unquoteTomlKey(trimmed.left(equals));
+				if (!key.isEmpty() && !currentTableKeys.contains(key)) {
+					currentTableKeys.append(key);
+				}
+			}
+
+			const QString currentLine = document.Lines.value(document.Line);
+			const QString lineBeforeCursor = currentLine.left(document.Column);
+			QString cursorDelimiter = multilineDelimiter;
+			tomlAdvanceMultilineString(lineBeforeCursor, cursorDelimiter);
+			const bool insideMultilineString = !cursorDelimiter.isEmpty();
+			const qint32 commentStart = tomlFindCommentStart(currentLine);
+			const bool insideComment = commentStart >= 0 && commentStart < document.Column;
+			const QString trimmedFull = currentLine.trimmed();
+			const QString trimmedBefore = lineBeforeCursor.trimmed();
+			const bool lineIsTableHeader = !insideMultilineString && !insideComment
+				&& trimmedFull.startsWith(QLatin1Char('['));
+
+			if (lineIsTableHeader) {
+				out.append(QStringLiteral("Current line is a TOML table header."));
+				out.append(QStringLiteral("Tables already defined before this line: %1").arg(formatTokenList(definedTables, 20)));
+			}
+			else {
+				if (currentTable.isEmpty()) {
+					out.append(QStringLiteral("Current TOML table: (top-level)"));
+				}
+				else if (currentTableIsArray) {
+					out.append(QStringLiteral("Current TOML array table: [[%1]]").arg(currentTable));
+				}
+				else {
+					out.append(QStringLiteral("Current TOML table: [%1]").arg(currentTable));
+				}
+				out.append(QStringLiteral("Keys already defined in the current table: %1").arg(formatTokenList(currentTableKeys)));
+				if (!definedTables.isEmpty()) {
+					out.append(QStringLiteral("Tables already defined in the document: %1").arg(formatTokenList(definedTables, 20)));
+				}
+			}
+
+			if (insideMultilineString) {
+				out.append(QStringLiteral("Cursor is inside a TOML multiline string; its content is literal text."));
+			}
+			else if (insideComment) {
+				out.append(QStringLiteral("Cursor is inside a TOML comment."));
+			}
+			else if (!lineIsTableHeader) {
+				const qint32 equals = findTomlEquals(currentLine);
+				if (equals >= 0 && equals < document.Column) {
+					QString key = unquoteTomlKey(currentLine.left(equals).trimmed());
+					if (key.isEmpty()) {
+						key = trimmedBefore;
+					}
+					out.append(QStringLiteral("Current key: \"%1\"; cursor is in the value part after '='.").arg(key));
+				}
+				else if (equals >= 0) {
+					out.append(QStringLiteral("Cursor is in the key part before '=' (the key is not yet complete)."));
+				}
+				else if (trimmedBefore.isEmpty()) {
+					out.append(QStringLiteral("Cursor is at the start of a line; a key = value assignment, table header, or comment may be inserted."));
+				}
+				else {
+					out.append(QStringLiteral("Cursor is in a TOML key position; '=' has not been typed yet."));
+				}
 			}
 		}
 	}

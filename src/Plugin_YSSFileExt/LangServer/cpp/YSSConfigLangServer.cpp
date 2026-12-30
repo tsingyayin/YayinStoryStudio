@@ -11,6 +11,7 @@
 	   features remain basically stable.
 */
 #include "LangServer/YSSConfigLangServer.h"
+#include "LangServer/YSSInlineCompletionContextProvider.h"
 #include <Editor/ColorThemeProvider.h>
 #include <Widgets/ThemeManager.h>
 #include <General/Log.h>
@@ -65,5 +66,36 @@ namespace YSSFileExt {
 
 	YSSCore::Editor::SyntaxHighlighter* YSSConfigLangServer::createHighlighter(YSSCore::Editor::TextEdit* doc) {
 		return new YSSConfigLangHighlighter(doc, AnalyzeFn, ColorFn);
+	}
+
+	/*!
+		\since YSS 0.19.0
+		\a doc 需要内联补全上下文注入功能的文本编辑器
+
+		根据语言 ID 创建对应的 YSSConfigInlineCompletionContextProvider，为内置的
+		JSON、YAML、XML、TOML、INI 与 Markdown 语言服务器提供上下文注入。
+	*/
+	YSSCore::Editor::InlineCompletionContextProvider* YSSConfigLangServer::createInlineCompletionContextProvider(
+		YSSCore::Editor::TextEdit* doc) {
+		const QString langID = getLangID();
+		if (langID == QStringLiteral("Json")) {
+			return new YSSConfigInlineCompletionContextProvider(doc, YSSConfigLanguage::Json);
+		}
+		if (langID == QStringLiteral("Yaml")) {
+			return new YSSConfigInlineCompletionContextProvider(doc, YSSConfigLanguage::Yaml);
+		}
+		if (langID == QStringLiteral("Xml")) {
+			return new YSSConfigInlineCompletionContextProvider(doc, YSSConfigLanguage::Xml);
+		}
+		if (langID == QStringLiteral("Toml")) {
+			return new YSSConfigInlineCompletionContextProvider(doc, YSSConfigLanguage::Toml);
+		}
+		if (langID == QStringLiteral("Ini")) {
+			return new YSSConfigInlineCompletionContextProvider(doc, YSSConfigLanguage::Ini);
+		}
+		if (langID == QStringLiteral("Markdown")) {
+			return new YSSConfigInlineCompletionContextProvider(doc, YSSConfigLanguage::Markdown);
+		}
+		return nullptr;
 	}
 }

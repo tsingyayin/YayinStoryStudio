@@ -11,6 +11,7 @@
 	   features remain basically stable.
 */
 #include "LangServer/MarkdownLangServer.h"
+#include "LangServer/YSSInlineCompletionContextProvider.h"
 #include <algorithm>
 #include <QtCore/qlist.h>
 #include <QtCore/qstring.h>
@@ -1511,6 +1512,323 @@ namespace YSSFileExt {
 				commentLine, commentCol, 4,
 				YSSLangDiagnosticData::Severity::Warning, QStringLiteral("MD-UNCLOSED-COMMENT"),
 				QStringLiteral("在注释末尾补上 -->")));
+		}
+	}
+
+	namespace InlineCompletionContext {
+		namespace {
+			QString markdownUnquote(const QString& raw) {
+				QString value = raw.trimmed();
+				if (value.length() >= 2
+					&& ((value.startsWith(QLatin1Char('"')) && value.endsWith(QLatin1Char('"')))
+						|| (value.startsWith(QLatin1Char('\'')) && value.endsWith(QLatin1Char('\''))))) {
+					value = value.mid(1, value.length() - 2);
+				}
+				return value;
+			}
+
+			QString markdownFrontMatterKey(const QString& line, bool toml) {
+				const QString trimmed = line.trimmed();
+				if (trimmed.isEmpty() || trimmed.startsWith(QLatin1Char('#')) || trimmed.startsWith(QLatin1Char(';'))) {
+					return QString();
+				}
+				if (toml) {
+					const qint32 equals = trimmed.indexOf(QLatin1Char('='));
+					if (equals <= 0) {
+						return QString();
+					}
+					return markdownUnquote(trimmed.left(equals));
+				}
+				if (trimmed.startsWith(QLatin1Char('-'))) {
+					return QString();
+				}
+				const qint32 colon = trimmed.indexOf(QLatin1Char(':'));
+				if (colon <= 0 || (colon + 1 < trimmed.length() && !trimmed.at(colon + 1).isSpace())) {
+					return QString();
+				}
+				return markdownUnquote(trimmed.left(colon));
+			}
+
+			QStringList markdownSplitTableCells(const QString& line) {
+				QStringList rawCells;
+				QString current;
+				bool escaped = false;
+				for (const QChar c : line) {
+					if (escaped) {
+						current.append(c);
+						escaped = false;
+						continue;
+					}
+					if (c == QLatin1Char('\\')) {
+						current.append(c);
+						escaped = true;
+						continue;
+					}
+					if (c == QLatin1Char('|')) {
+						rawCells.append(current);
+						current.clear();
+						continue;
+					}
+					current.append(c);
+				}
+				rawCells.append(current);
+				const QString trimmed = line.trimmed();
+				if (!rawCells.isEmpty() && trimmed.startsWith(QLatin1Char('|'))) {
+					rawCells.removeFirst();
+				}
+				if (!rawCells.isEmpty() && trimmed.endsWith(QLatin1Char('|')) && !trimmed.endsWith(QStringLiteral("\\|"))) {
+					rawCells.removeLast();
+				}
+				QStringList cells;
+				for (QString cell : rawCells) {
+					cells.append(cell.trimmed());
+				}
+				return cells;
+			}
+
+			qint32 markdownCountUnescapedBackticks(const QString& text) {
+				qint32 count = 0;
+				for (qint32 i = 0; i < text.size(); ++i) {
+					if (text.at(i) == QLatin1Char('\\')) {
+						++i;
+						continue;
+					}
+					if (text.at(i) == QLatin1Char('`')) {
+						++count;
+					}
+				}
+				return count;
+			}
+		}
+
+		void appendMarkdownContext(QStringList& out, const YSSInlineCompletionDocument& document) {
+			struct HeadingEntry {
+				qint32 Level = 0;
+				QString Text;
+			};
+			QList<HeadingEntry> headingStack;
+			auto pushHeading = [&](qint32 level, const QString& text) {
+				while (!headingStack.isEmpty() && headingStack.last().Level >= level) {
+					headingStack.removeLast();
+				}
+				HeadingEntry entry;
+				entry.Level = level;
+				entry.Text = text.trimmed();
+				headingStack.append(entry);
+			};
+
+			bool inFrontMatter = false;
+			bool frontMatterIsToml = false;
+			QStringList frontMatterKeys;
+			bool inFence = false;
+			QChar fenceChar;
+			qint32 fenceLength = 0;
+			QString fenceInfo;
+			bool inHtmlComment = false;
+			bool previousLineWasParagraph = false;
+
+			for (qint32 li = 0; li < document.Line; ++li) {
+				QString line = document.Lines.at(li);
+				if (li == 0 && line.startsWith(QChar(0xFEFF))) {
+					line.remove(0, 1);
+				}
+				const QString trimmed = line.trimmed();
+				if (inFrontMatter) {
+					const QString closeDelimiter = frontMatterIsToml ? QStringLiteral("+++") : QStringLiteral("---");
+					if (li > 0 && trimmed == closeDelimiter) {
+						inFrontMatter = false;
+						previousLineWasParagraph = false;
+						continue;
+					}
+					const QString key = markdownFrontMatterKey(line, frontMatterIsToml);
+					if (!key.isEmpty() && !frontMatterKeys.contains(key)) {
+						frontMatterKeys.append(key);
+					}
+					previousLineWasParagraph = false;
+					continue;
+				}
+				if (li == 0) {
+					int frontMatterState = MdStateNormal;
+					if (mdIsFrontMatterStart(line, &frontMatterState)
+						&& mdCheckFrontMatterLines(document.Lines, li, frontMatterState)) {
+						inFrontMatter = true;
+						frontMatterIsToml = frontMatterState == MdStateFrontMatterToml;
+						previousLineWasParagraph = false;
+						continue;
+					}
+				}
+				if (inFence) {
+					if (mdIsFenceClose(line, fenceChar, fenceLength)) {
+						inFence = false;
+						fenceInfo.clear();
+					}
+					previousLineWasParagraph = false;
+					continue;
+				}
+				if (inHtmlComment) {
+					if (line.contains(QStringLiteral("-->"))) {
+						inHtmlComment = false;
+					}
+					previousLineWasParagraph = false;
+					continue;
+				}
+				MdFenceInfo fence;
+				if (mdParseFenceOpen(line, &fence)) {
+					inFence = true;
+					fenceChar = fence.Char;
+					fenceLength = fence.Length;
+					fenceInfo = line.mid(fence.InfoStart).trimmed();
+					previousLineWasParagraph = false;
+					continue;
+				}
+				const qint32 commentStart = line.indexOf(QStringLiteral("<!--"));
+				const bool hasInlineComment = commentStart >= 0;
+				if (hasInlineComment && line.indexOf(QStringLiteral("-->"), commentStart + 4) < 0) {
+					inHtmlComment = true;
+					previousLineWasParagraph = false;
+					continue;
+				}
+				qint32 markerStart = 0, markerEnd = 0, contentStart = 0, contentEnd = 0;
+				if (mdParseAtxHeading(line, 0, &markerStart, &markerEnd, &contentStart, &contentEnd)) {
+					pushHeading(markerEnd - markerStart, line.mid(contentStart, contentEnd - contentStart));
+					previousLineWasParagraph = false;
+					continue;
+				}
+				QChar setextMarker;
+				if (mdIsSetextUnderline(line, &setextMarker)) {
+					if (previousLineWasParagraph) {
+						const QString headingText = li > 0 ? document.Lines.at(li - 1).trimmed() : QString();
+						pushHeading(setextMarker == QLatin1Char('=') ? 1 : 2, headingText);
+					}
+					previousLineWasParagraph = false;
+					continue;
+				}
+				previousLineWasParagraph = !hasInlineComment && mdLooksLikeParagraph(line);
+			}
+
+			const QString currentLine = document.Lines.value(document.Line);
+			const QString before = currentLine.left(document.Column);
+			const QString trimmedBefore = before.trimmed();
+			const QString trimmedFull = currentLine.trimmed();
+			bool cursorInHtmlComment = inHtmlComment;
+			if (!cursorInHtmlComment) {
+				const qint32 commentStart = before.lastIndexOf(QStringLiteral("<!--"));
+				const qint32 commentEnd = before.lastIndexOf(QStringLiteral("-->"));
+				if (commentStart > commentEnd) {
+					cursorInHtmlComment = true;
+				}
+			}
+			MdFenceInfo currentFence;
+			const bool currentLineOpensFence = !inFence && mdParseFenceOpen(currentLine, &currentFence)
+				&& document.Column > currentFence.InfoStart - currentFence.Length;
+
+			if (inFrontMatter) {
+				out.append(QStringLiteral("Cursor is inside %1 front matter.").arg(frontMatterIsToml ? QStringLiteral("TOML") : QStringLiteral("YAML")));
+				QStringList keys = frontMatterKeys;
+				const QString currentKey = markdownFrontMatterKey(before, frontMatterIsToml);
+				if (!currentKey.isEmpty() && !keys.contains(currentKey)) {
+					keys.append(currentKey);
+				}
+				out.append(QStringLiteral("Front matter keys already defined: %1").arg(formatTokenList(keys)));
+				if (!currentKey.isEmpty()) {
+					out.append(QStringLiteral("Current front matter key: \"%1\".").arg(currentKey));
+				}
+			}
+			else if (inFence) {
+				out.append(QStringLiteral("Cursor is inside a fenced code block opened by %1 fence of length %2.")
+					.arg(QString(fenceChar), QString::number(fenceLength)));
+				out.append(fenceInfo.isEmpty()
+					? QStringLiteral("The fence has no info string / language specified.")
+					: QStringLiteral("Fence info string (language): \"%1\". Code inside this fence should be valid %1 unless the surrounding text indicates otherwise.").arg(fenceInfo));
+			}
+			else if (currentLineOpensFence) {
+				out.append(QStringLiteral("Current line opens a fenced code block (fence %1 of length %2, info string: \"%3\").")
+					.arg(QString(currentFence.Char), QString::number(currentFence.Length),
+						currentLine.mid(currentFence.InfoStart).trimmed()));
+			}
+			else if (cursorInHtmlComment) {
+				out.append(QStringLiteral("Cursor is inside an HTML comment; its content is not rendered Markdown."));
+			}
+
+			if (!headingStack.isEmpty()) {
+				QStringList parts;
+				for (const HeadingEntry& entry : headingStack) {
+					parts.append(QStringLiteral("H%1 \"%2\"").arg(entry.Level).arg(entry.Text));
+				}
+				out.append(QStringLiteral("Current Markdown heading path: %1").arg(parts.join(QStringLiteral(" > "))));
+			}
+			else {
+				out.append(QStringLiteral("Current Markdown heading path: (none)"));
+			}
+
+			if (!inFrontMatter && !inFence && !cursorInHtmlComment) {
+				qint32 listMarkerStart = 0, listMarkerEnd = 0;
+				const bool lineIsListItem = mdParseListMarker(currentLine, 0, &listMarkerStart, &listMarkerEnd);
+				if (lineIsListItem) {
+					const QString marker = currentLine.mid(listMarkerStart, listMarkerEnd - listMarkerStart);
+					const bool ordered = !marker.isEmpty() && marker.at(0).isDigit();
+					out.append(QStringLiteral("Current line is an %1 list item (marker \"%2\").")
+						.arg(ordered ? QStringLiteral("ordered") : QStringLiteral("unordered"), marker));
+					qint32 afterMarker = listMarkerEnd;
+					while (afterMarker < currentLine.size() && currentLine.at(afterMarker).isSpace()) {
+						++afterMarker;
+					}
+					qint32 checkboxEnd = 0;
+					if (mdParseTaskCheckbox(currentLine, afterMarker, &checkboxEnd)) {
+						out.append(QStringLiteral("The list item has a GFM task checkbox."));
+					}
+				}
+				else {
+					qint32 quoteDepth = 0;
+					qint32 p = 0;
+					while (p < currentLine.size()) {
+						while (p < currentLine.size() && (currentLine.at(p) == QLatin1Char(' ') || currentLine.at(p) == QLatin1Char('\t'))) {
+							++p;
+						}
+						if (p < currentLine.size() && currentLine.at(p) == QLatin1Char('>')) {
+							++quoteDepth;
+							++p;
+							if (p < currentLine.size() && currentLine.at(p) == QLatin1Char(' ')) {
+								++p;
+							}
+							continue;
+						}
+						break;
+					}
+					if (quoteDepth > 0) {
+						out.append(QStringLiteral("Current line is inside a Markdown blockquote (depth %1).").arg(quoteDepth));
+					}
+				}
+
+				// 列表项中的 "- |" 不应同时被误判为表格分隔行。
+				if (!lineIsListItem) {
+					if (document.Line >= 2 && mdIsTableDelimiterRow(document.Lines.at(document.Line - 1))
+						&& mdHasUnescapedPipe(document.Lines.at(document.Line - 2), 0)) {
+						const QStringList columns = markdownSplitTableCells(document.Lines.at(document.Line - 2));
+						out.append(QStringLiteral("Cursor is in a GFM table row. Table columns: %1").arg(formatTokenList(columns, 16)));
+					}
+					else if (mdIsTableDelimiterRow(currentLine)) {
+						out.append(QStringLiteral("Current line is a GFM table delimiter row."));
+					}
+					else if (mdHasUnescapedPipe(currentLine, 0) && document.Line + 1 < document.Lines.size()
+						&& mdIsTableDelimiterRow(document.Lines.at(document.Line + 1))) {
+						const QStringList columns = markdownSplitTableCells(currentLine);
+						out.append(QStringLiteral("Current line is a GFM table header row. Table columns: %1").arg(formatTokenList(columns, 16)));
+					}
+				}
+
+				if (!currentLineOpensFence && markdownCountUnescapedBackticks(before) % 2 == 1) {
+					out.append(QStringLiteral("Cursor is inside an inline code span."));
+				}
+				const qint32 linkOpen = before.lastIndexOf(QStringLiteral("]("));
+				const qint32 linkClose = before.lastIndexOf(QLatin1Char(')'));
+				if (linkOpen > linkClose) {
+					out.append(QStringLiteral("Cursor is inside a Markdown link/image destination."));
+				}
+				if (trimmedBefore.endsWith(QStringLiteral("]("))) {
+					out.append(QStringLiteral("Cursor is at the start of a Markdown link/image destination."));
+				}
+			}
 		}
 	}
 

@@ -11,6 +11,7 @@
 	   features remain basically stable.
 */
 #include "LangServer/YamlLangServer.h"
+#include "LangServer/YSSInlineCompletionContextProvider.h"
 #include <Editor/TextEdit.h>
 #include <Editor/ColorThemeProvider.h>
 #include <Widgets/ThemeManager.h>
@@ -403,6 +404,254 @@ namespace YSSFileExt {
 			}
 			default:
 				break; // 结构符号保持 PlainText
+			}
+		}
+	}
+
+	namespace InlineCompletionContext {
+		void appendYamlContext(QStringList& out, const YSSInlineCompletionDocument& document) {
+			struct YamlContextFrame {
+				qint32 Indent = 0;
+				bool IsSequence = false;
+				QString Path;
+				QStringList Keys;
+				QString LastKey;
+				bool HasLastKey = false;
+				bool LastKeyOpensBlock = false;
+				qint32 ItemCount = 0;
+			};
+			QList<YamlContextFrame> stack;
+			qint32 blockScalarIndent = -1;
+			QString blockScalarPath;
+
+			for (qint32 li = 0; li < document.Line; ++li) {
+				const QString& line = document.Lines.at(li);
+				const QString whitespace = leadingWhitespace(line);
+				const qint32 indent = whitespace.size();
+				const QString trimmed = line.mid(whitespace.size()).trimmed();
+				if (blockScalarIndent >= 0) {
+					if (trimmed.isEmpty()) {
+						continue;
+					}
+					if (indent > blockScalarIndent) {
+						continue;
+					}
+					blockScalarIndent = -1;
+					blockScalarPath.clear();
+				}
+				if (trimmed.isEmpty() || trimmed.startsWith(QLatin1Char('#'))
+					|| trimmed == QStringLiteral("---") || trimmed == QStringLiteral("...")) {
+					continue;
+				}
+				const bool isSequenceItem = trimmed == QStringLiteral("-")
+					|| (trimmed.startsWith(QLatin1Char('-')) && trimmed.size() > 1 && trimmed.at(1).isSpace());
+				if (isSequenceItem) {
+					const qint32 dashIndent = indent;
+					while (!stack.isEmpty() && stack.last().Indent > dashIndent) {
+						stack.removeLast();
+					}
+					qint32 itemIndex = 0;
+					if (!stack.isEmpty() && stack.last().IsSequence && stack.last().Indent == dashIndent) {
+						itemIndex = stack.last().ItemCount++;
+					}
+					else {
+						YamlContextFrame sequence;
+						sequence.Indent = dashIndent;
+						sequence.IsSequence = true;
+						if (!stack.isEmpty()) {
+							YamlContextFrame& parent = stack.last();
+							if (parent.IsSequence) {
+								sequence.Path = joinPath(parent.Path, QStringLiteral("[%1]").arg(qMax<qint32>(parent.ItemCount - 1, 0)));
+							}
+							else if (parent.HasLastKey) {
+								sequence.Path = joinPath(parent.Path, parent.LastKey);
+							}
+							else {
+								sequence.Path = parent.Path;
+							}
+						}
+						sequence.ItemCount = 1;
+						stack.append(sequence);
+						itemIndex = 0;
+					}
+					const QString afterDash = trimmed.mid(1);
+					const QString content = afterDash.trimmed();
+					const qint32 contentIndent = dashIndent + 1 + (afterDash.size() - content.size());
+					if (content.isEmpty()) {
+						continue;
+					}
+					const QString key = extractYamlKey(content);
+					if (!key.isEmpty()) {
+						YamlContextFrame itemMapping;
+						itemMapping.Indent = contentIndent;
+						itemMapping.Path = joinPath(stack.last().Path, QStringLiteral("[%1]").arg(itemIndex));
+						itemMapping.Keys.append(key);
+						itemMapping.LastKey = key;
+						itemMapping.HasLastKey = true;
+						const qint32 colon = content.indexOf(QLatin1Char(':'));
+						if (colon >= 0) {
+							const QString valuePart = content.mid(colon + 1).trimmed();
+							itemMapping.LastKeyOpensBlock = valuePart.isEmpty();
+							if (isBlockScalarIndicator(valuePart)) {
+								blockScalarIndent = dashIndent;
+								blockScalarPath = joinPath(itemMapping.Path, key);
+							}
+						}
+						stack.append(itemMapping);
+					}
+					else if (isBlockScalarIndicator(content)) {
+						blockScalarIndent = dashIndent;
+						blockScalarPath = stack.last().Path;
+					}
+					continue;
+				}
+				const qint32 keyIndent = indent;
+				const QString key = extractYamlKey(trimmed);
+				if (key.isEmpty()) {
+					continue;
+				}
+				while (!stack.isEmpty() && (stack.last().Indent > keyIndent
+					|| (stack.last().Indent == keyIndent && stack.last().IsSequence))) {
+					stack.removeLast();
+				}
+				if (stack.isEmpty() || stack.last().Indent < keyIndent) {
+					YamlContextFrame mapping;
+					mapping.Indent = keyIndent;
+					if (!stack.isEmpty()) {
+						YamlContextFrame& parent = stack.last();
+						if (parent.IsSequence) {
+							mapping.Path = joinPath(parent.Path, QStringLiteral("[%1]").arg(qMax<qint32>(parent.ItemCount - 1, 0)));
+						}
+						else if (parent.HasLastKey) {
+							mapping.Path = joinPath(parent.Path, parent.LastKey);
+						}
+						else {
+							mapping.Path = parent.Path;
+						}
+					}
+					stack.append(mapping);
+				}
+				YamlContextFrame& mapping = stack.last();
+				if (!mapping.Keys.contains(key)) {
+					mapping.Keys.append(key);
+				}
+				mapping.LastKey = key;
+				mapping.HasLastKey = true;
+				const qint32 colon = trimmed.indexOf(QLatin1Char(':'));
+				if (colon >= 0) {
+					const QString valuePart = trimmed.mid(colon + 1).trimmed();
+					mapping.LastKeyOpensBlock = valuePart.isEmpty();
+					if (isBlockScalarIndicator(valuePart)) {
+						blockScalarIndent = keyIndent;
+						blockScalarPath = joinPath(mapping.Path, key);
+					}
+				}
+			}
+
+			const QString currentLine = document.Lines.value(document.Line);
+			const QString currentWhitespace = leadingWhitespace(currentLine);
+			const qint32 currentIndent = currentWhitespace.size();
+			const QString currentTrimmed = currentLine.trimmed();
+			const QString beforeTrimmed = currentLine.left(document.Column).trimmed();
+			const bool inComment = beforeTrimmed.startsWith(QLatin1Char('#'));
+			const bool inBlockScalar = blockScalarIndent >= 0
+				&& (currentTrimmed.isEmpty() || currentIndent > blockScalarIndent);
+			const bool lineIsSequenceItem = currentTrimmed == QStringLiteral("-")
+				|| (currentTrimmed.startsWith(QLatin1Char('-')) && currentTrimmed.size() > 1 && currentTrimmed.at(1).isSpace());
+
+			QString contextPath;
+			QStringList currentKeys;
+			bool contextIsSequence = false;
+			qint32 sequenceItems = 0;
+			QString currentLineKey;
+			if (inBlockScalar) {
+				contextPath = blockScalarPath;
+			}
+			else if (currentTrimmed.isEmpty()) {
+				if (!stack.isEmpty()) {
+					const YamlContextFrame& top = stack.last();
+					if (top.IsSequence) {
+						contextIsSequence = true;
+						contextPath = top.Path;
+						sequenceItems = top.ItemCount;
+					}
+					else if (top.HasLastKey && top.LastKeyOpensBlock) {
+						contextPath = joinPath(top.Path, top.LastKey);
+					}
+					else {
+						contextPath = top.Path;
+						currentKeys = top.Keys;
+					}
+				}
+			}
+			else if (lineIsSequenceItem) {
+				const QString afterDash = currentTrimmed.mid(1);
+				const QString content = afterDash.trimmed();
+				currentLineKey = extractYamlKey(content);
+				QList<YamlContextFrame> view = stack;
+				while (!view.isEmpty() && view.last().Indent > currentIndent) {
+					view.removeLast();
+				}
+				if (!view.isEmpty() && view.last().IsSequence && view.last().Indent == currentIndent) {
+					contextIsSequence = true;
+					contextPath = view.last().Path;
+					sequenceItems = view.last().ItemCount;
+				}
+				else if (!view.isEmpty() && !view.last().IsSequence && view.last().HasLastKey) {
+					contextPath = joinPath(view.last().Path, view.last().LastKey);
+					contextIsSequence = true;
+					sequenceItems = 0;
+				}
+				else if (view.isEmpty()) {
+					contextPath.clear();
+					contextIsSequence = true;
+				}
+				else {
+					contextPath = view.last().Path;
+					contextIsSequence = true;
+				}
+			}
+			else {
+				currentLineKey = extractYamlKey(currentTrimmed);
+				QList<YamlContextFrame> view = stack;
+				while (!view.isEmpty() && (view.last().Indent > currentIndent
+					|| (view.last().Indent == currentIndent && view.last().IsSequence))) {
+					view.removeLast();
+				}
+				if (!view.isEmpty() && !view.last().IsSequence && view.last().Indent == currentIndent) {
+					contextPath = view.last().Path;
+					currentKeys = view.last().Keys;
+				}
+				else if (!view.isEmpty() && !view.last().IsSequence && view.last().Indent < currentIndent) {
+					contextPath = view.last().HasLastKey ? joinPath(view.last().Path, view.last().LastKey) : view.last().Path;
+				}
+				else if (!view.isEmpty() && view.last().IsSequence) {
+					contextIsSequence = true;
+					contextPath = view.last().Path;
+					sequenceItems = view.last().ItemCount;
+				}
+			}
+
+			out.append(contextPath.isEmpty()
+				? QStringLiteral("Enclosing YAML path: (document root)")
+				: QStringLiteral("Enclosing YAML path: %1").arg(contextPath));
+			if (contextIsSequence) {
+				out.append(QStringLiteral("Current sequence has %1 item(s) before the cursor.").arg(sequenceItems));
+			}
+			else {
+				out.append(QStringLiteral("Keys already used in the current mapping: %1").arg(formatTokenList(currentKeys)));
+			}
+			if (!currentLineKey.isEmpty() && !inComment && !inBlockScalar) {
+				out.append(QStringLiteral("Current line key: \"%1\".").arg(currentLineKey));
+			}
+			if (lineIsSequenceItem && !inBlockScalar && !inComment) {
+				out.append(QStringLiteral("Current line is a YAML sequence item."));
+			}
+			if (inComment) {
+				out.append(QStringLiteral("Cursor is inside a YAML comment."));
+			}
+			if (inBlockScalar) {
+				out.append(QStringLiteral("Cursor is inside a block scalar; its content is literal text, not YAML structure."));
 			}
 		}
 	}
