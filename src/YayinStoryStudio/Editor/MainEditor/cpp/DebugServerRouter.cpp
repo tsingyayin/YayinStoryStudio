@@ -12,19 +12,34 @@ namespace YSS::Editor {
 		static DebugServerRouter* Instance;
 		YSSCore::Editor::DebugServer* CurrentServer = nullptr;
 		bool lastDebugStart = false;
-		bool notFoundWarned = false;
-		YSSCore::Editor::DebugServer* getCurrentServer() {
+		bool notSelectedLogged = false;
+		bool notSelectedPopupShown = false;
+		bool notFoundLogged = false;
+		bool notFoundPopupShown = false;
+
+		// showWarning 仅在用户主动触发调试/构建动作时为 true。菜单刷新等被动查询只静默返回 nullptr，
+		// 避免在未配置调试服务器的项目打开时连续弹出大量相同提示。
+		YSSCore::Editor::DebugServer* getCurrentServer(bool showWarning = false) {
 			if (not CurrentServer) {
 				QString debugServerID = YSSCore::General::YSSProject::getCurrentProject()->getProjectDebugServerID();
 				if (debugServerID.isEmpty()) {
-					QMessageBox::warning(YSS::Editor::MainWin::getInstance(),
-						VITRL("YSS::editor.debug.notSelected.title"), VITRL("YSS::editor.debug.notSelected.message"));
-					vgErrorF << "No debug server set for current project!";
+					if (not notSelectedLogged) {
+						vgWarningF << "No debug server set for current project!";
+						notSelectedLogged = true;
+					}
+					if (showWarning && not notSelectedPopupShown) {
+						QMessageBox::warning(YSS::Editor::MainWin::getInstance(),
+							VITRL("YSS::editor.debug.notSelected.title"), VITRL("YSS::editor.debug.notSelected.message"));
+						notSelectedPopupShown = true;
+					}
 					return nullptr;
 				}
 				CurrentServer = YSSDSM->getDebugServer(debugServerID);
 				if (CurrentServer) {
-					notFoundWarned = false;
+					notFoundLogged = false;
+					notFoundPopupShown = false;
+					notSelectedLogged = false;
+					notSelectedPopupShown = false;
 					QObject::connect(CurrentServer, &YSSCore::Editor::DebugServer::actionStarted,
 						Instance, &DebugServerRouter::actionStarted);
 					QObject::connect(CurrentServer, &YSSCore::Editor::DebugServer::actionPercent,
@@ -48,15 +63,27 @@ namespace YSS::Editor {
 					Instance->debugServerChanged();
 				}
 				else {
-					if (not notFoundWarned) {
+					if (not notFoundLogged) {
+						vgErrorF << "Debug server" << debugServerID << "not found!";
+						notFoundLogged = true;
+					}
+					if (showWarning && not notFoundPopupShown) {
 						QMessageBox::warning(YSS::Editor::MainWin::getInstance(),
 							VITRL("YSS::editor.debug.notFound.title"), VITRL("YSS::editor.debug.notFound.message").arg(debugServerID));
-						vgErrorF << "Debug server" << debugServerID << "not found!";
-						notFoundWarned = true;
+						notFoundPopupShown = true;
 					}
 				}
 			}
 			return CurrentServer;
+		}
+
+		YSSCore::Editor::DebugServer* getCurrentServerForFeature(
+			YSSCore::Editor::DebugServer::SupportedDebugFeature feature, bool showWarning = false) {
+			YSSCore::Editor::DebugServer* server = getCurrentServer(showWarning);
+			if (server == nullptr || (server->getSupportedFeatures() & feature) == 0) {
+				return nullptr;
+			}
+			return server;
 		}
 	};
 
@@ -70,6 +97,10 @@ namespace YSS::Editor {
 				disconnect(d->CurrentServer, nullptr, this, nullptr);
 			}
 			d->CurrentServer = nullptr; // auto re-get in d->getCurrentServer()
+			d->notSelectedLogged = false;
+			d->notSelectedPopupShown = false;
+			d->notFoundLogged = false;
+			d->notFoundPopupShown = false;
 			});
 		connect(this, &DebugServerRouter::actionStarted, this, [this](YSSCore::Editor::DebugServer::DebugAction action) {
 			vgInfoF << "Debug action started:" << getActionString(action);
@@ -117,147 +148,123 @@ namespace YSS::Editor {
 	}
 
 	bool DebugServerRouter::build(bool rebuild) {
-		if (not testDebugFeature(rebuild ? YSSCore::Editor::DebugServer::Rebuild : YSSCore::Editor::DebugServer::Build)) {
+		auto server = d->getCurrentServerForFeature(
+			rebuild ? YSSCore::Editor::DebugServer::Rebuild : YSSCore::Editor::DebugServer::Build, true);
+		if (not server) {
 			return false;
 		}
-		auto server = d->getCurrentServer();
-		if (server) {
-			server->onBuild(rebuild);
-		}
+		server->onBuild(rebuild);
 		return true;
 	}
 
 	bool DebugServerRouter::clean(bool includeTarget) {
-		if (not testDebugFeature(YSSCore::Editor::DebugServer::Clean)) {
+		auto server = d->getCurrentServerForFeature(YSSCore::Editor::DebugServer::Clean, true);
+		if (not server) {
 			return false;
 		}
-		auto server = d->getCurrentServer();
-		if (server) {
-			server->onClean(includeTarget);
-		}
+		server->onClean(includeTarget);
 		return true;
 	}
 
 	bool DebugServerRouter::run(bool debug) {
-		if (not testDebugFeature(debug ? YSSCore::Editor::DebugServer::DebugRun : YSSCore::Editor::DebugServer::Run)) {
+		auto server = d->getCurrentServerForFeature(
+			debug ? YSSCore::Editor::DebugServer::DebugRun : YSSCore::Editor::DebugServer::Run, true);
+		if (not server) {
 			return false;
 		}
-		auto server = d->getCurrentServer();
-		if (server) {
-			d->lastDebugStart = debug;
-			server->onRun(debug);
-		}
+		d->lastDebugStart = debug;
+		server->onRun(debug);
 		return true;
 	}
 
 	bool DebugServerRouter::stepInto() {
-		if (not testDebugFeature(YSSCore::Editor::DebugServer::StepInto)) {
+		auto server = d->getCurrentServerForFeature(YSSCore::Editor::DebugServer::StepInto, true);
+		if (not server) {
 			return false;
 		}
-		auto server = d->getCurrentServer();
-		if (server) {
-			server->onStepInto();
-		}
+		server->onStepInto();
 		return true;
 	}
 
 	bool DebugServerRouter::stepOver() {
-		if (not testDebugFeature(YSSCore::Editor::DebugServer::StepOver)) {
+		auto server = d->getCurrentServerForFeature(YSSCore::Editor::DebugServer::StepOver, true);
+		if (not server) {
 			return false;
 		}
-		auto server = d->getCurrentServer();
-		if (server) {
-			server->onStepOver();
-		}
+		server->onStepOver();
 		return true;
 	}
 
 	bool DebugServerRouter::suspend() {
-		if (not testDebugFeature(YSSCore::Editor::DebugServer::Suspend)) {
+		auto server = d->getCurrentServerForFeature(YSSCore::Editor::DebugServer::Suspend, true);
+		if (not server) {
 			return false;
 		}
-		auto server = d->getCurrentServer();
-		if (server) {
-			server->onSuspend();
-		}
+		server->onSuspend();
 		return true;
 	}
 
 	bool DebugServerRouter::contiune() {
-		if (not testDebugFeature(YSSCore::Editor::DebugServer::Continue)) {
+		auto server = d->getCurrentServerForFeature(YSSCore::Editor::DebugServer::Continue, true);
+		if (not server) {
 			return false;
 		}
-		auto server = d->getCurrentServer();
-		if (server) {
-			server->onContinue();
-		}
+		server->onContinue();
 		return true;
 	}
 
 	bool DebugServerRouter::stop() {
-		if (not testDebugFeature(YSSCore::Editor::DebugServer::Stop)) {
+		auto server = d->getCurrentServerForFeature(YSSCore::Editor::DebugServer::Stop, true);
+		if (not server) {
 			return false;
 		}
-		auto server = d->getCurrentServer();
-		if (server) {
-			server->onStop();
-		}
+		server->onStop();
 		return true;
 	}
 
 	bool DebugServerRouter::restart() {
-		if (not testDebugFeature(d->lastDebugStart ? YSSCore::Editor::DebugServer::DebugRun : YSSCore::Editor::DebugServer::Run)) {
+		auto server = d->getCurrentServerForFeature(
+			d->lastDebugStart ? YSSCore::Editor::DebugServer::DebugRun : YSSCore::Editor::DebugServer::Run, true);
+		if (not server) {
 			return false;
 		}
-		auto server = d->getCurrentServer();
-		if (server) {
-			server->onStop();
-			server->onRun(d->lastDebugStart);
-		}
+		server->onStop();
+		server->onRun(d->lastDebugStart);
 		return true;
 	}
 
 	bool DebugServerRouter::setBreakpoint(const QString& filePath, qint32 lineNumber, bool enabled) {
-		if (not testDebugFeature(YSSCore::Editor::DebugServer::Breakpoint)) {
+		auto server = d->getCurrentServerForFeature(YSSCore::Editor::DebugServer::Breakpoint, true);
+		if (not server) {
 			return false;
 		}
-		auto server = d->getCurrentServer();
-		if (server) {
-			server->setBreakpoint(filePath, lineNumber, enabled);
-		}
+		server->setBreakpoint(filePath, lineNumber, enabled);
 		return true;
 	}
 
 	QMap<QString, QList<qint32>> DebugServerRouter::getBreakpoints() {
-		if (not testDebugFeature(YSSCore::Editor::DebugServer::Breakpoint)) {
+		auto server = d->getCurrentServerForFeature(YSSCore::Editor::DebugServer::Breakpoint);
+		if (not server) {
 			return {};
 		}
-		auto server = d->getCurrentServer();
-		if (server) {
-			return server->getBreakpoints();
-		}
-		return {};
+		return server->getBreakpoints();
 	}
 
 	bool DebugServerRouter::setBreakpoints(const QMap<QString, QList<qint32>>& breakpoints) {
-		if (not testDebugFeature(YSSCore::Editor::DebugServer::Breakpoint)) {
+		auto server = d->getCurrentServerForFeature(YSSCore::Editor::DebugServer::Breakpoint, true);
+		if (not server) {
 			return false;
 		}
-		auto server = d->getCurrentServer();
-		if (server) {
-			server->setBreakpoints(breakpoints);
-		}
+		server->setBreakpoints(breakpoints);
 		return true;
 	}
 
 	bool DebugServerRouter::writeTargetStdInput(const QString& message) {
-		if (not testDebugFeature(YSSCore::Editor::DebugServer::TargetStdInput)) {
+		auto server = d->getCurrentServerForFeature(YSSCore::Editor::DebugServer::TargetStdInput, true);
+		if (not server) {
 			return false;
 		}
-		auto server = d->getCurrentServer();
-		if (server) {
-			server->writeTargetStdInput(message);
-		}
+		server->writeTargetStdInput(message);
 		return true;
 	}
 }

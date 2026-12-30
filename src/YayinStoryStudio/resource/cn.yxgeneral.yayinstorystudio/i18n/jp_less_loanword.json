@@ -112,6 +112,7 @@
 			"delete": "一覧からプロジェクトを削除",
 			"createNewProject": "プロジェクトのひな形から新しいプロジェクトを作成",
 			"openFolder": "Yayin Story Studioプロジェクトを開く",
+			"openFolderAsProject": "選択したフォルダーを Yayin Story Studio のプロジェクトとして開く",
 			"openRemoteProject": "ほかの端末の SSH ホストから既存のプロジェクトを開く",
 			"cloneFromGit": "指定したGitリポジトリのURLからプロジェクトを複製"
 		}
@@ -194,6 +195,7 @@
 		"createNewProject": "新しいプロジェクトを作成",
 		"createNewFile": "新しいファイルを作成",
 		"openFolder": "プロジェクトを開く",
+		"openFolderAsProject": "フォルダーを開く",
 		"openRemoteProject": "ほかの端末のプロジェクトを開く",
 		"openYSSProject": "YSSプロジェクトを開く",
 		"cloneFromGit": "Gitから複製",
@@ -214,6 +216,7 @@
 			"ReadFailed": "プロジェクトの設定ファイルを読めません。アクセス権限や接続状態を確かめてください。",
 			"ParseError": "プロジェクトのファイルを解析できませんでした。構文に誤りがあるか、破損している可能性があります。",
 			"InvalidConfig": "プロジェクトの構成が正しくありません。必要な項目がないか、項目の型が正しくありません。",
+			"SaveFailed": "このフォルダーにプロジェクトの構成ファイルを作成できませんでした。書き込み権限、またはフォルダーが書き込み可能か確認してください。",
 			"InvaildConfig": "プロジェクトの構成が正しくありません。必要な項目がないか、項目の型が正しくありません。",
 			"UnknownError": "不明なエラーが発生し、プロジェクトを開けませんでした。"
 		},

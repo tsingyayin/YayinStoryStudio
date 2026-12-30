@@ -182,6 +182,9 @@ namespace YSS::ProjectPage {
 		OpenFolderButton = new QToolButton(OptionWidget);
 		OpenFolderButton->setText(VITRL("YSS::project.openFolder"));
 		OpenFolderButton->setToolTip(VITRL("YSS::tooltips.projectWin.openFolder"));
+		OpenFolderAsProjectButton = new QToolButton(OptionWidget);
+		OpenFolderAsProjectButton->setText(VITRL("YSS::project.openFolderAsProject"));
+		OpenFolderAsProjectButton->setToolTip(VITRL("YSS::tooltips.projectWin.openFolderAsProject"));
 		OpenRemoteButton = new QToolButton(OptionWidget);
 		OpenRemoteButton->setText(VITRL("YSS::project.openRemoteProject"));
 		OpenRemoteButton->setToolTip(VITRL("YSS::tooltips.projectWin.openRemoteProject"));
@@ -192,7 +195,7 @@ namespace YSS::ProjectPage {
 		SshConnectionButton = new QToolButton(OptionWidget);
 		SshConnectionButton->setText(VITRL("YSS::sshConnection.title"));
 		SshConnectionButton->setToolTip(VITRL("YSS::sshConnection.subtitle"));
-		for (QToolButton* button : { CreateProjectButton, OpenFolderButton,
+		for (QToolButton* button : { CreateProjectButton, OpenFolderButton, OpenFolderAsProjectButton,
 			OpenRemoteButton, SshConnectionButton }) {
 			button->setToolButtonStyle(Qt::ToolButtonTextUnderIcon);
 			button->setProperty("projectAction", true);
@@ -204,13 +207,16 @@ namespace YSS::ProjectPage {
 		ButtonLayout = new QGridLayout(OptionWidget);
 		ButtonLayout->setContentsMargins(8, 8, 8, 8);
 		ButtonLayout->setSpacing(6);
-		ButtonLayout->addWidget(CreateProjectButton, 0, 0);
-		ButtonLayout->addWidget(OpenFolderButton, 0, 1);
-		ButtonLayout->addWidget(OpenRemoteButton, 1, 0);
-		ButtonLayout->addWidget(SshConnectionButton, 1, 1);
-		ButtonLayout->addWidget(CloneGitButton, 2, 0, 1, 2);
-		ButtonLayout->setColumnStretch(0, 1);
-		ButtonLayout->setColumnStretch(1, 1);
+		// 第一行三个按钮、第二行两个按钮，按 6 列网格分配 span，使两行都铺满面板宽度。
+		ButtonLayout->addWidget(CreateProjectButton, 0, 0, 1, 2);
+		ButtonLayout->addWidget(OpenFolderButton, 0, 2, 1, 2);
+		ButtonLayout->addWidget(OpenFolderAsProjectButton, 0, 4, 1, 2);
+		ButtonLayout->addWidget(OpenRemoteButton, 1, 0, 1, 3);
+		ButtonLayout->addWidget(SshConnectionButton, 1, 3, 1, 3);
+		ButtonLayout->addWidget(CloneGitButton, 2, 0, 1, 6);
+		for (int column = 0; column < 6; ++column) {
+			ButtonLayout->setColumnStretch(column, 1);
+		}
 		OptionWidget->setLayout(ButtonLayout);
 		refreshOptionIcons();
 		InfoWidget = new ProjectInfoWidget(this);
@@ -239,6 +245,7 @@ namespace YSS::ProjectPage {
 		connect(CreateProjectButton, &QToolButton::clicked, this, &ProjectWin::onCreateProject);
 		connect(InfoWidget, &ProjectInfoWidget::removeConfirmed, this, &ProjectWin::onProjectRemoved);
 		connect(OpenFolderButton, &QToolButton::clicked, this, &ProjectWin::onOpenProjectClicked);
+		connect(OpenFolderAsProjectButton, &QToolButton::clicked, this, &ProjectWin::onOpenFolderAsProjectClicked);
 		connect(OpenRemoteButton, &QToolButton::clicked, this, &ProjectWin::onOpenRemoteProjectClicked);
 		connect(SshConnectionButton, &QToolButton::clicked, this, [this]() {
 			YSS::Editor::SSHConnectionWidget* page = YSS::Editor::SSHConnectionWidget::getInstance();
@@ -395,6 +402,21 @@ namespace YSS::ProjectPage {
 		onOpenProject(YSSCore::General::YSSURI::fromLocalPath(filePath));
 	}
 
+	void ProjectWin::onOpenFolderAsProjectClicked() {
+		const QString folderPath = QFileDialog::getExistingDirectory(this,
+			VITRL("YSS::project.openFolderAsProject"), "./user_data/repos");
+		if (folderPath.isEmpty()) {
+			return;
+		}
+		const YSSCore::General::YSSURI folder = YSSCore::General::YSSURI::fromLocalPath(folderPath);
+		if (not folder.isValid()) {
+			return;
+		}
+		YSSCore::General::YSSProject* project = new YSSCore::General::YSSProject();
+		connectProjectOpen(project);
+		project->openProjectFolder(folder);
+	}
+
 	void ProjectWin::onOpenRemoteProjectClicked() {
 		OpenRemoteProjectWin* win = new OpenRemoteProjectWin(this);
 		win->setAttribute(Qt::WA_DeleteOnClose);
@@ -406,14 +428,7 @@ namespace YSS::ProjectPage {
 		win->show();
 	}
 
-	void ProjectWin::onOpenProject(const YSSCore::General::YSSURI& uri) {
-		if (not uri.isValid()) {
-			return;
-		}
-		if (not ensureRemoteConnected(uri)) {
-			return;
-		}
-		YSSCore::General::YSSProject* project = new YSSCore::General::YSSProject();
+	void ProjectWin::connectProjectOpen(YSSCore::General::YSSProject* project) {
 		// 加载是异步的，结论只能从信号里拿；这里只连接一次，之后本窗口不再关心这个对象。
 		connect(project, &YSSCore::General::YSSProject::projectLoaded, this, [this, project]() {
 			Visindigo::Utility::JsonConfig* Config = VIApp->getMainPlugin()->getPluginConfig();
@@ -451,6 +466,9 @@ namespace YSS::ProjectPage {
 				case YSSCore::General::YSSProject::LoadError::InvalidConfig:
 					msgBox.setInformativeText(VITRL("YSS::project.openProjectFailed.InvalidConfig"));
 					break;
+				case YSSCore::General::YSSProject::LoadError::SaveFailed:
+					msgBox.setInformativeText(VITRL("YSS::project.openProjectFailed.SaveFailed"));
+					break;
 				default:
 					msgBox.setInformativeText(VITRL("YSS::project.openProjectFailed.UnknownError"));
 					break;
@@ -459,6 +477,17 @@ namespace YSS::ProjectPage {
 				msgBox.exec();
 				project->deleteLater();
 			});
+	}
+
+	void ProjectWin::onOpenProject(const YSSCore::General::YSSURI& uri) {
+		if (not uri.isValid()) {
+			return;
+		}
+		if (not ensureRemoteConnected(uri)) {
+			return;
+		}
+		YSSCore::General::YSSProject* project = new YSSCore::General::YSSProject();
+		connectProjectOpen(project);
 		project->loadProject(uri);
 	}
 
@@ -779,6 +808,7 @@ namespace YSS::ProjectPage {
 		const QColor iconColor = this->palette().color(QPalette::WindowText);
 		CreateProjectButton->setIcon(VIApp->getNamedFontIcon("Add", OptionIconSize, { iconColor }));
 		OpenFolderButton->setIcon(VIApp->getNamedFontIcon("OpenFile", OptionIconSize, { iconColor }));
+		OpenFolderAsProjectButton->setIcon(VIApp->getNamedFontIcon("FolderOpen", OptionIconSize, { iconColor }));
 		OpenRemoteButton->setIcon(VIApp->getNamedFontIcon("Cloud", OptionIconSize, { iconColor }));
 		SshConnectionButton->setIcon(VIApp->getNamedFontIcon("Remote", OptionIconSize, { iconColor }));
 	}

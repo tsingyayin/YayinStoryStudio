@@ -112,6 +112,7 @@
 			"delete": "Projekt aus der Liste entfernen",
 			"createNewProject": "Neues Projekt aus Vorlage erstellen",
 			"openFolder": "Ein Yayin Story Studio-Projekt öffnen",
+			"openFolderAsProject": "Einen ausgewählten Ordner als Yayin Story Studio-Projekt öffnen",
 			"openRemoteProject": "Ein vorhandenes Projekt von einem Remote-SSH-Host öffnen",
 			"cloneFromGit": "Ein Projekt aus einer Git-Repository-URL klonen"
 		}
@@ -194,6 +195,7 @@
 		"createNewProject": "Neues Projekt erstellen",
 		"createNewFile": "Neue Datei erstellen",
 		"openFolder": "Projekt öffnen",
+		"openFolderAsProject": "Ordner öffnen",
 		"openRemoteProject": "Remote-Projekt öffnen",
 		"openYSSProject": "YSS-Projekt öffnen",
 		"cloneFromGit": "Von Git klonen",
@@ -214,6 +216,7 @@
 			"ReadFailed": "Die Projektkonfigurationsdatei konnte nicht gelesen werden. Prüfen Sie die Zugriffsrechte oder die Remote-Verbindung.",
 			"ParseError": "Die Projektdatei konnte nicht analysiert werden. Möglicherweise enthält sie Syntaxfehler oder ist beschädigt.",
 			"InvalidConfig": "Ungültige Projektkonfiguration: Pflichtfelder fehlen oder Feldtypen sind falsch.",
+			"SaveFailed": "Die Projektkonfigurationsdatei konnte in diesem Ordner nicht erstellt werden. Prüfen Sie die Schreibberechtigungen oder ob der Ordner schreibbar ist.",
 			"InvaildConfig": "Ungültige Projektkonfiguration: Pflichtfelder fehlen oder Feldtypen sind falsch.",
 			"UnknownError": "Ein unbekannter Fehler ist aufgetreten. Das Projekt konnte nicht geöffnet werden."
 		},

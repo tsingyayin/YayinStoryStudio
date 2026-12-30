@@ -112,6 +112,7 @@
 			"delete": "Remove project from list",
 			"createNewProject": "Create a new project from template",
 			"openFolder": "Open a Yayin Story Studio project",
+			"openFolderAsProject": "Open a selected folder as a Yayin Story Studio project",
 			"openRemoteProject": "Open an existing project from a remote SSH host",
 			"cloneFromGit": "Clone a project from a given Git repository URL"
 		}
@@ -194,6 +195,7 @@
 		"createNewProject": "Create New Project",
 		"createNewFile": "Create New File",
 		"openFolder": "Open Project",
+		"openFolderAsProject": "Open Folder",
 		"openRemoteProject": "Open remote project",
 		"openYSSProject": "Open YSS Project",
 		"cloneFromGit": "Clone from Git",
@@ -214,6 +216,7 @@
 			"ReadFailed": "The project configuration file could not be read. Check the access permissions or the remote connection.",
 			"ParseError": "Failed to parse project file, possibly due to syntax errors or corruption.",
 			"InvalidConfig": "Invalid project configuration, missing required fields or incorrect field types.",
+			"SaveFailed": "Failed to create the project configuration file in this folder. Check write permissions or whether the folder is writable.",
 			"InvaildConfig": "Invalid project configuration, missing required fields or incorrect field types.",
 			"UnknownError": "An unknown error occurred and the project could not be opened."
 		},

@@ -112,6 +112,7 @@
 			"delete": "Retirer le projet de la liste",
 			"createNewProject": "Créer un nouveau projet à partir d'un modèle",
 			"openFolder": "Ouvrir un projet Yayin Story Studio",
+			"openFolderAsProject": "Ouvrir le dossier sélectionné comme projet Yayin Story Studio",
 			"openRemoteProject": "Ouvrir un projet existant depuis un hôte SSH distant",
 			"cloneFromGit": "Cloner un projet depuis une URL de dépôt Git"
 		}
@@ -194,6 +195,7 @@
 		"createNewProject": "Créer un nouveau projet",
 		"createNewFile": "Créer un nouveau fichier",
 		"openFolder": "Ouvrir le projet",
+		"openFolderAsProject": "Ouvrir un dossier",
 		"openRemoteProject": "Ouvrir un projet distant",
 		"openYSSProject": "Ouvrir un projet YSS",
 		"cloneFromGit": "Cloner depuis Git",
@@ -214,6 +216,7 @@
 			"ReadFailed": "Impossible de lire le fichier de configuration du projet. Vérifiez les droits d'accès ou l'état de la connexion distante.",
 			"ParseError": "Échec de l'analyse du fichier de projet. Le fichier contient peut-être des erreurs de syntaxe ou est corrompu.",
 			"InvalidConfig": "Configuration de projet invalide : champs obligatoires manquants ou types de champs incorrects.",
+			"SaveFailed": "Impossible de créer le fichier de configuration du projet dans ce dossier. Vérifiez les autorisations d'écriture ou si le dossier est accessible en écriture.",
 			"InvaildConfig": "Configuration de projet invalide : champs obligatoires manquants ou types de champs incorrects.",
 			"UnknownError": "Une erreur inconnue s'est produite, impossible d'ouvrir le projet."
 		},

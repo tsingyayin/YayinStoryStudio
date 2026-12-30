@@ -54,6 +54,7 @@ namespace YSS::ProjectPage {
 		QWidget* OptionWidget;
 		QToolButton* CreateProjectButton;
 		QToolButton* OpenFolderButton;
+		QToolButton* OpenFolderAsProjectButton;
 		QToolButton* OpenRemoteButton;
 		QPushButton* CloneGitButton;
 		QToolButton* SshConnectionButton;
@@ -79,6 +80,7 @@ namespace YSS::ProjectPage {
 		void onProjectSelected();
 		void onProjectDoubleClicked();
 		void onOpenProjectClicked();
+		void onOpenFolderAsProjectClicked();
 		void onOpenRemoteProjectClicked();
 		void onCreateProject();
 		virtual void onThemeChanged() override;
@@ -87,6 +89,7 @@ namespace YSS::ProjectPage {
 		void onOpenProject(const YSSCore::General::YSSURI& uri);
 	private:
 		bool preCheckProject(YSSCore::General::YSSProject* prepareToOpen);
+		void connectProjectOpen(YSSCore::General::YSSProject* project);
 		void loadProject();
 		void finishHistoryLoad(int generation);
 		void refreshOptionIcons();

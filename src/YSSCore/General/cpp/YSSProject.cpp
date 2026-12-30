@@ -23,6 +23,7 @@ namespace YSSCore::General {
 	class YSSProjectPrivate {
 		friend class YSSProject;
 	protected:
+		YSSProject* q = nullptr;
 		static const Visindigo::General::Version ProjectVersion;
 		static const QMap<Visindigo::General::Version, std::tuple<Visindigo::General::Version, Visindigo::General::Version>> ProjectVersionRange;
 		static YSSProject* CurrentProject;
@@ -41,6 +42,110 @@ namespace YSSCore::General {
 		~YSSProjectPrivate() {
 			if (BackupStorage != nullptr) {
 				delete BackupStorage;
+			}
+		}
+
+		YSSProject::LoadError applyProjectConfigData(const YSSURI& configPath, const QByteArray& data) {
+			if (ProjectConfig.parse(QString::fromUtf8(data)).error != QJsonParseError::NoError) {
+				yErrorF << "Failed to parse project config: " << configPath.toString();
+				Loaded = false;
+				LastLoadError = YSSProject::LoadError::ParseError;
+				return LastLoadError;
+			}
+			const QStringList crucialKeys = {
+				"Project.Name",
+				"Project.CreateTime",
+				"Project.LastModifyTime",
+				"Project.Version",
+				"Project.DebugServerID",
+				"Project.Description",
+				"Project.IconPath"
+			};
+			for (const QString& key : crucialKeys) {
+				if (!ProjectConfig.contains(key)) {
+					yErrorF << "Project config missing crucial key: " << key
+						<< ", config: " << configPath.toString();
+					Loaded = false;
+					LastLoadError = YSSProject::LoadError::InvalidConfig;
+					return LastLoadError;
+				}
+			}
+			ConfigPath = configPath;
+			Loaded = true;
+			LastLoadError = YSSProject::LoadError::None;
+			return YSSProject::LoadError::None;
+		}
+
+		void emitLoadFailed(YSSProject::LoadError error) {
+			Loaded = false;
+			LastLoadError = error;
+			emit q->projectLoadFailed(error);
+		}
+
+		void tryOpenFolderCandidate(const YSSURI& folder, qint32 candidateIndex) {
+			static const QStringList CandidateNames = { QStringLiteral("project.yssp"), QStringLiteral("yssproj.json") };
+			if (candidateIndex >= CandidateNames.size()) {
+				QString name = folder.getFileName();
+				if (name.isEmpty() && folder.isLocal()) {
+					name = QDir::toNativeSeparators(QDir::cleanPath(folder.getLocalPath()));
+				}
+				if (name.isEmpty()) {
+					name = folder.toString();
+				}
+				if (name.isEmpty()) {
+					name = QStringLiteral("Untitled Project");
+				}
+				if (!q->initConfig(folder, name)) {
+					emitLoadFailed(YSSProject::LoadError::InvalidUri);
+					return;
+				}
+				const YSSURI configPath = folder.resolve(QStringLiteral("project.yssp"));
+				QObject::connect(q, &YSSProject::projectSaved, q, [this]() {
+					Loaded = true;
+					LastLoadError = YSSProject::LoadError::None;
+					emit q->projectLoaded();
+				}, Qt::SingleShotConnection);
+				QObject::connect(q, &YSSProject::projectSaveFailed, q, [this]() {
+					ConfigPath = YSSURI();
+					emitLoadFailed(YSSProject::LoadError::SaveFailed);
+				}, Qt::SingleShotConnection);
+				q->saveProject(configPath);
+				return;
+			}
+			const YSSURI configPath = folder.resolve(CandidateNames.at(candidateIndex));
+			YSSFileSystemReply* reply = YSSUnifiedFileSystem::getInstance()->read(configPath);
+			if (reply == nullptr) {
+				yErrorF << "Failed to request project config: " << configPath.toString();
+				emitLoadFailed(YSSProject::LoadError::ReadFailed);
+				return;
+			}
+			auto applyResult = [this, folder, candidateIndex, configPath](const YSSFileError& fileError, const QByteArray& data) {
+				if (fileError.isError()) {
+					if (fileError.getType() == YSSFileError::ErrorType::NotFound) {
+						tryOpenFolderCandidate(folder, candidateIndex + 1);
+						return;
+					}
+					yErrorF << "Failed to read project config: " << configPath.toString()
+						<< ", error: " << fileError.toString();
+					emitLoadFailed(YSSProject::LoadError::ReadFailed);
+					return;
+				}
+				const YSSProject::LoadError error = applyProjectConfigData(configPath, data);
+				if (error != YSSProject::LoadError::None) {
+					emitLoadFailed(error);
+					return;
+				}
+				emit q->projectLoaded();
+			};
+			QObject::connect(reply, &YSSFileSystemReply::finished, q, [applyResult, reply]() {
+				applyResult(reply->getError(), reply->getData());
+			});
+			if (reply->isFinished()) {
+				const YSSFileError fileError = reply->getError();
+				const QByteArray data = reply->getData();
+				QMetaObject::invokeMethod(q, [applyResult, fileError, data]() {
+					applyResult(fileError, data);
+				}, Qt::QueuedConnection);
 			}
 		}
 
@@ -398,6 +503,7 @@ namespace YSSCore::General {
 		\value ReadFailed 配置文件存在，但读取失败（权限、连接断开等）
 		\value ParseError 项目的JSON格式有误
 		\value InvalidConfig 项目的JSON格式无误，但配置无效
+		\value SaveFailed 为文件夹初始化项目时写入 project.yssp 失败
 	*/
 
 	/*!
@@ -427,6 +533,7 @@ namespace YSSCore::General {
 	*/
 	YSSProject::YSSProject(QObject* parent) : QObject(parent) {
 		d = new YSSProjectPrivate();
+		d->q = this;
 	}
 
 	/*!
@@ -482,35 +589,11 @@ namespace YSSCore::General {
 				emit projectLoadFailed(d->LastLoadError);
 				return;
 			}
-			if (d->ProjectConfig.parse(QString::fromUtf8(data)).error != QJsonParseError::NoError) {
-				yErrorF << "Failed to parse project config: " << configPath.toString();
-				d->Loaded = false;
-				d->LastLoadError = LoadError::ParseError;
-				emit projectLoadFailed(d->LastLoadError);
+			const LoadError error = d->applyProjectConfigData(configPath, data);
+			if (error != LoadError::None) {
+				emit projectLoadFailed(error);
 				return;
 			}
-			const QStringList crucialKeys = {
-				"Project.Name",
-				"Project.CreateTime",
-				"Project.LastModifyTime",
-				"Project.Version",
-				"Project.DebugServerID",
-				"Project.Description",
-				"Project.IconPath"
-			};
-			for (const QString& key : crucialKeys) {
-				if (!d->ProjectConfig.contains(key)) {
-					yErrorF << "Project config missing crucial key: " << key
-						<< ", config: " << configPath.toString();
-					d->Loaded = false;
-					d->LastLoadError = LoadError::InvalidConfig;
-					emit projectLoadFailed(d->LastLoadError);
-					return;
-				}
-			}
-			d->ConfigPath = configPath;
-			d->Loaded = true;
-			d->LastLoadError = LoadError::None;
 			emit projectLoaded();
 		};
 		connect(reply, &YSSFileSystemReply::finished, this, [applyResult, reply]() {
@@ -527,6 +610,37 @@ namespace YSSCore::General {
 				applyResult(fileError, data);
 			}, Qt::QueuedConnection);
 		}
+	}
+
+	/*!
+		\since YSS 0.19.0
+		\a folder 要作为项目打开或初始化的文件夹URI。
+
+		将 \a folder 作为YSS项目打开。依次查找文件夹下的 \c{project.yssp} 与旧名
+		\c{yssproj.json}：找到时按 loadProject() 的规则异步加载；项目配置已存在但读取、
+		解析或校验失败时不会覆盖原文件，直接发出 projectLoadFailed()。
+
+		若两个项目配置文件都不存在，则以文件夹名称作为项目名初始化一份默认配置，
+		并在 \a folder 下写入 \c{project.yssp}。写入成功后发出 projectLoaded()，
+		写入失败时发出 projectLoadFailed(SaveFailed)。
+
+		本函数立即返回，结果在每个回调中通过 projectLoaded() / projectLoadFailed() 通知。
+	*/
+	void YSSProject::openProjectFolder(const YSSURI& folder) {
+		if (not folder.isValid()) {
+			yErrorF << "Invalid project folder uri:" << folder.toString();
+			d->emitLoadFailed(LoadError::InvalidUri);
+			return;
+		}
+		if (folder.isLocal()) {
+			const QFileInfo info(folder.getLocalPath());
+			if (not info.exists() or not info.isDir()) {
+				yErrorF << "Project folder does not exist or is not a directory:" << folder.toString();
+				d->emitLoadFailed(LoadError::NotFound);
+				return;
+			}
+		}
+		d->tryOpenFolderCandidate(folder, 0);
 	}
 
 	/*!

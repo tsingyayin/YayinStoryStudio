@@ -112,6 +112,7 @@
 			"delete": "从列表中移除项目",
 			"createNewProject": "从项目模板创建一个新项目",
 			"openFolder": "打开一个Yayin Story Studio 项目",
+			"openFolderAsProject": "将选中的文件夹作为 Yayin Story Studio 项目打开",
 			"openRemoteProject": "从远端 SSH 主机打开一个已有项目",
 			"cloneFromGit": "从给定的Git仓库地址克隆一个项目"
 		}
@@ -195,6 +196,7 @@
 		"createNewProject":"创建新项目",
 		"createNewFile":"创建新文件",
 		"openFolder":"打开项目",
+		"openFolderAsProject": "打开文件夹",
 		"openRemoteProject": "打开远程项目",
 		"openYSSProject": "打开YSS项目",
 		"cloneFromGit":"从Git克隆",
@@ -207,6 +209,7 @@
 			"ReadFailed":"无法读取项目配置文件，请检查访问权限或远端连接状态。",
 			"ParseError":"项目文件解析失败，可能是因为项目文件存在语法错误或已经损坏。",
 			"InvalidConfig":"项目配置无效，缺少必要的字段或字段类型不正确。",
+			"SaveFailed": "无法在该文件夹中创建项目配置文件，请检查写入权限或文件夹是否可写。",
 			"InvaildConfig":"项目配置无效，缺少必要的字段或字段类型不正确。",
 			"UnknownError":"发生未知错误，无法打开项目。"
 		},

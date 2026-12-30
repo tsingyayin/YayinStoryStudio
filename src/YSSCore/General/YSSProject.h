@@ -30,7 +30,8 @@ namespace YSSCore::General {
 			NotFound,
 			ReadFailed,
 			ParseError,
-			InvalidConfig
+			InvalidConfig,
+			SaveFailed
 		};
 		Q_ENUM(LoadError)
 	signals:
@@ -48,6 +49,7 @@ namespace YSSCore::General {
 		virtual ~YSSProject();
 	public:
 		void loadProject(const YSSURI& configPath);
+		void openProjectFolder(const YSSURI& folder);
 		void saveProject(const YSSURI& configPath = YSSURI());
 		bool initConfig(const YSSURI& folder, const QString& name);
 		Visindigo::Utility::JsonConfig getYSSProjectContent() const;

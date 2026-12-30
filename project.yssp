@@ -1,0 +1,60 @@
+{
+    "Editor": {
+        "FocusedFile": "",
+        "FocusedFileNotTool": "",
+        "OpenedFilesExtra": {
+            "s_1": [
+                "@YSS.MainEditor.ResourceBrowser!资源浏览器?",
+                "@YSS.MainEditor.SourceControl!源代码管理?"
+            ],
+            "s_2": [
+                "@YSS.MainEditor.MessageViewer!消息查看器?"
+            ]
+        }
+    },
+    "Project": {
+        "Author": "",
+        "CreateTime": "2026-12-30 15:46:32",
+        "DebugServerID": "",
+        "Description": "",
+        "IconPath": "",
+        "LastModifyTime": "2026-12-30 15:52:21",
+        "Name": "YayinStoryStudio",
+        "RequiredPlugins": [
+        ],
+        "Version": "0.2.0"
+    },
+    "TreeLayout": {
+        "default": {
+            "children": [
+                {
+                    "areaID": "1",
+                    "percent": 0.2846473029045643,
+                    "type": "area"
+                },
+                {
+                    "children": [
+                        {
+                            "areaID": "0",
+                            "percent": 0.750332005312085,
+                            "type": "area"
+                        },
+                        {
+                            "areaID": "2",
+                            "percent": 0.249667994687915,
+                            "type": "area"
+                        }
+                    ],
+                    "percent": 0.7153526970954357,
+                    "type": "layout"
+                }
+            ],
+            "h": 761,
+            "maximized": false,
+            "orientation": "horizontal",
+            "screen": 0,
+            "topLayoutID": "0",
+            "w": 1213
+        }
+    }
+}

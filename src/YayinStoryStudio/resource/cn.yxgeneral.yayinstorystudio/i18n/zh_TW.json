@@ -112,6 +112,7 @@
 			"delete": "從清單中移除專案",
 			"createNewProject": "從專案範本建立一個新專案",
 			"openFolder": "開啟一個Yayin Story Studio 專案",
+			"openFolderAsProject": "將選取的資料夾作為 Yayin Story Studio 專案開啟",
 			"openRemoteProject": "從遠端 SSH 主機開啟一個既有專案",
 			"cloneFromGit": "從指定的Git儲存庫位址複製一個專案"
 		}
@@ -194,6 +195,7 @@
 		"createNewProject":"建立新專案",
 		"createNewFile":"建立新檔案",
 		"openFolder":"開啟專案",
+		"openFolderAsProject": "開啟資料夾",
 		"openRemoteProject": "開啟遠端專案",
 		"openYSSProject": "開啟YSS專案",
 		"cloneFromGit":"從Git複製",
@@ -214,6 +216,7 @@
 			"ReadFailed": "無法讀取專案設定檔案，請檢查存取權限或遠端連線狀態。",
 			"ParseError":"專案檔案解析失敗，可能是因為專案檔案存在語法錯誤或已經損壞。",
 			"InvalidConfig": "專案設定無效，缺少必要的欄位或欄位型別不正確。",
+			"SaveFailed": "無法在該資料夾中建立專案設定檔，請檢查寫入權限或資料夾是否可寫。",
 			"InvaildConfig":"專案設定無效，缺少必要的欄位或欄位型別不正確。",
 			"UnknownError":"發生未知錯誤，無法開啟專案。"
 		},
