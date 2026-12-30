@@ -555,6 +555,7 @@
 					"spawnAgent": "Spawn subagent",
 					"askUser": "Спросить пользователя",
 					"updatePlan": "Обновить план",
+					"currentTime": "Получить текущее время",
 					"fetchUrl": "Загрузить URL",
 					"generateImage": "Создать изображение",
 					"fetchImage": "Получить изображение"
@@ -594,6 +595,7 @@
 					"needWorkspace": "Choose a valid workspace folder in Settings",
 					"runningDetail": "%1 · step %2 · %3 tokens",
 					"lastRun": "%1 · %2 · %3 tokens",
+					"cacheHitRate": "доля попаданий в кэш %1%",
 					"readyWithModel": "Ready · Model: %1",
 					"sendFailed": "Failed to send. Check model and workspace settings.",
 					"waitingUserInput": "Ожидание вашего ответа"

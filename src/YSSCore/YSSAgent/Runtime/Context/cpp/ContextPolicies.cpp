@@ -525,12 +525,6 @@ namespace YSSCore::YSSAgent {
 			}
 		}
 
-		const QString taskStateText = snapshot.getTaskState().toPromptText();
-		if (!taskStateText.trimmed().isEmpty()) {
-			systemBlocks.append(QStringLiteral("# Task State\n") + taskStateText.trimmed());
-			plan.getIncludedSections().append(QStringLiteral("task_state"));
-		}
-
 		CompactionInput compactionInput;
 		compactionInput.getMessages() = snapshot.getMessages();
 		compactionInput.getExistingSummary() = snapshot.getHistorySummary();
@@ -548,6 +542,12 @@ namespace YSSCore::YSSAgent {
 		}
 		plan.getMessages() = compaction.getMessages();
 		plan.getSummaryUsed() = compaction.getSummary();
+		const QString taskStateText = snapshot.getTaskState().toPromptText();
+		if ((compaction.getDroppedCount() > 0 || !compaction.getSummary().trimmed().isEmpty())
+			&& !taskStateText.trimmed().isEmpty()) {
+			systemBlocks.append(QStringLiteral("# Task State\n") + taskStateText.trimmed());
+			plan.getIncludedSections().append(QStringLiteral("task_state"));
+		}
 		if (!compaction.getSummary().trimmed().isEmpty()) {
 			systemBlocks.append(QStringLiteral("# Conversation Digest (compacted history; prefer recent raw messages and Task State)\n")
 				+ compaction.getSummary().trimmed());

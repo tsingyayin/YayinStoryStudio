@@ -555,6 +555,7 @@
 					"spawnAgent": "Spawn subagent",
 					"askUser": "利用者に尋ねる",
 					"updatePlan": "段取りを更新",
+					"currentTime": "今の時刻を調べる",
 					"fetchUrl": "ページを取得",
 					"generateImage": "画像を作成",
 					"fetchImage": "画像を取得"
@@ -594,6 +595,7 @@
 					"needWorkspace": "Choose a valid workspace folder in Settings",
 					"runningDetail": "%1 · step %2 · %3 tokens",
 					"lastRun": "%1 · %2 · %3 tokens",
+					"cacheHitRate": "cache hit rate %1%",
 					"readyWithModel": "Ready · Model: %1",
 					"sendFailed": "Failed to send. Check model and workspace settings.",
 					"waitingUserInput": "回答を待っています"

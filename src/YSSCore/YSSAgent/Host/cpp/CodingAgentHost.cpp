@@ -77,6 +77,8 @@ namespace YSSCore::YSSAgent {
 			object.insert(QStringLiteral("outputTokens"), static_cast<double>(usage.getOutputTokens()));
 			object.insert(QStringLiteral("totalTokens"), static_cast<double>(usage.getTotalTokens()));
 			object.insert(QStringLiteral("reasoningTokens"), static_cast<double>(usage.getReasoningTokens()));
+			object.insert(QStringLiteral("cachedInputTokens"), static_cast<double>(usage.getCachedInputTokens()));
+			object.insert(QStringLiteral("cacheHitReported"), usage.isCacheHitReported());
 			return object;
 		}
 
@@ -154,6 +156,8 @@ namespace YSSCore::YSSAgent {
 			usage.getOutputTokens() = static_cast<qint64>(object.value(QStringLiteral("outputTokens")).toDouble(0));
 			usage.getTotalTokens() = static_cast<qint64>(object.value(QStringLiteral("totalTokens")).toDouble(0));
 			usage.getReasoningTokens() = static_cast<qint64>(object.value(QStringLiteral("reasoningTokens")).toDouble(0));
+			usage.getCachedInputTokens() = static_cast<qint64>(object.value(QStringLiteral("cachedInputTokens")).toDouble(0));
+			usage.setCacheHitReported(object.value(QStringLiteral("cacheHitReported")).toBool(false));
 			return usage;
 		}
 
@@ -3125,6 +3129,9 @@ namespace YSSCore::YSSAgent {
 				if (!snapshot.contains(QStringLiteral("personaId"))) {
 					snapshot.insert(QStringLiteral("personaId"), conversation.getPersonaId());
 				}
+				if (conversation.getCreatedAtMs() > 0) {
+					snapshot.insert(QStringLiteral("createdAtMs"), static_cast<double>(conversation.getCreatedAtMs()));
+				}
 				SessionId restored = Runtime->restoreSessionFromJson(snapshot);
 				if (restored != conversation.getId()) {
 					if (!restored.isEmpty()) {
@@ -3806,12 +3813,12 @@ namespace YSSCore::YSSAgent {
 			});
 
 		addGroup(QStringLiteral("system-context"), QStringLiteral("System Injection - Environment"),
-			QStringLiteral("Runtime facts injected through variables: cwd, git root, OS, shell, time and model."), 20,
+			QStringLiteral("Runtime facts injected through variables: cwd, git root, OS, shell, conversation start time and model."), 20,
 			{ QStringLiteral("Environment Context"), QStringLiteral("Workspace Paths"), QStringLiteral("Runtime Facts") },
 			{
-				QStringLiteral("<environment_context>\n- Workspace root (cwd): {{workspace_root}}\n- Git repository root: {{git_root}}\n- Repository name: {{repo_name}}\n- Operating system: {{os}}\n- Shell: {{shell}}\n- Current time: {{current_time}}\n- Current model: {{model_name}}\nLocate files relative to the workspace root. On Windows use backslashes as path separators.\n</environment_context>"),
+				QStringLiteral("<environment_context>\n- Workspace root (cwd): {{workspace_root}}\n- Git repository root: {{git_root}}\n- Repository name: {{repo_name}}\n- Operating system: {{os}}\n- Shell: {{shell}}\n- Conversation start time (frozen for prompt caching; call get_current_time for actual current time): {{current_time}}\n- Current model: {{model_name}}\nLocate files relative to the workspace root. On Windows use backslashes as path separators.\n</environment_context>"),
 				QStringLiteral("<environment_context>\n- Workspace root (cwd): {{workspace_root}}\n- Git repository root: {{git_root}}\n- Repository name: {{repo_name}}\nLocate files relative to the workspace root.\n</environment_context>"),
-				QStringLiteral("<environment_context>\n- Operating system: {{os}}\n- Shell: {{shell}}\n- Current time: {{current_time}}\n- Current model: {{model_name}}\n</environment_context>")
+				QStringLiteral("<environment_context>\n- Operating system: {{os}}\n- Shell: {{shell}}\n- Conversation start time (frozen for prompt caching; call get_current_time for actual current time): {{current_time}}\n- Current model: {{model_name}}\n</environment_context>")
 			});
 
 		addGroup(QStringLiteral("workspace-conventions"), QStringLiteral("Workspace Conventions"),
@@ -3963,6 +3970,7 @@ namespace YSSCore::YSSAgent {
 			QStringLiteral("spawn_agent"),
 			QStringLiteral("ask_user"),
 			QStringLiteral("update_plan"),
+			QStringLiteral("get_current_time"),
 			QStringLiteral("fetch_url"),
 			QStringLiteral("fetch_image"),
 			QStringLiteral("generate_image")

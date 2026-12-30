@@ -555,6 +555,7 @@
 					"spawnAgent": "Spawn subagent",
 					"askUser": "Demander à l'utilisateur",
 					"updatePlan": "Mettre à jour le plan",
+					"currentTime": "Obtenir l'heure actuelle",
 					"fetchUrl": "Récupérer l'URL",
 					"generateImage": "Générer une image",
 					"fetchImage": "Récupérer une image"
@@ -594,6 +595,7 @@
 					"needWorkspace": "Choose a valid workspace folder in Settings",
 					"runningDetail": "%1 · step %2 · %3 tokens",
 					"lastRun": "%1 · %2 · %3 tokens",
+					"cacheHitRate": "taux de cache %1%",
 					"readyWithModel": "Ready · Model: %1",
 					"sendFailed": "Failed to send. Check model and workspace settings.",
 					"waitingUserInput": "En attente de votre réponse"

@@ -555,6 +555,7 @@
 					"spawnAgent": "Spawn subagent",
 					"askUser": "사용자에게 질문",
 					"updatePlan": "계획 업데이트",
+					"currentTime": "현재 시간 가져오기",
 					"fetchUrl": "웹 페이지 가져오기",
 					"generateImage": "이미지 생성",
 					"fetchImage": "이미지 가져오기"
@@ -594,6 +595,7 @@
 					"needWorkspace": "Choose a valid workspace folder in Settings",
 					"runningDetail": "%1 · step %2 · %3 tokens",
 					"lastRun": "%1 · %2 · %3 tokens",
+					"cacheHitRate": "캐시 적중률 %1%",
 					"readyWithModel": "Ready · Model: %1",
 					"sendFailed": "Failed to send. Check model and workspace settings.",
 					"waitingUserInput": "답변을 기다리는 중"

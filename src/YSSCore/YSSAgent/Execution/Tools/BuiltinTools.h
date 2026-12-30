@@ -104,6 +104,13 @@ namespace YSSCore::YSSAgent {
 			std::function<void(ToolResult)> callback) override;
 	};
 
+	class YSSCoreAPI GetCurrentTimeTool : public Tool {
+	public:
+		virtual ToolDescriptor descriptor() const override;
+		virtual void invoke(const QJsonObject& arguments, ToolContext& context,
+			std::function<void(ToolResult)> callback) override;
+	};
+
 	class YSSCoreAPI FetchUrlTool : public Tool {
 	public:
 		virtual ToolDescriptor descriptor() const override;

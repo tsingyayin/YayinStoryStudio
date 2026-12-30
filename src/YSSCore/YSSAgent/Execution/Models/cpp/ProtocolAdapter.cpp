@@ -445,6 +445,40 @@ namespace YSSCore::YSSAgent {
 			return ModelStreamEvent::FinishReason::Unknown;
 		}
 
+		bool readUsageInteger(const QJsonObject& object, const QString& key, qint64& value) {
+			const QJsonValue field = object.value(key);
+			if (!field.isDouble()) {
+				return false;
+			}
+			value = static_cast<qint64>(field.toDouble(0));
+			return true;
+		}
+
+		void applyCacheHitUsage(const QJsonObject& usageObject, TokenUsage& usage, const QString& promptDetailsKey) {
+			qint64 cachedTokens = 0;
+			bool reported = readUsageInteger(usageObject, QStringLiteral("prompt_cache_hit_tokens"), cachedTokens);
+			if (!reported) {
+				const QJsonObject promptDetails = usageObject.value(promptDetailsKey).toObject();
+				reported = readUsageInteger(promptDetails, QStringLiteral("cached_tokens"), cachedTokens);
+			}
+			if (!reported) {
+				qint64 missTokens = 0;
+				if (readUsageInteger(usageObject, QStringLiteral("prompt_cache_miss_tokens"), missTokens)) {
+					cachedTokens = qMax<qint64>(0, usage.getInputTokens() - missTokens);
+					reported = true;
+				}
+			}
+			if (reported) {
+				usage.setCachedInputTokens(qMax<qint64>(0, cachedTokens));
+				usage.setCacheHitReported(true);
+			}
+		}
+
+		bool isDeepSeekBinding(const ModelBinding& binding) {
+			return binding.getModelName().contains(QStringLiteral("deepseek"), Qt::CaseInsensitive)
+				|| binding.getBaseUrl().contains(QStringLiteral("deepseek"), Qt::CaseInsensitive);
+		}
+
 		TokenUsage parseOpenAIUsage(const QJsonObject& usageObject) {
 			TokenUsage usage;
 			usage.getInputTokens() = static_cast<qint64>(usageObject.value(QStringLiteral("prompt_tokens")).toDouble(0));
@@ -452,6 +486,7 @@ namespace YSSCore::YSSAgent {
 			usage.getTotalTokens() = static_cast<qint64>(usageObject.value(QStringLiteral("total_tokens")).toDouble(0));
 			const QJsonObject details = usageObject.value(QStringLiteral("completion_tokens_details")).toObject();
 			usage.getReasoningTokens() = static_cast<qint64>(details.value(QStringLiteral("reasoning_tokens")).toDouble(0));
+			applyCacheHitUsage(usageObject, usage, QStringLiteral("prompt_tokens_details"));
 			if (usage.getTotalTokens() == 0) {
 				usage.getTotalTokens() = usage.getInputTokens() + usage.getOutputTokens();
 			}
@@ -465,6 +500,7 @@ namespace YSSCore::YSSAgent {
 			usage.getTotalTokens() = static_cast<qint64>(usageObject.value(QStringLiteral("total_tokens")).toDouble(0));
 			const QJsonObject details = usageObject.value(QStringLiteral("output_tokens_details")).toObject();
 			usage.getReasoningTokens() = static_cast<qint64>(details.value(QStringLiteral("reasoning_tokens")).toDouble(0));
+			applyCacheHitUsage(usageObject, usage, QStringLiteral("input_tokens_details"));
 			if (usage.getTotalTokens() == 0) {
 				usage.getTotalTokens() = usage.getInputTokens() + usage.getOutputTokens();
 			}
@@ -714,6 +750,10 @@ namespace YSSCore::YSSAgent {
 					}
 					else {
 						entry.insert(QStringLiteral("content"), message.getContent());
+					}
+					if (!message.getReasoning().isEmpty() && !request.getTools().isEmpty()
+						&& isDeepSeekBinding(request.getBinding())) {
+						entry.insert(QStringLiteral("reasoning_content"), message.getReasoning());
 					}
 					if (!message.getToolCalls().isEmpty()) {
 						QJsonArray calls;
@@ -1564,6 +1604,11 @@ namespace YSSCore::YSSAgent {
 				usage.getOutputTokens() = static_cast<qint64>(usageObject.value(QStringLiteral("candidatesTokenCount")).toDouble(0));
 				usage.getTotalTokens() = static_cast<qint64>(usageObject.value(QStringLiteral("totalTokenCount")).toDouble(0));
 				usage.getReasoningTokens() = static_cast<qint64>(usageObject.value(QStringLiteral("thoughtsTokenCount")).toDouble(0));
+				qint64 cachedTokens = 0;
+				if (readUsageInteger(usageObject, QStringLiteral("cachedContentTokenCount"), cachedTokens)) {
+					usage.setCachedInputTokens(qMax<qint64>(0, cachedTokens));
+					usage.setCacheHitReported(true);
+				}
 				if (usage.getTotalTokens() == 0) {
 					usage.getTotalTokens() = usage.getInputTokens() + usage.getOutputTokens();
 				}

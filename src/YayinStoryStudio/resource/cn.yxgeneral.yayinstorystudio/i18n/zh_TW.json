@@ -555,6 +555,7 @@
 					"spawnAgent": "分派子代理",
 					"askUser": "詢問使用者",
 					"updatePlan": "更新計畫",
+					"currentTime": "取得目前時間",
 					"fetchUrl": "取得網頁",
 					"generateImage": "產生圖片",
 					"fetchImage": "取得圖片"
@@ -594,6 +595,7 @@
 					"needWorkspace": "请先在设置中选择有效的工作区文件夹",
 					"runningDetail": "%1 · 第 %2 步 · %3 tokens",
 					"lastRun": "%1 · %2 · %3 tokens",
+					"cacheHitRate": "命中率 %1%",
 					"readyWithModel": "就绪 · 模型：%1",
 					"sendFailed": "发送失败，请检查模型与工作区设置",
 					"waitingUserInput": "等待你的回答"

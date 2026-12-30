@@ -404,6 +404,19 @@ namespace YSS::Editor {
 			return QStringLiteral("%1 tok/s").arg(QString::number(tokensPerSecond, 'f', precision));
 		}
 
+		QString formatCacheHitRate(const TokenUsage& usage) {
+			if (!usage.isCacheHitReported() || usage.getInputTokens() <= 0) {
+				return QString();
+			}
+			const qint64 cachedTokens = qBound<qint64>(0, usage.getCachedInputTokens(), usage.getInputTokens());
+			const double percentage = static_cast<double>(cachedTokens) * 100.0 / static_cast<double>(usage.getInputTokens());
+			QString text = QString::number(percentage, 'f', 1);
+			if (text.endsWith(QStringLiteral(".0"))) {
+				text.chop(2);
+			}
+			return VITRL("YSS::editor.codingAgent.status.cacheHitRate").arg(text);
+		}
+
 		QString conversationStatusText(const QString& status) {
 			if (status == QStringLiteral("running")) return VITRL("YSS::editor.codingAgent.status.running");
 			if (status == QStringLiteral("waiting_for_approval")) return VITRL("YSS::editor.codingAgent.status.waitingApproval");
@@ -1815,6 +1828,9 @@ namespace YSS::Editor {
 				}
 				statusText = withoutModelPrefix(VITRL("YSS::editor.codingAgent.status.runningDetail")
 					.arg(modelText).arg(conversation->getSteps()).arg(formatUsage(displayUsage)), modelText);
+				if (const QString hitRate = formatCacheHitRate(displayUsage); !hitRate.isEmpty()) {
+					statusText += QStringLiteral(" · ") + hitRate;
+				}
 				const qint64 elapsedMs = conversation->getRunStartedAtMs() > 0
 					? QDateTime::currentMSecsSinceEpoch() - conversation->getRunStartedAtMs() : 0;
 				if (liveOutput > 0 && elapsedMs >= 250) {
@@ -1836,7 +1852,11 @@ namespace YSS::Editor {
 				|| conversation->getStatus().startsWith(QStringLiteral("max_"))) {
 				statusText = withoutModelPrefix(VITRL("YSS::editor.codingAgent.status.lastRun")
 					.arg(modelText).arg(conversationStatusText(conversation->getStatus())).arg(formatUsage(conversation->getLastUsage())), modelText);
-				const qint64 outTokens = outputTokensOf(conversation->getLastUsage());
+				const TokenUsage& lastUsage = conversation->getLastUsage();
+				if (const QString hitRate = formatCacheHitRate(lastUsage); !hitRate.isEmpty()) {
+					statusText += QStringLiteral(" · ") + hitRate;
+				}
+				const qint64 outTokens = outputTokensOf(lastUsage);
 				if (outTokens > 0 && conversation->getLastRunDurationMs() > 100) {
 					const QString speed = formatTokenSpeed(outTokens * 1000.0 / static_cast<double>(conversation->getLastRunDurationMs()));
 					if (!speed.isEmpty()) {

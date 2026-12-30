@@ -24,6 +24,7 @@
 #include <QtCore/qpointer.h>
 #include <QtCore/qregularexpression.h>
 #include <QtCore/qstringlist.h>
+#include <QtCore/qtimezone.h>
 #include <QtCore/qurl.h>
 #include <QtCore/quuid.h>
 #include <algorithm>
@@ -902,6 +903,54 @@ namespace YSSCore::YSSAgent {
 		}
 		callback(ToolResult::success(data, QStringLiteral("Plan updated (%1 step(s)).").arg(plan.size()),
 			QStringLiteral("plan updated (%1 steps)").arg(plan.size())));
+	}
+
+	/*!
+		\class YSSCore::YSSAgent::GetCurrentTimeTool
+		\inheaderfile YSSAgent/Execution/Tools/BuiltinTools.h
+		\since YSS 0.19.0
+		\inmodule YSSCore
+		\brief 获取真实当前本地日期与时间的只读工具。
+	*/
+	/*!
+		\since YSS 0.19.0
+
+		返回获取当前时间工具的元数据。
+	*/
+	ToolDescriptor GetCurrentTimeTool::descriptor() const {
+		ToolDescriptor descriptor;
+		descriptor.getId() = QStringLiteral("get_current_time");
+		descriptor.getName() = QStringLiteral("Get Current Time");
+		descriptor.getDescription() = QStringLiteral("Get the real current local date and time from the system clock, including the UTC offset and Unix timestamp. The current_time and date injected into the system prompt are frozen at the conversation start time for prompt-cache stability; call this tool whenever you need the actual current date, time, weekday, or elapsed duration.");
+		descriptor.getParametersSchema() = ToolDescriptor::makeObjectSchema(QJsonObject());
+		descriptor.getSideEffects() = ToolDescriptor::SideEffect::ReadOnly;
+		descriptor.canRunInParallel() = true;
+		descriptor.isRequiresWorkspace() = false;
+		return descriptor;
+	}
+
+	/*!
+		\since YSS 0.19.0
+
+		根据参数执行对应操作并通过回调返回结果。
+	*/
+	void GetCurrentTimeTool::invoke(const QJsonObject& arguments, ToolContext& context,
+		std::function<void(ToolResult)> callback) {
+		Q_UNUSED(arguments);
+		Q_UNUSED(context);
+		const QDateTime now = QDateTime::currentDateTime();
+		const QString iso = now.toString(Qt::ISODateWithMs);
+		const QString timeZone = QTimeZone::systemTimeZoneId();
+		const qint32 offsetSeconds = now.offsetFromUtc();
+		QJsonObject data;
+		data.insert(QStringLiteral("iso"), iso);
+		data.insert(QStringLiteral("timeZone"), timeZone);
+		data.insert(QStringLiteral("utcOffsetSeconds"), offsetSeconds);
+		data.insert(QStringLiteral("unixMs"), static_cast<double>(now.toMSecsSinceEpoch()));
+		const QString text = timeZone.isEmpty()
+			? QStringLiteral("Current local time: %1").arg(iso)
+			: QStringLiteral("Current local time: %1 (%2)").arg(iso, timeZone);
+		callback(ToolResult::success(data, text, QStringLiteral("current time: %1").arg(iso)));
 	}
 
 	/*!

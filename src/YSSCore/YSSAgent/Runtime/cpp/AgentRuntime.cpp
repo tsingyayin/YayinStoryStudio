@@ -50,6 +50,7 @@ namespace YSSCore::YSSAgent {
 			TaskState TaskState;
 			QString HistorySummary;
 			QString AuthorNote;
+			qint64 CreatedAtMs = 0;
 		};
 
 		struct PendingApproval {
@@ -847,8 +848,11 @@ namespace YSSCore::YSSAgent {
 				promptVariables.insert(QStringLiteral("git_root"), gitRoot.isEmpty() ? workspaceRoot : gitRoot);
 				promptVariables.insert(QStringLiteral("repo_name"), QFileInfo(gitRoot.isEmpty() ? workspaceRoot : gitRoot).fileName());
 				promptVariables.insert(QStringLiteral("os"), QSysInfo::prettyProductName());
-				promptVariables.insert(QStringLiteral("current_time"), QDateTime::currentDateTime().toString(Qt::ISODate));
-				promptVariables.insert(QStringLiteral("date"), QDate::currentDate().toString(Qt::ISODate));
+				const qint64 sessionStartedAtMs = session.CreatedAtMs > 0
+					? session.CreatedAtMs : QDateTime::currentMSecsSinceEpoch();
+				const QDateTime sessionStart = QDateTime::fromMSecsSinceEpoch(sessionStartedAtMs).toLocalTime();
+				promptVariables.insert(QStringLiteral("current_time"), sessionStart.toString(Qt::ISODate));
+				promptVariables.insert(QStringLiteral("date"), sessionStart.date().toString(Qt::ISODate));
 				promptVariables.insert(QStringLiteral("shell"), qEnvironmentVariable("COMSPEC", QStringLiteral("cmd.exe")));
 				promptVariables.insert(QStringLiteral("model_name"), binding.getModelName());
 				snapshot.getPromptVariables() = promptVariables;
@@ -2603,6 +2607,7 @@ namespace YSSCore::YSSAgent {
 		addTool(std::make_shared<RunCommandTool>(std::make_shared<LocalCommandRunner>()));
 		addTool(std::make_shared<AskUserTool>());
 		addTool(std::make_shared<UpdatePlanTool>());
+		addTool(std::make_shared<GetCurrentTimeTool>());
 		addTool(std::make_shared<FetchUrlTool>());
 		addTool(std::make_shared<FetchImageTool>());
 		addTool(std::make_shared<GenerateImageTool>());
@@ -2784,6 +2789,7 @@ namespace YSSCore::YSSAgent {
 			session.PersonaId = QStringLiteral("default-coder");
 		}
 		session.UserProfileId = userProfileId.isEmpty() ? d->DefaultUserProfileId : userProfileId;
+		session.CreatedAtMs = QDateTime::currentMSecsSinceEpoch();
 		d->Sessions.insert(session.Id, session);
 		return session.Id;
 	}
@@ -3064,6 +3070,8 @@ namespace YSSCore::YSSAgent {
 			QJsonObject usageObject;
 			usageObject.insert(QStringLiteral("inputTokens"), static_cast<double>(result.getUsage().getInputTokens()));
 			usageObject.insert(QStringLiteral("outputTokens"), static_cast<double>(result.getUsage().getOutputTokens()));
+			usageObject.insert(QStringLiteral("cachedInputTokens"), static_cast<double>(result.getUsage().getCachedInputTokens()));
+			usageObject.insert(QStringLiteral("cacheHitReported"), result.getUsage().isCacheHitReported());
 			data.insert(QStringLiteral("usage"), usageObject);
 			QJsonArray changes;
 			for (const FileChange& change : result.getChanges().getChanges()) {
@@ -3241,6 +3249,7 @@ namespace YSSCore::YSSAgent {
 		object.insert(QStringLiteral("userProfileId"), session.UserProfileId);
 		object.insert(QStringLiteral("historySummary"), session.HistorySummary);
 		object.insert(QStringLiteral("authorNote"), session.AuthorNote);
+		object.insert(QStringLiteral("createdAtMs"), static_cast<double>(session.CreatedAtMs));
 		object.insert(QStringLiteral("taskState"), session.TaskState.toJson());
 		QJsonArray messages;
 		for (const ChatMessage& message : session.Messages) {
@@ -3297,6 +3306,10 @@ namespace YSSCore::YSSAgent {
 		session.UserProfileId = object.value(QStringLiteral("userProfileId")).toString();
 		session.HistorySummary = object.value(QStringLiteral("historySummary")).toString();
 		session.AuthorNote = object.value(QStringLiteral("authorNote")).toString();
+		session.CreatedAtMs = static_cast<qint64>(object.value(QStringLiteral("createdAtMs")).toDouble(0));
+		if (session.CreatedAtMs <= 0) {
+			session.CreatedAtMs = QDateTime::currentMSecsSinceEpoch();
+		}
 		const QJsonObject taskObject = object.value(QStringLiteral("taskState")).toObject();
 		session.TaskState.getGoal() = taskObject.value(QStringLiteral("goal")).toString();
 		for (const QJsonValue& value : taskObject.value(QStringLiteral("plan")).toArray()) session.TaskState.getPlan().append(value.toString());

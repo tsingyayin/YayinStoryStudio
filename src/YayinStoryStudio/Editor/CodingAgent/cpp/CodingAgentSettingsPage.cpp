@@ -94,6 +94,7 @@ namespace YSS::Editor {
 			if (id == QStringLiteral("spawn_agent")) return VITRL("YSS::editor.codingAgent.tool.spawnAgent");
 			if (id == QStringLiteral("ask_user")) return VITRL("YSS::editor.codingAgent.tool.askUser");
 			if (id == QStringLiteral("update_plan")) return VITRL("YSS::editor.codingAgent.tool.updatePlan");
+			if (id == QStringLiteral("get_current_time")) return VITRL("YSS::editor.codingAgent.tool.currentTime");
 			if (id == QStringLiteral("fetch_url")) return VITRL("YSS::editor.codingAgent.tool.fetchUrl");
 			if (id == QStringLiteral("fetch_image")) return VITRL("YSS::editor.codingAgent.tool.fetchImage");
 			if (id == QStringLiteral("generate_image")) return VITRL("YSS::editor.codingAgent.tool.generateImage");
