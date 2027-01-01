@@ -37,6 +37,8 @@ namespace YSSCore::General {
 	signals:
 		void projectLoaded();
 		void projectLoadFailed(YSSCore::General::YSSProject::LoadError error);
+		// 写盘前发出，接收方可以在此更新项目配置的数据。
+		void projectAboutToSave();
 		void projectSaved();
 		void projectSaveFailed();
 	public:
@@ -78,6 +80,10 @@ namespace YSSCore::General {
 		Visindigo::Utility::JsonConfig getTreeLayoutConfig();
 		bool hasTreeLayoutConfig();
 		void setTreeLayoutConfig(const Visindigo::Utility::JsonConfig& config);
+		Visindigo::Utility::JsonConfig getFileConfig(const YSSURI& uri) const;
+		bool hasFileConfig(const YSSURI& uri) const;
+		void setFileConfig(const YSSURI& uri, const Visindigo::Utility::JsonConfig& config);
+		void removeFileConfig(const YSSURI& uri);
 		void saveProjectConfigForPlugin(Visindigo::General::Plugin* plugin, const Visindigo::Utility::JsonConfig& config);
 		void saveProjectConfigForPlugin(const QString& pluginID, const Visindigo::Utility::JsonConfig& config);
 		QList<YSSURI> getEditorOpenedFiles(); // return all as URIs

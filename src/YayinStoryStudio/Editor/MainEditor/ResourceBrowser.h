@@ -15,6 +15,9 @@ class QMenu;
 class QToolBar;
 class QTreeView;
 class QVBoxLayout;
+namespace Visindigo::Utility {
+	class JsonConfig;
+}
 namespace YSS::Editor {
 	class UfsTreeModel;
 	class ResourceBrowserVFS :public YSSCore::Editor::FileServer {
@@ -56,6 +59,8 @@ namespace YSS::Editor {
 		QAction* FileOptionCompareAsNew = nullptr;
 		QList<YSSCore::General::YSSURI> ClipboardUris;
 		bool ClipboardCut = false;
+		qint32 PendingVerticalScroll = -1;
+		qint32 PendingTreeRestoreCount = 0;
 	signals:
 		void visibilityChanged(bool visible);
 		// 请求主窗口弹出重命名对话框；isDirectory 决定对话框是否做扩展名处理。
@@ -69,6 +74,9 @@ namespace YSS::Editor {
 		void setCurrentSelected(const YSSCore::General::YSSURI& uri);
 	public:
 		virtual bool onVirtualOpen(const QString& ext, const QString& fileName, const QString& param) override;
+	protected:
+		virtual void onReadConfig(Visindigo::Utility::JsonConfig* config) override;
+		virtual void onWriteConfig(Visindigo::Utility::JsonConfig* config) override;
 	private:
 		void onThemeChanged();
 		void onNewButtonClicked();
@@ -85,6 +93,10 @@ namespace YSS::Editor {
 		void refreshParentOf(const YSSCore::General::YSSURI& uri);
 		void showOperationError(const YSSCore::General::YSSURI& uri,
 			const YSSCore::General::YSSFileError& error);
+		QString encodeConfigUri(const YSSCore::General::YSSURI& uri) const;
+		YSSCore::General::YSSURI decodeConfigUri(const QString& text) const;
+		void schedulePendingScrollRestore();
+		void applyPendingScrollRestore();
 	};
 }
 #endif // YayinStoryStudio_Editor_MainEditor_ResourceBrowser_h

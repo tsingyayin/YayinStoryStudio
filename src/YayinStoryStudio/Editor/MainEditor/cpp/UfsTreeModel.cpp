@@ -109,6 +109,8 @@ namespace YSS::Editor {
 		// 已成功登记监听的目录。模型换根或销毁时要把它们全部取消，
 		// 否则本地后端的监听名额会随着切换项目不断累积。
 		QHash<QString, YSSCore::General::YSSURI> WatchedDirectories;
+		// 按节点 URI 缓存装饰，避免绘制时反复扫描全部资源状态；源代码管理状态变化时清空。
+		QHash<QString, YSSCore::SourceControl::SourceControlDecoration> DecorationCache;
 
 		UfsTreeNode* nodeOf(const QModelIndex& index) const {
 			if (!index.isValid()) {
@@ -163,6 +165,22 @@ namespace YSS::Editor {
 			}
 			const QIcon icon = IconProvider.icon(QFileInfo(node->Name));
 			return icon.isNull() ? FileIcon : icon;
+		}
+
+		YSSCore::SourceControl::SourceControlDecoration decorationOf(const UfsTreeNode* node) {
+			if (node == nullptr) {
+				return YSSCore::SourceControl::SourceControlDecoration();
+			}
+			const QString key = (node->IsDir ? QStringLiteral("D|") : QStringLiteral("F|")) + node->Uri.toString();
+			const auto cached = DecorationCache.constFind(key);
+			if (cached != DecorationCache.constEnd()) {
+				return cached.value();
+			}
+			const YSSCore::SourceControl::SourceControlDecoration decoration = node->IsDir
+				? YSSSCM->getAggregatedDecorationForUri(node->Uri)
+				: YSSSCM->getDecorationForUri(node->Uri);
+			DecorationCache.insert(key, decoration);
+			return decoration;
 		}
 
 		void requestListing(UfsTreeNode* node, bool force);
@@ -364,6 +382,7 @@ namespace YSS::Editor {
 	void UfsTreeModel::setRoot(const YSSCore::General::YSSURI& root) {
 		beginResetModel();
 		d->releaseAllWatches();
+		d->DecorationCache.clear();
 		d->Root = std::make_unique<UfsTreeNode>();
 		d->Root->Uri = root;
 		d->Root->Name = root.getFileName();
@@ -486,24 +505,18 @@ namespace YSS::Editor {
 			return node->Name;
 		case Qt::DecorationRole: {
 			const QIcon base = d->iconOf(node);
-			if (node->IsDir) {
-				return base;
-			}
-			const auto decoration = YSSSCM->getDecorationForUri(node->Uri);
+			const auto decoration = d->decorationOf(node);
 			return decoration.isEmpty() ? base : decoratedIcon(base, decoration);
 		}
 		case Qt::ForegroundRole: {
-			if (node->IsDir) {
-				return QVariant();
-			}
-			const auto decoration = YSSSCM->getDecorationForUri(node->Uri);
+			const auto decoration = d->decorationOf(node);
 			return decoration.getColor().isValid() ? QVariant(decoration.getColor()) : QVariant();
 		}
 		case Qt::FontRole: {
 			if (node->IsDir) {
 				return QVariant();
 			}
-			const auto decoration = YSSSCM->getDecorationForUri(node->Uri);
+			const auto decoration = d->decorationOf(node);
 			if (!decoration.isStruckThrough() && !decoration.isFaded()) {
 				return QVariant();
 			}
@@ -514,11 +527,9 @@ namespace YSS::Editor {
 		}
 		case Qt::ToolTipRole: {
 			QString toolTip = node->Uri.toString();
-			if (!node->IsDir) {
-				const auto decoration = YSSSCM->getDecorationForUri(node->Uri);
-				if (!decoration.getToolTip().isEmpty()) {
-					toolTip += QStringLiteral("\n") + decoration.getToolTip();
-				}
+			const auto decoration = d->decorationOf(node);
+			if (!decoration.getToolTip().isEmpty()) {
+				toolTip += QStringLiteral("\n") + decoration.getToolTip();
 			}
 			return toolTip;
 		}
@@ -561,6 +572,7 @@ namespace YSS::Editor {
 		if (!d || !d->Root) {
 			return;
 		}
+		d->DecorationCache.clear();
 		const QList<int> roles = { Qt::DecorationRole, Qt::ForegroundRole, Qt::FontRole, Qt::ToolTipRole };
 		std::function<void(const QModelIndex&)> walk = [&](const QModelIndex& parent) {
 			const int rows = rowCount(parent);

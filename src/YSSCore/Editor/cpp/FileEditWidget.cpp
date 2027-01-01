@@ -1,11 +1,14 @@
 #include <QtCore/qdir.h>
 #include <QtCore/qfileinfo.h>
 #include <QtCore/qmetaobject.h>
+#include <QtCore/qpointer.h>
 #include <QtGui/qevent.h>
 #include <QtWidgets/qmessagebox.h>
+#include <Utility/JsonConfig.h>
 #include <General/Log.h>
 #include <General/TranslationHost.h>
 #include <General/YSSLogger.h>
+#include <General/YSSProject.h>
 #include <General/YSSUnifiedFileSystem.h>
 #include "Editor/FileEditWidget.h"
 #include "Editor/FileServerManager.h"
@@ -36,6 +39,72 @@ protected:
 	YSSCore::General::YSSURI reloadUri;
 	CloseStatus closeStatus = CloseStatus::Default;
 	YSSCore::General::YSSURI Uri;
+	// 当前文件的运行时配置。文件打开期间由本类持有并维护，关闭时销毁。
+	Visindigo::Utility::JsonConfig* RuntimeConfig = nullptr;
+	// 运行时配置所属的项目；项目先于编辑器销毁时由 QPointer 自动置空。
+	QPointer<YSSCore::General::YSSProject> ConfigProject;
+	QMetaObject::Connection ProjectSaveConnection;
+
+	~FileEditWidgetPrivate() {
+		releaseRuntimeConfig(true);
+	}
+
+	// 为当前文件建立运行时配置：从项目读取已保存的内容并连接项目保存通知。
+	void bindRuntimeConfig() {
+		releaseRuntimeConfig(false);
+		RuntimeConfig = new Visindigo::Utility::JsonConfig();
+		YSSCore::General::YSSProject* project = YSSCore::General::YSSProject::getCurrentProject();
+		if (project != nullptr && Uri.isValid()) {
+			ConfigProject = project;
+			*RuntimeConfig = project->getFileConfig(Uri);
+			ProjectSaveConnection = QObject::connect(project,
+				&YSSCore::General::YSSProject::projectAboutToSave, q,
+				[this]() { syncRuntimeConfig(); });
+		}
+		q->onReadConfig(RuntimeConfig);
+	}
+
+	// 项目保存前把运行时配置写回项目；内容为空时移除记录。
+	void syncRuntimeConfig() {
+		if (RuntimeConfig == nullptr) {
+			return;
+		}
+		q->onWriteConfig(RuntimeConfig);
+		if (ConfigProject == nullptr || not Uri.isValid()) {
+			return;
+		}
+		if (RuntimeConfig->isEmpty("")) {
+			ConfigProject->removeFileConfig(Uri);
+		}
+		else {
+			ConfigProject->setFileConfig(Uri, *RuntimeConfig);
+		}
+	}
+
+	// 销毁当前运行时配置。removeFromProject 为真时同时删除项目中该文件的记录。
+	void releaseRuntimeConfig(bool removeFromProject) {
+		if (ProjectSaveConnection) {
+			QObject::disconnect(ProjectSaveConnection);
+			ProjectSaveConnection = QMetaObject::Connection();
+		}
+		if (removeFromProject && ConfigProject != nullptr && Uri.isValid()) {
+			ConfigProject->removeFileConfig(Uri);
+		}
+		ConfigProject = nullptr;
+		delete RuntimeConfig;
+		RuntimeConfig = nullptr;
+	}
+
+	// 文件改名后把项目中的运行时配置记录迁移到新路径。
+	void moveRuntimeConfig(const YSSCore::General::YSSURI& oldUri, const YSSCore::General::YSSURI& newUri) {
+		if (ConfigProject == nullptr || not oldUri.isValid() || not newUri.isValid() || oldUri == newUri) {
+			return;
+		}
+		if (RuntimeConfig != nullptr && not RuntimeConfig->isEmpty("")) {
+			ConfigProject->setFileConfig(newUri, *RuntimeConfig);
+		}
+		ConfigProject->removeFileConfig(oldUri);
+	}
 	};
 
 	/*!
@@ -68,6 +137,11 @@ protected:
 		而是走 onVirtualOpen()。
 
 		外部调用者无需区分两者：依然调用 openFile()，本类按 URI 的 scheme 分发。
+		\section1 运行时配置
+		文件成功打开后，本类为该文件创建一份 Visindigo::Utility::JsonConfig 并调用
+		onReadConfig()，派生类可以在此恢复运行时状态。项目每次保存前，本类调用
+		onWriteConfig() 收集最新状态并写回项目配置，随项目一起保存。文件关闭或编辑器
+		销毁时，对应文件的运行时配置记录与配置对象一并销毁。
 		\section1 文件关闭的行为
 		只有 closeFile() 是void类型，无法通过返回值判断是否真的关闭。关闭统一在
 		closeEvent() 里处理，状态通过 fileClosed() 信号通知。
@@ -214,6 +288,17 @@ protected:
 	}
 
 	/*!
+		\since YSS 0.19.0
+		return 当前文件的运行时配置指针。
+
+		文件打开成功后由本类创建并从项目读取；没有打开文件时为 nullptr。
+		配置内容随项目保存自动写回，文件关闭后随指针一起销毁。
+	*/
+	Visindigo::Utility::JsonConfig* FileEditWidget::getRuntimeConfig() const {
+		return d->RuntimeConfig;
+	}
+
+	/*!
 		\since YSS 0.18.0
 		用身份与内容打开一个真实文件。
 		\a uri 文件身份。
@@ -228,12 +313,20 @@ protected:
 			yWarningF << "File URI is invalid.";
 			return false;
 		}
+		d->releaseRuntimeConfig(false);
 		d->Uri = uri;
 		d->closeStatus = FileEditWidgetPrivate::CloseStatus::Default;
+		bool opened = false;
 		if (uri.isVirtual()) {
-			return onVirtualOpen(uri.getHost(), uri.getFileName(), uri.getQuery());
+			opened = onVirtualOpen(uri.getHost(), uri.getFileName(), uri.getQuery());
 		}
-		return onOpen(uri, data);
+		else {
+			opened = onOpen(uri, data);
+		}
+		if (opened) {
+			d->bindRuntimeConfig();
+		}
+		return opened;
 	}
 
 	/*!
@@ -254,9 +347,7 @@ protected:
 			return false;
 		}
 		if (uri.isVirtual()) {
-			d->Uri = uri;
-			d->closeStatus = FileEditWidgetPrivate::CloseStatus::Default;
-			return onVirtualOpen(uri.getHost(), uri.getFileName(), uri.getQuery());
+			return openFile(uri, QByteArray());
 		}
 		QByteArray data;
 		if (!YSSCore::General::YSSUnifiedFileSystem::getInstance()->readSync(uri, &data)) {
@@ -338,6 +429,9 @@ protected:
 			// 否则保留脏标记，避免把新编辑当成已保存。
 			const bool stillClean = d->changeSerial == serial;
 			d->Uri = targetUri;
+			if (oldUri != targetUri) {
+				d->moveRuntimeConfig(oldUri, targetUri);
+			}
 			if (stillClean) {
 				d->fileChanged = false;
 			}
@@ -423,6 +517,7 @@ protected:
 			return false;
 		}
 		d->Uri = newUri;
+		d->moveRuntimeConfig(oldUri, newUri);
 		emit fileRenamed(oldUri, newUri);
 		return true;
 	}
@@ -664,6 +759,28 @@ protected:
 	}
 
 	/*!
+		\since YSS 0.19.0
+		\a config 当前文件的运行时配置。
+
+		文件打开成功后由本类调用，默认什么都不做。派生类可以实现此函数，
+		从 \a config 读取并恢复运行时状态。没有项目或没有历史配置时传入的是空配置。
+	*/
+	void FileEditWidget::onReadConfig(Visindigo::Utility::JsonConfig* config) {
+		Q_UNUSED(config);
+	}
+
+	/*!
+		\since YSS 0.19.0
+		\a config 当前文件的运行时配置。
+
+		项目保存前由本类调用，默认什么都不做。派生类可以实现此函数，
+		把需要在项目保存时跟随保存的运行时状态写入 \a config。
+	*/
+	void FileEditWidget::onWriteConfig(Visindigo::Utility::JsonConfig* config) {
+		Q_UNUSED(config);
+	}
+
+	/*!
 		\since YSS 0.13.0
 		派生类实现此虚函数以处理复制逻辑。
 
@@ -789,6 +906,7 @@ protected:
 	void FileEditWidget::closeEvent(QCloseEvent* event) {
 		if (d->Uri.isVirtual()) {
 			if (onVirtualClose()) {
+				d->releaseRuntimeConfig(true);
 				event->accept();
 				emit fileClosed(d->Uri);
 			}
@@ -810,6 +928,7 @@ protected:
 			d->closeStatus = FileEditWidgetPrivate::CloseStatus::Default;
 			if (!isFileChanged()) {
 				if (onClose()) {
+					d->releaseRuntimeConfig(true);
 					event->accept();
 					emit fileClosed(d->Uri);
 				}
@@ -847,6 +966,7 @@ protected:
 		}
 
 		if (onClose()) {
+			d->releaseRuntimeConfig(true);
 			event->accept();
 			emit fileClosed(d->Uri);
 		}

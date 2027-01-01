@@ -12,6 +12,8 @@
 #include <General/Log.h>
 #include <General/TranslationHost.h>
 #include <Utility/FileOperation.h>
+#include <Utility/JsonConfig.h>
+#include <limits>
 #include "Editor/ColorThemeProvider.h"
 #include "Editor/HoverInfoProvider.h"
 #include "Editor/InlayHintHoverWidget.h"
@@ -208,6 +210,13 @@ namespace YSSCore::Editor {
 		connect(d->Text->document()->documentLayout(), &QAbstractTextDocumentLayout::documentSizeChanged,
 			d->Line, [this](const QSizeF&) { d->Line->update(); });
 		connect(d->Text->verticalScrollBar(), &QScrollBar::valueChanged, this->d, &YSSCore::__Private__::TextEditPrivate::onScrollBarChanged);
+		connect(d->Text->verticalScrollBar(), &QScrollBar::rangeChanged, this, [this](int, int maximum) {
+			if (d->PendingVerticalScroll >= 0 && maximum >= d->PendingVerticalScroll) {
+				const qint32 target = d->PendingVerticalScroll;
+				d->PendingVerticalScroll = -1;
+				d->Text->verticalScrollBar()->setValue(target);
+			}
+			});
 		connect(d->Text, &QPlainTextEdit::cursorPositionChanged, this->d, &YSSCore::__Private__::TextEditPrivate::onCursorPositionChanged);
 		connect(d->HoverTimer, &QTimer::timeout, this->d, &YSSCore::__Private__::TextEditPrivate::onHoverTimeout);
 		connect(d->InlayHintHoverTimer, &QTimer::timeout, this->d, &YSSCore::__Private__::TextEditPrivate::onInlayHintHoverTimeout);
@@ -860,6 +869,7 @@ namespace YSSCore::Editor {
 	bool TextEdit::onOpen(const YSSCore::General::YSSURI& uri, const QByteArray& data) {
 		const QString ext = uri.getFileExt();
 		const QByteArray bytes = data;
+		d->PendingVerticalScroll = -1;
 		
 		QString text;
 		if (bytes.startsWith(QByteArray::fromHex("efbbbf"))) {
@@ -1075,6 +1085,59 @@ namespace YSSCore::Editor {
 		else {
 			return openFile(getUri(), data);
 		}
+	}
+
+	/*!
+		\since YSS 0.19.0
+		\a config 当前文件的运行时配置。
+
+		从配置中读取 VerticalScrollBar 并恢复垂直滚动位置。
+	*/
+	void TextEdit::onReadConfig(Visindigo::Utility::JsonConfig* config) {
+		if (config == nullptr) {
+			return;
+		}
+		bool ok = false;
+		const qint64 saved = config->getInt("VerticalScrollBar", &ok);
+		if (not ok || saved < 0) {
+			d->PendingVerticalScroll = -1;
+			return;
+		}
+		d->PendingVerticalScroll = static_cast<qint32>(qMin<qint64>(saved, std::numeric_limits<qint32>::max()));
+		QTimer::singleShot(0, this, [this]() {
+			if (d->PendingVerticalScroll < 0) {
+				return;
+			}
+			QScrollBar* bar = d->Text->verticalScrollBar();
+			if (bar->maximum() >= d->PendingVerticalScroll) {
+				const qint32 target = d->PendingVerticalScroll;
+				d->PendingVerticalScroll = -1;
+				bar->setValue(target);
+			}
+			});
+		// 恢复目标超过当前文档范围时按最大值兜底，避免待恢复值一直悬空。
+		QTimer::singleShot(500, this, [this]() {
+			if (d->PendingVerticalScroll < 0) {
+				return;
+			}
+			QScrollBar* bar = d->Text->verticalScrollBar();
+			const qint32 target = static_cast<qint32>(qMin<qint64>(d->PendingVerticalScroll, bar->maximum()));
+			d->PendingVerticalScroll = -1;
+			bar->setValue(target);
+			});
+	}
+
+	/*!
+		\since YSS 0.19.0
+		\a config 当前文件的运行时配置。
+
+		把当前垂直滚动位置写入配置。
+	*/
+	void TextEdit::onWriteConfig(Visindigo::Utility::JsonConfig* config) {
+		if (config == nullptr) {
+			return;
+		}
+		config->setInt("VerticalScrollBar", d->Text->verticalScrollBar()->value());
 	}
 
 	/*!

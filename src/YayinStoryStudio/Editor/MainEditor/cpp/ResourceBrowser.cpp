@@ -1,11 +1,13 @@
 #include <QtCore/qdatastream.h>
 #include <QtCore/qmimedata.h>
+#include <QtCore/qtimer.h>
 #include <QtCore/qurl.h>
 #include <QtGui/qclipboard.h>
 #include <QtWidgets/qapplication.h>
 #include <QtWidgets/qboxlayout.h>
 #include <QtWidgets/qmenu.h>
 #include <QtWidgets/qmessagebox.h>
+#include <QtWidgets/qscrollbar.h>
 #include <QtWidgets/qtoolbar.h>
 #include <QtWidgets/qtreeview.h>
 #include <Editor/FileServerManager.h>
@@ -15,7 +17,9 @@
 #include <General/VIApplication.h>
 #include <General/YSSProject.h>
 #include <General/YSSUnifiedFileSystem.h>
+#include <Utility/JsonConfig.h>
 #include <Widgets/ThemeManager.h>
+#include <limits>
 #include <memory>
 #include "Editor/MainEditor/FileTypeOpenWith.h"
 #include "Editor/MainEditor/MainWin.h"
@@ -132,6 +136,15 @@ namespace YSS::Editor {
 
 		FileModel = new UfsTreeModel(this);
 		FileTree->setModel(FileModel);
+		connect(FileTree->verticalScrollBar(), &QScrollBar::actionTriggered, this, [this](int) {
+			// 用户开始滚动后不再恢复上次保存的位置。
+			PendingVerticalScroll = -1;
+			});
+		connect(FileModel, &QAbstractItemModel::rowsInserted, this, [this](const QModelIndex&, int, int) {
+			if (PendingVerticalScroll >= 0) {
+				QTimer::singleShot(0, this, [this]() { applyPendingScrollRestore(); });
+			}
+			});
 		auto notifySourceControlDecorations = [this]() {
 			if (FileModel != nullptr) {
 				FileModel->notifySourceControlChanged();
@@ -609,5 +622,129 @@ namespace YSS::Editor {
 			return true;
 		}
 		return false;
+	}
+
+	QString ResourceBrowser::encodeConfigUri(const YSSCore::General::YSSURI& uri) const {
+		if (!uri.isValid()) {
+			return QString();
+		}
+		if (ProjectRootUri.isValid() && uri.isUnder(ProjectRootUri)) {
+			const QString relative = uri.relativePathTo(ProjectRootUri);
+			return relative.isEmpty() ? QStringLiteral("./") : QStringLiteral("./") + relative;
+		}
+		return uri.toString();
+	}
+
+	YSSCore::General::YSSURI ResourceBrowser::decodeConfigUri(const QString& text) const {
+		if (text.isEmpty()) {
+			return YSSCore::General::YSSURI();
+		}
+		if (text == QStringLiteral("./")) {
+			return ProjectRootUri;
+		}
+		if (text.startsWith(QStringLiteral("./")) && ProjectRootUri.isValid()) {
+			return ProjectRootUri.resolve(text.mid(2));
+		}
+		return YSSCore::General::YSSURI::fromString(text);
+	}
+
+	void ResourceBrowser::schedulePendingScrollRestore() {
+		if (PendingVerticalScroll < 0) {
+			return;
+		}
+		QTimer::singleShot(0, this, [this]() { applyPendingScrollRestore(); });
+		// 目标位置超出当前内容范围时（例如目录内容变少）按当前最大值兜底恢复。
+		QTimer::singleShot(500, this, [this]() {
+			if (PendingVerticalScroll < 0) {
+				return;
+			}
+			QScrollBar* scrollBar = FileTree->verticalScrollBar();
+			const qint32 target = static_cast<qint32>(qMin<qint64>(PendingVerticalScroll, scrollBar->maximum()));
+			PendingVerticalScroll = -1;
+			scrollBar->setValue(target);
+			});
+	}
+
+	void ResourceBrowser::applyPendingScrollRestore() {
+		if (PendingVerticalScroll < 0 || FileTree == nullptr) {
+			return;
+		}
+		QScrollBar* scrollBar = FileTree->verticalScrollBar();
+		if (scrollBar->maximum() >= PendingVerticalScroll) {
+			const qint32 target = PendingVerticalScroll;
+			PendingVerticalScroll = -1;
+			scrollBar->setValue(target);
+		}
+	}
+
+	void ResourceBrowser::onReadConfig(Visindigo::Utility::JsonConfig* config) {
+		if (config == nullptr) {
+			return;
+		}
+		bool scrollOk = false;
+		const qint64 savedScroll = config->getInt("VerticalScrollBar", &scrollOk);
+		PendingVerticalScroll = (scrollOk && savedScroll >= 0)
+			? static_cast<qint32>(qMin<qint64>(savedScroll, std::numeric_limits<qint32>::max()))
+			: -1;
+
+		QList<QPair<QString, bool>> entries;
+		for (const QString& text : config->getStringList("Expanded")) {
+			entries.append({ text, true });
+		}
+		for (const QString& text : config->getStringList("Collapsed")) {
+			entries.append({ text, false });
+		}
+		PendingTreeRestoreCount = entries.size();
+		for (const QPair<QString, bool>& entry : entries) {
+			const YSSCore::General::YSSURI uri = decodeConfigUri(entry.first);
+			if (!uri.isValid()) {
+				--PendingTreeRestoreCount;
+				continue;
+			}
+			FileModel->reveal(uri, [this, expanded = entry.second](const QModelIndex& index) {
+				if (index.isValid()) {
+					FileTree->setExpanded(index, expanded);
+				}
+				if (--PendingTreeRestoreCount <= 0) {
+					PendingTreeRestoreCount = 0;
+					schedulePendingScrollRestore();
+				}
+				});
+		}
+		if (PendingTreeRestoreCount <= 0) {
+			PendingTreeRestoreCount = 0;
+			schedulePendingScrollRestore();
+		}
+	}
+
+	void ResourceBrowser::onWriteConfig(Visindigo::Utility::JsonConfig* config) {
+		if (config == nullptr) {
+			return;
+		}
+		QStringList expanded;
+		QStringList collapsed;
+		auto walk = [&](auto&& self, const QModelIndex& parent) -> void {
+			const int rows = FileModel->rowCount(parent);
+			for (int row = 0; row < rows; ++row) {
+				const QModelIndex index = FileModel->index(row, 0, parent);
+				if (!index.isValid() || !FileModel->isDirectory(index)) {
+					continue;
+				}
+				const QString encoded = encodeConfigUri(FileModel->uriOf(index));
+				if (!encoded.isEmpty()) {
+					if (FileTree->isExpanded(index)) {
+						expanded.append(encoded);
+					}
+					else {
+						collapsed.append(encoded);
+					}
+				}
+				self(self, index);
+			}
+		};
+		walk(walk, QModelIndex());
+		config->setStringList("Expanded", expanded);
+		config->setStringList("Collapsed", collapsed);
+		config->setInt("VerticalScrollBar", FileTree->verticalScrollBar()->value());
 	}
 }

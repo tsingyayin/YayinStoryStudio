@@ -180,6 +180,40 @@ namespace YSSCore::General {
 		}
 
 		/*
+			读取全部按文件保存的运行时配置，返回 (已存储路径, 配置数据)。
+
+			使用对象数组而不是把路径直接当作键，是因为 JsonConfig 用句点分隔路径，
+			而文件路径和虚拟文件参数里都可能含有句点。
+		*/
+		QList<QPair<QString, Visindigo::Utility::JsonConfig>> fileConfigEntries() const {
+			QList<QPair<QString, Visindigo::Utility::JsonConfig>> entries;
+			for (const Visindigo::Utility::JsonConfig& item : ProjectConfig.getArray("FileConfigs")) {
+				const QString storedPath = item.getString("Uri");
+				if (storedPath.isEmpty()) {
+					continue;
+				}
+				entries.append({ storedPath, item.getObject("Config") });
+			}
+			return entries;
+		}
+
+		// 整体重写按文件保存的运行时配置；为空时移除整个节点。
+		void writeFileConfigEntries(const QList<QPair<QString, Visindigo::Utility::JsonConfig>>& entries) {
+			if (entries.isEmpty()) {
+				ProjectConfig.remove("FileConfigs");
+				return;
+			}
+			QList<Visindigo::Utility::JsonConfig> array;
+			for (const auto& entry : entries) {
+				Visindigo::Utility::JsonConfig item;
+				item.setString("Uri", entry.first);
+				item.setObject("Config", entry.second);
+				array.append(item);
+			}
+			ProjectConfig.setArray("FileConfigs", array);
+		}
+
+		/*
 			项目文件夹，即配置文件所在目录。ConfigPath 无效时返回无效 URI。
 		*/
 		YSSURI projectFolder() const {
@@ -493,6 +527,14 @@ namespace YSSCore::General {
 	*/
 
 	/*!
+		\fn YSSCore::General::YSSProject::projectAboutToSave()
+		\since YSS 0.19.0
+
+		项目即将保存、写入内容尚未确定时发出。接收方可以在此修改项目配置，
+		修改会跟随本次保存一起写入项目文件。
+	*/
+
+	/*!
 		\enum YSSCore::General::YSSProject::LoadError
 		\since YSS 0.13.0
 
@@ -652,6 +694,7 @@ namespace YSSCore::General {
 
 		本函数立即返回。写盘期间 isSaving() 为 true；若在写入结束前再次调用，
 		不会重复排队，而是在当前写入结束后按最新内容再写一次。
+		在写入内容确定之前会先发出 projectAboutToSave()，接收方可以借此更新项目配置。
 		写盘结束发出 projectSaved() 或 projectSaveFailed()。
 	*/
 	void YSSProject::saveProject(const YSSURI& configPath) {
@@ -670,6 +713,8 @@ namespace YSSCore::General {
 		d->Saving = true;
 		d->SavePending = false;
 		d->updateLastModifyTime();
+		// 在序列化之前通知接收方，让它们写入的配置数据跟随这次保存一起落盘。
+		emit projectAboutToSave();
 		const QByteArray content = d->ProjectConfig.toString().toUtf8();
 		YSSFileSystemReply* reply = YSSUnifiedFileSystem::getInstance()->write(d->ConfigPath, content);
 		if (reply == nullptr) {
@@ -990,6 +1035,98 @@ namespace YSSCore::General {
 	*/
 	bool YSSProject::hasTreeLayoutConfig() {
 		return d->ProjectConfig.contains("TreeLayout");
+	}
+
+	/*!
+		\since YSS 0.19.0
+		\a uri 文件身份。
+
+		return 项目中为 \a uri 记录的运行时配置。没有记录时返回空的 JsonConfig。
+
+		该配置由 FileEditWidget 在文件打开、关闭以及项目保存时自动维护，
+		通常不需要外部直接调用。
+	*/
+	Visindigo::Utility::JsonConfig YSSProject::getFileConfig(const YSSURI& uri) const {
+		if (not uri.isValid()) {
+			return Visindigo::Utility::JsonConfig();
+		}
+		for (const auto& entry : d->fileConfigEntries()) {
+			if (d->strToUri(entry.first) == uri) {
+				return entry.second;
+			}
+		}
+		return Visindigo::Utility::JsonConfig();
+	}
+
+	/*!
+		\since YSS 0.19.0
+		\a uri 文件身份。
+
+		return 项目中是否为 \a uri 记录了运行时配置。
+	*/
+	bool YSSProject::hasFileConfig(const YSSURI& uri) const {
+		if (not uri.isValid()) {
+			return false;
+		}
+		for (const auto& entry : d->fileConfigEntries()) {
+			if (d->strToUri(entry.first) == uri) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/*!
+		\since YSS 0.19.0
+		\a uri 文件身份。
+		\a config 要记录的运行时配置。传入空配置等同于 removeFileConfig()。
+
+		为 \a uri 设置运行时配置。本函数只修改内存中的项目配置，
+		需要落盘时由下一次 saveProject() 一并写入。
+	*/
+	void YSSProject::setFileConfig(const YSSURI& uri, const Visindigo::Utility::JsonConfig& config) {
+		if (not uri.isValid()) {
+			yErrorF << "Invalid URI, cannot set file config";
+			return;
+		}
+		QList<QPair<QString, Visindigo::Utility::JsonConfig>> entries = d->fileConfigEntries();
+		for (int i = 0; i < entries.size(); ++i) {
+			if (d->strToUri(entries.at(i).first) == uri) {
+				if (config.isEmpty("")) {
+					entries.removeAt(i);
+				}
+				else {
+					entries[i].second = config;
+				}
+				d->writeFileConfigEntries(entries);
+				return;
+			}
+		}
+		if (config.isEmpty("")) {
+			return;
+		}
+		entries.append({ d->uriToStr(uri), config });
+		d->writeFileConfigEntries(entries);
+	}
+
+	/*!
+		\since YSS 0.19.0
+		\a uri 文件身份。
+
+		删除项目中为 \a uri 记录的运行时配置。文件关闭时由 FileEditWidget 自动调用。
+	*/
+	void YSSProject::removeFileConfig(const YSSURI& uri) {
+		if (not uri.isValid()) {
+			return;
+		}
+		QList<QPair<QString, Visindigo::Utility::JsonConfig>> entries = d->fileConfigEntries();
+		for (int i = 0; i < entries.size(); ++i) {
+			if (d->strToUri(entries.at(i).first) == uri) {
+				entries.removeAt(i);
+				d->writeFileConfigEntries(entries);
+				return;
+			}
+		}
 	}
 
 	/*!

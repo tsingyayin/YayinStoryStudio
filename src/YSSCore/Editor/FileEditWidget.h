@@ -9,6 +9,9 @@ class QWidget;
 class QString;
 class QByteArray;
 class QCloseEvent;
+namespace Visindigo::Utility {
+	class JsonConfig;
+}
 namespace YSSCore::Editor {
 	class FileEditWidgetPrivate;
 }
@@ -39,6 +42,8 @@ namespace YSSCore::Editor {
 		void cancelFileChanged();
 		bool isAutoAbandon() const;
 		void setAutoAbandon(bool autoAbandon);
+		// 当前文件的运行时配置，没有打开文件时为 nullptr。
+		Visindigo::Utility::JsonConfig* getRuntimeConfig() const;
 	public:
 		bool openFile(const YSSCore::General::YSSURI& uri, const QByteArray& data);
 		bool openFile(const YSSCore::General::YSSURI& uri);
@@ -65,6 +70,10 @@ namespace YSSCore::Editor {
 		virtual bool onClose();
 		virtual std::expected<QByteArray, bool> onSave(const YSSCore::General::YSSURI& uri);
 		virtual bool onReload(const QByteArray& data);
+		// 文件打开成功后调用，派生类从 config 读取并恢复运行时状态。
+		virtual void onReadConfig(Visindigo::Utility::JsonConfig* config);
+		// 项目保存前调用，派生类把运行时状态写入 config。
+		virtual void onWriteConfig(Visindigo::Utility::JsonConfig* config);
 	protected:
 		virtual bool onCopy();
 		virtual bool onCut();

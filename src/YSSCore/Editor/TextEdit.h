@@ -141,6 +141,8 @@ namespace YSSCore::Editor {
 		virtual bool onOpen(const YSSCore::General::YSSURI& uri, const QByteArray& data) override;
 		virtual std::expected<QByteArray, bool> onSave(const YSSCore::General::YSSURI& uri) override;
 		virtual bool onReload(const QByteArray& data) override;
+		virtual void onReadConfig(Visindigo::Utility::JsonConfig* config) override;
+		virtual void onWriteConfig(Visindigo::Utility::JsonConfig* config) override;
 		virtual bool onCopy() override;
 		virtual bool onCut() override;
 		virtual bool onPaste() override;

@@ -307,6 +307,8 @@ namespace YSSCore::__Private__ {
 		// 光标离开图片提示浮窗后延迟收起的时长，期间移回浮窗即取消。
 		qint32 InlayHintHoverLeaveDelay = 300;
 		QWidget* HoverArea = nullptr;
+		// 打开文件后等待滚动范围就绪再恢复的垂直滚动位置；-1 表示没有待恢复的值。
+		qint32 PendingVerticalScroll = -1;
 		QList<QTextEdit::ExtraSelection> AltMultiSelections;
 		QList<QTextEdit::ExtraSelection> FindAllMultiSelections;
 		QTextEdit::ExtraSelection CurrentLineSelection;
