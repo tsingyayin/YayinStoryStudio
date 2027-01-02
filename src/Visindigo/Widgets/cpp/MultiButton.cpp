@@ -154,9 +154,10 @@ namespace Visindigo::Widgets {
 		if (d->EnableCheck) {
 			if (d->Checked != check) {
 				d->Checked = check;
+				// 选中一项时还会取消其他项的选中状态，让 Qt 合并同一轮的绘制请求。
 				if (d->Checked) {
 					if (d->PressedStyleSheet.isEmpty()) {
-						repaint();
+						update();
 					}
 					else {
 						setStyleSheet(d->PressedStyleSheet);
@@ -164,7 +165,7 @@ namespace Visindigo::Widgets {
 				}
 				else {
 					if (d->NormalStyleSheet.isEmpty()) {
-						repaint();
+						update();
 					}
 					else {
 						setStyleSheet(d->NormalStyleSheet);
@@ -264,7 +265,7 @@ namespace Visindigo::Widgets {
 		}
 		d->Pressed = true;
 		if (d->PressedStyleSheet.isEmpty()) {
-			repaint();
+			update();
 		}
 		else {
 			setStyleSheet(d->PressedStyleSheet);
@@ -288,7 +289,7 @@ namespace Visindigo::Widgets {
 			return;
 		}
 		if (d->NormalStyleSheet.isEmpty()) {
-			repaint();
+			update();
 		}
 		else {
 			setStyleSheet(d->NormalStyleSheet);
@@ -333,7 +334,7 @@ namespace Visindigo::Widgets {
 		MultiLabel::enterEvent(event);
 		d->Hovered = true;
 		if (d->HoveredStyleSheet.isEmpty()) {
-			repaint();
+			update();
 		}
 		else {
 			setStyleSheet(d->HoveredStyleSheet);
@@ -355,7 +356,7 @@ namespace Visindigo::Widgets {
 		MultiLabel::leaveEvent(event);
 		d->Hovered = false;
 		if (d->NormalStyleSheet.isEmpty()) {
-			repaint();
+			update();
 		}
 		else {
 			setStyleSheet(d->NormalStyleSheet);
