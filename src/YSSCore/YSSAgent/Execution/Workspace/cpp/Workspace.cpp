@@ -841,8 +841,15 @@ namespace YSSCore::YSSAgent {
 				if (oldState.isDirectory() && newState.isDirectory()) {
 					continue;
 				}
-				if (oldState.getDigest() == newState.getDigest() && oldState.getSize() == newState.getSize()) {
-					continue;
+				if (oldState.getSize() == newState.getSize()) {
+					if (!oldState.getDigest().isEmpty() && !newState.getDigest().isEmpty()) {
+						if (oldState.getDigest() == newState.getDigest()) {
+							continue;
+						}
+					}
+					else if (oldState.getModifiedMs() == newState.getModifiedMs()) {
+						continue;
+					}
 				}
 				FileChange change;
 				change.getPath() = path;
@@ -1050,17 +1057,24 @@ namespace YSSCore::YSSAgent {
 		state->Callback = std::move(callback);
 		state->PendingDirectories.append(Workspace::normalizeRelativePath(path));
 		auto step = std::make_shared<std::function<void()>>();
-		*step = [this, state, step]() {
+		std::weak_ptr<std::function<void()>> weakStep = step;
+		*step = [this, state, weakStep]() {
 			if (state->PendingDirectories.isEmpty()) {
-				const auto cb = state->Callback;
+				const auto cb = std::move(state->Callback);
 				state->Callback = nullptr;
-				cb(state->Files, AgentError::none());
+				if (cb) {
+					cb(state->Files, AgentError::none());
+				}
+				return;
+			}
+			const auto self = weakStep.lock();
+			if (!self) {
 				return;
 			}
 			const QString current = state->PendingDirectories.takeFirst();
-			listDirectory(current, [this, state, step, current](const QList<WorkspaceFile>& entries, const AgentError& error) {
+			listDirectory(current, [this, state, self, current](const QList<WorkspaceFile>& entries, const AgentError& error) {
 				if (error.isError()) {
-					const auto cb = state->Callback;
+					const auto cb = std::move(state->Callback);
 					state->Callback = nullptr;
 					if (cb) {
 						cb({}, error);
@@ -1077,7 +1091,7 @@ namespace YSSCore::YSSAgent {
 						state->Files.append(entry);
 					}
 				}
-				(*step)();
+				(*self)();
 			});
 		};
 		(*step)();
@@ -1717,7 +1731,7 @@ namespace YSSCore::YSSAgent {
 		捕获统一文件系统工作区的当前状态快照。
 	*/
 	void UfsWorkspace::snapshot(bool includeContent, SnapshotCallback callback) {
-		snapshotInternal(includeContent, includeContent, callback);
+		snapshotInternal(includeContent, false, callback);
 	}
 
 	/*!
@@ -1741,19 +1755,38 @@ namespace YSSCore::YSSAgent {
 			snapshot->getCapturedAt() = QDateTime::currentDateTimeUtc();
 			auto index = std::make_shared<qsizetype>(0);
 			auto step = std::make_shared<std::function<void()>>();
-			*step = [this, files, snapshot, includeContent, includeBinaryContent, callback, index, step]() {
+			std::weak_ptr<std::function<void()>> weakStep = step;
+			*step = [this, files, snapshot, includeContent, includeBinaryContent, callback, index, weakStep]() {
 				if (*index >= files.size()) {
 					const auto cb = callback;
 					cb(*snapshot, AgentError::none());
 					return;
 				}
+				const auto self = weakStep.lock();
+				if (!self) {
+					return;
+				}
 				const WorkspaceFile file = files.at(*index);
 				++(*index);
-				readFile(file.getPath(), [this, file, snapshot, includeContent, includeBinaryContent, callback, step](bool ok, const QByteArray& data, const AgentError& readError) {
+				// Never pull huge files into memory just to fingerprint them. Oversized files
+				// are tracked by size and modification time only.
+				constexpr qint64 MaxSnapshotFileBytes = 4 * 1024 * 1024;
+				if (file.getSize() > MaxSnapshotFileBytes) {
+					FileState state;
+					state.getPath() = file.getPath();
+					state.isExists() = true;
+					state.getSize() = file.getSize();
+					state.getModifiedMs() = file.getModifiedMs();
+					state.isText() = false;
+					snapshot->getFiles().insert(file.getPath(), state);
+					(*self)();
+					return;
+				}
+				readFile(file.getPath(), [this, file, snapshot, includeContent, includeBinaryContent, callback, self](bool ok, const QByteArray& data, const AgentError& readError) {
 					if (!ok) {
 						// The file may disappear between listing and reading; skip this race rather than fail the whole snapshot.
 						if (readError.getCode() == QStringLiteral("not_found")) {
-							(*step)();
+							(*self)();
 							return;
 						}
 						callback(WorkspaceSnapshot(), readError);
@@ -1771,7 +1804,7 @@ namespace YSSCore::YSSAgent {
 						state.hasContent() = true;
 					}
 					snapshot->getFiles().insert(file.getPath(), state);
-					(*step)();
+					(*self)();
 				});
 			};
 			(*step)();
@@ -1797,27 +1830,27 @@ namespace YSSCore::YSSAgent {
 			}
 			QList<QPair<QString, QByteArray>> toWrite;
 			for (auto it = targetSnapshot.getFiles().constBegin(); it != targetSnapshot.getFiles().constEnd(); ++it) {
-				if (!it.value().isDirectory()) {
-					if (!it.value().hasContent()) {
-						callback(false, AgentError::make(QStringLiteral("snapshot_no_content"),
-							QStringLiteral("Snapshot does not contain file content: ") + it.key()));
-						return;
-					}
+				if (!it.value().isDirectory() && it.value().hasContent()) {
 					toWrite.append(qMakePair(it.key(), it.value().getContent()));
 				}
 			}
 			auto actionIndex = std::make_shared<qsizetype>(0);
 			auto step = std::make_shared<std::function<void()>>();
-			*step = [this, toDelete, toWrite, callback, actionIndex, step]() {
+			std::weak_ptr<std::function<void()>> weakStep = step;
+			*step = [this, toDelete, toWrite, callback, actionIndex, weakStep]() {
+				const auto self = weakStep.lock();
+				if (!self) {
+					return;
+				}
 				if (*actionIndex < toDelete.size()) {
 					const QString path = toDelete.at(*actionIndex);
 					++(*actionIndex);
-					deleteFile(path, true, [callback, step](bool ok, const AgentError& deleteError) {
+					deleteFile(path, true, [callback, self](bool ok, const AgentError& deleteError) {
 						if (!ok && deleteError.getCode() != QStringLiteral("not_found")) {
 							callback(false, deleteError);
 							return;
 						}
-						(*step)();
+						(*self)();
 					});
 					return;
 				}
@@ -1827,12 +1860,12 @@ namespace YSSCore::YSSAgent {
 					return;
 				}
 				++(*actionIndex);
-				writeFile(toWrite.at(writeIndex).first, toWrite.at(writeIndex).second, [callback, step](bool ok, const AgentError& writeError) {
+				writeFile(toWrite.at(writeIndex).first, toWrite.at(writeIndex).second, [callback, self](bool ok, const AgentError& writeError) {
 					if (!ok) {
 						callback(false, writeError);
 						return;
 					}
-					(*step)();
+					(*self)();
 				});
 			};
 			(*step)();

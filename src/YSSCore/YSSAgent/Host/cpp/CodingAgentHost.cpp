@@ -30,6 +30,8 @@ namespace YSSCore::YSSAgent {
 			namespace {
 		constexpr qsizetype MaxToolDetailChars = 30000;
 		constexpr qsizetype MaxToolProgressChars = 8000;
+		constexpr qint32 AutosaveIntervalMs = 5000;
+		constexpr qint32 AutosaveSoonDelayMs = 800;
 
 		QString truncateText(const QString& text, qsizetype maxChars) {
 			if (text.size() <= maxChars) {
@@ -2320,6 +2322,9 @@ namespace YSSCore::YSSAgent {
 		QMap<RunId, QString> RunModelNames;
 		QSet<RunId> RunProducedReply;
 		QSet<QString> PendingRewinds;
+		QSet<QString> AutosaveDirtyConversations;
+		QTimer* AutosaveTimer = nullptr;
+		QTimer* AutosaveSoonTimer = nullptr;
 
 		struct RunCheckpointEntry {
 			QString Path;
@@ -2426,7 +2431,8 @@ namespace YSSCore::YSSAgent {
 				if (exists) {
 					const FileState state = baseline.getFiles().value(path);
 					if (!state.hasContent()) {
-						return false;
+						// Oversized/binary files are tracked without content in snapshots; skip them.
+						continue;
 					}
 					if (!QDir().mkpath(filesDir)) {
 						return false;
@@ -2519,18 +2525,23 @@ namespace YSSCore::YSSAgent {
 			}
 			auto index = std::make_shared<qsizetype>(0);
 			auto step = std::make_shared<std::function<void()>>();
-			*step = [workspace, operations, index, step, callback]() {
+			std::weak_ptr<std::function<void()>> weakStep = step;
+			*step = [workspace, operations, index, weakStep, callback]() {
 				if (*index >= operations.size()) {
 					callback(true, AgentError::none());
 					return;
 				}
+				const auto self = weakStep.lock();
+				if (!self) {
+					return;
+				}
 				const RestoreOperation operation = operations.at((*index)++);
-				auto done = [index, step, callback](bool ok, const AgentError& error) {
+				auto done = [index, self, callback](bool ok, const AgentError& error) {
 					if (!ok && error.getCode() != QStringLiteral("not_found")) {
 						callback(false, error);
 						return;
 					}
-					(*step)();
+					(*self)();
 				};
 				if (operation.Remove) {
 					workspace->deleteFile(operation.Path, false, done);
@@ -2602,6 +2613,121 @@ namespace YSSCore::YSSAgent {
 			return ok;
 		}
 
+		void markConversationDirty(const QString& conversationId, bool urgent = false) {
+			if (conversationId.isEmpty()) {
+				return;
+			}
+			AutosaveDirtyConversations.insert(conversationId);
+			if (AutosaveTimer != nullptr && !AutosaveTimer->isActive()) {
+				AutosaveTimer->start(AutosaveIntervalMs);
+			}
+			if (urgent && AutosaveSoonTimer != nullptr && !AutosaveSoonTimer->isActive()) {
+				AutosaveSoonTimer->start(AutosaveSoonDelayMs);
+			}
+		}
+
+		QList<FileChange> collectActiveRunChanges(const CodingAgentConversation& conversation, const QString& rootRunId) const {
+			QList<FileChange> changes;
+			if (rootRunId.isEmpty()) {
+				return changes;
+			}
+			QSet<QString> runIds;
+			runIds.insert(rootRunId);
+			bool grew = true;
+			while (grew) {
+				grew = false;
+				for (const ConversationItem& item : conversation.getItems()) {
+					if (item.getDepth() <= 0 || item.getRunId().isEmpty() || item.getParentRunId().isEmpty()) {
+						continue;
+					}
+					if (runIds.contains(item.getParentRunId()) && !runIds.contains(item.getRunId())) {
+						runIds.insert(item.getRunId());
+						grew = true;
+					}
+				}
+			}
+			for (const ConversationItem& item : conversation.getItems()) {
+				if (runIds.contains(item.getRunId())) {
+					changes.append(item.getChanges());
+				}
+			}
+			return changes;
+		}
+
+		bool flushConversationProgress() {
+			if (!Initialized || ConversationDirectory.isEmpty() || ConversationWorkspaceRoot.isEmpty()) {
+				return false;
+			}
+			QSet<QString> pending = AutosaveDirtyConversations;
+			AutosaveDirtyConversations.clear();
+			for (const CodingAgentConversation& conversation : Conversations) {
+				const QString& activeRunId = conversation.getActiveRunId();
+				if (!activeRunId.isEmpty() && Runtime != nullptr && Runtime->isRunActive(activeRunId)) {
+					pending.insert(conversation.getId());
+				}
+			}
+			bool anyRunning = false;
+			bool savedAny = false;
+			for (const QString& id : pending) {
+				CodingAgentConversation* conversation = findConversation(id);
+				if (conversation == nullptr) {
+					continue;
+				}
+				const QString activeRunId = conversation->getActiveRunId();
+				const bool running = !activeRunId.isEmpty() && Runtime != nullptr && Runtime->isRunActive(activeRunId);
+				if (running) {
+					anyRunning = true;
+				}
+				if (Runtime != nullptr) {
+					const QJsonObject snapshot = Runtime->sessionToJson(conversation->getId());
+					if (!snapshot.isEmpty()) {
+						conversation->getSessionSnapshot() = snapshot;
+					}
+				}
+				conversation->getUpdatedAtMs() = QDateTime::currentMSecsSinceEpoch();
+				if (running) {
+					const QList<FileChange> changes = collectActiveRunChanges(*conversation, activeRunId);
+					if (!changes.isEmpty()) {
+						saveRunCheckpoint(conversation->getId(), activeRunId, changes);
+					}
+				}
+				if (saveConversation(*conversation)) {
+					savedAny = true;
+				}
+			}
+			if (AutosaveTimer != nullptr) {
+				if (anyRunning) {
+					if (!AutosaveTimer->isActive()) {
+						AutosaveTimer->start(AutosaveIntervalMs);
+					}
+				}
+				else {
+					AutosaveTimer->stop();
+				}
+			}
+			return savedAny;
+		}
+
+		void stopAutosaveIfIdle() {
+			if (!AutosaveDirtyConversations.isEmpty()) {
+				return;
+			}
+			if (Runtime != nullptr) {
+				for (const CodingAgentConversation& conversation : Conversations) {
+					const QString& activeRunId = conversation.getActiveRunId();
+					if (!activeRunId.isEmpty() && Runtime->isRunActive(activeRunId)) {
+						return;
+					}
+				}
+			}
+			if (AutosaveTimer != nullptr) {
+				AutosaveTimer->stop();
+			}
+			if (AutosaveSoonTimer != nullptr) {
+				AutosaveSoonTimer->stop();
+			}
+		}
+
 		void syncConversationStore() {
 			QString targetRoot;
 			QString targetDirectory;
@@ -2647,6 +2773,13 @@ namespace YSSCore::YSSAgent {
 			}
 			Conversations.clear();
 			PendingRewinds.clear();
+			AutosaveDirtyConversations.clear();
+			if (AutosaveTimer != nullptr) {
+				AutosaveTimer->stop();
+			}
+			if (AutosaveSoonTimer != nullptr) {
+				AutosaveSoonTimer->stop();
+			}
 			ConversationWorkspaceRoot = targetRoot;
 			ConversationDirectory = targetDirectory;
 			loadConversations();
@@ -3274,6 +3407,7 @@ namespace YSSCore::YSSAgent {
 					emit q->conversationListChanged();
 					emit q->runStateChanged(startedOwner, true, conversation->getStatus());
 				}
+				markConversationDirty(startedOwner, true);
 				emit q->conversationChanged(startedOwner);
 				return;
 			}
@@ -3322,6 +3456,7 @@ namespace YSSCore::YSSAgent {
 						conversation->getStatus() = QStringLiteral("running");
 					}
 				}
+				markConversationDirty(owner, true);
 				emit q->conversationChanged(owner);
 				break;
 			case RunEvent::Type::TextDelta: {
@@ -3451,6 +3586,7 @@ namespace YSSCore::YSSAgent {
 				if (ApproveOnce) {
 					autoApprovePending(false);
 				}
+				markConversationDirty(owner, true);
 				break;
 			}
 			case RunEvent::Type::UserQuestionRequested: {
@@ -3474,6 +3610,7 @@ namespace YSSCore::YSSAgent {
 					emit q->conversationListChanged();
 					emit q->runStateChanged(owner, true, conversation->getStatus());
 				}
+				markConversationDirty(owner, true);
 				emit q->conversationChanged(owner);
 				break;
 			}
@@ -3547,6 +3684,7 @@ namespace YSSCore::YSSAgent {
 						tool->getAttachments().append(copy);
 					}
 				}
+				markConversationDirty(owner, true);
 				emit q->conversationChanged(owner);
 				break;
 			}
@@ -3557,6 +3695,7 @@ namespace YSSCore::YSSAgent {
 				if (ConversationItem* tool = findToolItem(*conversation, event.getToolCallId())) {
 					tool->getChanges() = event.getChanges().getChanges();
 				}
+				markConversationDirty(owner, true);
 				emit q->conversationChanged(owner);
 				break;
 			}
@@ -3573,6 +3712,7 @@ namespace YSSCore::YSSAgent {
 				if (isRoot) {
 					conversation->getSteps() = event.getStepNumber();
 				}
+				markConversationDirty(owner, true);
 				emit q->conversationChanged(owner);
 				break;
 			case RunEvent::Type::Error: {
@@ -3601,6 +3741,7 @@ namespace YSSCore::YSSAgent {
 					item.getCode() = error.getCode();
 					item.getParentRunId() = event.getParentRunId();
 				}
+				markConversationDirty(owner, true);
 				emit q->conversationChanged(owner);
 				break;
 			}
@@ -3625,7 +3766,9 @@ namespace YSSCore::YSSAgent {
 					if (conversation->getSessionSnapshot().isEmpty()) {
 						conversation->getSessionSnapshot() = QJsonObject();
 					}
+					AutosaveDirtyConversations.remove(conversation->getId());
 					saveConversations();
+					stopAutosaveIfIdle();
 					emit q->conversationChanged(owner);
 					emit q->conversationListChanged();
 					emit q->runStateChanged(owner, false, conversation->getStatus());
@@ -3634,6 +3777,9 @@ namespace YSSCore::YSSAgent {
 					emit q->conversationChanged(owner);
 				}
 				RunModelNames.remove(event.getRunId());
+				RunOwners.remove(event.getRunId());
+				RunDepths.remove(event.getRunId());
+				RunProducedReply.remove(event.getRunId());
 				break;
 			}
 			case RunEvent::Type::SessionChanged: {
@@ -3641,6 +3787,7 @@ namespace YSSCore::YSSAgent {
 					ConversationItem& item = appendItem(*conversation, ConversationItem::Kind::UserMessage, 0, event.getRunId(), QString());
 					item.getContent() = event.getText().trimmed();
 					item.isSteer() = true;
+					markConversationDirty(owner, true);
 					emit q->conversationChanged(owner);
 				}
 				break;
@@ -3720,6 +3867,16 @@ namespace YSSCore::YSSAgent {
 		d->q = this;
 		d->Runtime = new AgentRuntime(this);
 		d->Settings = CodingAgentSettings::defaults();
+	d->AutosaveTimer = new QTimer(this);
+	d->AutosaveTimer->setInterval(AutosaveIntervalMs);
+	QObject::connect(d->AutosaveTimer, &QTimer::timeout, this, [this]() {
+		d->flushConversationProgress();
+	});
+	d->AutosaveSoonTimer = new QTimer(this);
+	d->AutosaveSoonTimer->setSingleShot(true);
+	QObject::connect(d->AutosaveSoonTimer, &QTimer::timeout, this, [this]() {
+		d->flushConversationProgress();
+	});
 		connect(d->Runtime, &AgentRuntime::eventEmitted, this, [this](const RunEvent& event) {
 			d->handleEvent(event);
 		});
@@ -3738,7 +3895,14 @@ namespace YSSCore::YSSAgent {
 	*/
 	CodingAgentHost::~CodingAgentHost() {
 		if (d != nullptr) {
+			if (d->AutosaveTimer != nullptr) {
+				d->AutosaveTimer->stop();
+			}
+			if (d->AutosaveSoonTimer != nullptr) {
+				d->AutosaveSoonTimer->stop();
+			}
 			if (d->Initialized) {
+				d->flushConversationProgress();
 				d->saveConversations();
 				d->saveSettings();
 			}
@@ -4463,7 +4627,9 @@ namespace YSSCore::YSSAgent {
 				d->RunProducedReply.remove(runId);
 			}
 		}
+		d->AutosaveDirtyConversations.remove(id);
 		d->saveConversations();
+		d->stopAutosaveIfIdle();
 		emit conversationListChanged();
 		emit conversationChanged(id);
 		return true;

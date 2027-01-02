@@ -1,7 +1,12 @@
 {
     "Editor": {
-        "FocusedFile": "",
-        "FocusedFileNotTool": "",
+        "FocusedFile": "./src/YayinStoryStudio/Editor/MainEditor/DocumentMessageTracer.h",
+        "FocusedFileNotTool": "./src/YayinStoryStudio/Editor/MainEditor/DocumentMessageTracer.h",
+        "OpenedFiles": [
+            "./src/YayinStoryStudio/Editor/MainEditor/DocumentMessageTracer.h",
+            "./src/YayinStoryStudio/Editor/MainEditor/DebugServerRouter.h",
+            "@YSS.MainEditor.CodingAgent!编码智能体?"
+        ],
         "OpenedFilesExtra": {
             "s_1": [
                 "@YSS.MainEditor.ResourceBrowser!资源浏览器?",
@@ -12,13 +17,37 @@
             ]
         }
     },
+    "FileConfigs": [
+        {
+            "Config": {
+                "Collapsed": [
+                ],
+                "Expanded": [
+                ],
+                "VerticalScrollBar": 0
+            },
+            "Uri": "@YSS.MainEditor.ResourceBrowser!资源浏览器?"
+        },
+        {
+            "Config": {
+                "VerticalScrollBar": 1
+            },
+            "Uri": "./src/YayinStoryStudio/Editor/MainEditor/DocumentMessageTracer.h"
+        },
+        {
+            "Config": {
+                "VerticalScrollBar": 0
+            },
+            "Uri": "./src/YayinStoryStudio/Editor/MainEditor/DebugServerRouter.h"
+        }
+    ],
     "Project": {
         "Author": "",
         "CreateTime": "2026-12-30 15:46:32",
         "DebugServerID": "",
         "Description": "",
         "IconPath": "",
-        "LastModifyTime": "2026-12-30 15:52:21",
+        "LastModifyTime": "2027-01-03 02:32:22",
         "Name": "YayinStoryStudio",
         "RequiredPlugins": [
         ],
@@ -36,12 +65,12 @@
                     "children": [
                         {
                             "areaID": "0",
-                            "percent": 0.750332005312085,
+                            "percent": 0.751660026560425,
                             "type": "area"
                         },
                         {
                             "areaID": "2",
-                            "percent": 0.249667994687915,
+                            "percent": 0.24833997343957503,
                             "type": "area"
                         }
                     ],

@@ -27,7 +27,8 @@
 
 	至于打开文件，则需要实现类YSSCore::Editor::FileServer。如果不能使用
 	内置的代码编辑器，而需要自己重新实现一个编辑区域的话，就需要
-	额外实现类YSSCore::Editor::FileEditWidget。
+	额外实现类YSSCore::Editor::FileEditWidget。FileEditWidget 的派生类可以通过
+	重写 onReadConfig() 与 onWriteConfig() 自动读写随项目保存的运行时配置。
 
 	要提供文件模板，则需要实现类YSSCore::Editor::FileTemplateProvider。
 

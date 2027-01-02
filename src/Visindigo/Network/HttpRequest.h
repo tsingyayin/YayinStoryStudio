@@ -56,7 +56,8 @@ namespace Visindigo::Network {
 		enum class BodySink {
 			Auto,
 			Buffer,
-			ToFile
+			ToFile,
+			Discard
 		};
 	public:
 		HttpRequest();

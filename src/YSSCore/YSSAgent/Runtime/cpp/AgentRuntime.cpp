@@ -393,6 +393,7 @@ namespace YSSCore::YSSAgent {
 			AgentError StreamError;
 			QList<ToolCall> PendingToolCalls;
 			qsizetype ToolCursor = 0;
+			QStringList PendingSteerMessages;
 			QString CurrentStepId;
 			StepId CurrentToolStepId;
 			std::function<void(const RunResult&)> CompletionCallback;
@@ -480,6 +481,31 @@ namespace YSSCore::YSSAgent {
 			emit q->eventEmitted(event);
 		}
 
+		void flushPendingSteer(const QSharedPointer<RunState>& run) {
+			if (!run || run->PendingSteerMessages.isEmpty()) {
+				return;
+			}
+			const QStringList pending = run->PendingSteerMessages;
+			run->PendingSteerMessages.clear();
+			auto sessionIt = Sessions.find(run->SessionIdValue);
+			if (sessionIt == Sessions.end()) {
+				return;
+			}
+			for (const QString& raw : pending) {
+				const QString trimmed = raw.trimmed();
+				if (trimmed.isEmpty()) {
+					continue;
+				}
+				sessionIt.value().Messages.append(ChatMessage::user(trimmed));
+				RunEvent event;
+				event.getType() = RunEvent::Type::SessionChanged;
+				event.getSessionId() = run->SessionIdValue;
+				event.getText() = trimmed;
+				emitRunEvent(run, event);
+			}
+			emitSessionEvent(run->SessionIdValue, RunEvent::Type::SessionChanged);
+		}
+
 		void finishRun(const QSharedPointer<RunState>& run, RunResult::Status status, const AgentError& error) {
 			if (!run || run->Finished) {
 				return;
@@ -527,6 +553,10 @@ namespace YSSCore::YSSAgent {
 					Client->cancel(auxiliaryRequestId);
 				}
 			}
+			if (!run->PendingSteerMessages.isEmpty()) {
+				flushPendingSteer(run);
+			}
+			run->PendingSteerMessages.clear();
 			run->LastSnapshot = WorkspaceSnapshot();
 			run->StreamingText.clear();
 			run->StreamingReasoning.clear();
@@ -802,6 +832,7 @@ namespace YSSCore::YSSAgent {
 				failRun(run, QStringLiteral("no_model_client"), QStringLiteral("No model client is configured"));
 				return;
 			}
+			flushPendingSteer(run);
 			run->CurrentStepId = AgentId::create(QStringLiteral("step"));
 			++run->Steps;
 			run->UsageAtStepStart = run->Usage;
@@ -1116,6 +1147,10 @@ namespace YSSCore::YSSAgent {
 					current->PendingToolCalls = calls;
 					current->ToolCursor = 0;
 					executeNextTool(current);
+					return;
+				}
+				if (!current->PendingSteerMessages.isEmpty()) {
+					runModelStep(current);
 					return;
 				}
 				finishRun(current, RunResult::Status::Completed, AgentError::none());
@@ -3116,23 +3151,20 @@ namespace YSSCore::YSSAgent {
 	/*!
 		\since YSS 0.19.0
 
-		向进行中的运行追加一条引导文本。
+		向进行中的运行追加一条引导文本；文本会在当前步骤与工具调用完成后的安全边界注入会话。
 	*/
 	void AgentRuntime::steerRun(const RunId& runId, const QString& text) {
 		const auto run = d->Runs.value(runId);
-		if (!run || run->Finished || text.trimmed().isEmpty()) {
+		if (!run || run->Finished) {
 			return;
 		}
-		auto it = d->Sessions.find(run->SessionIdValue);
-		if (it != d->Sessions.end()) {
-			it.value().Messages.append(ChatMessage::user(text));
-			d->emitSessionEvent(run->SessionIdValue, RunEvent::Type::SessionChanged);
-			RunEvent event;
-			event.getType() = RunEvent::Type::SessionChanged;
-			event.getSessionId() = run->SessionIdValue;
-			event.getText() = text;
-			d->emitRunEvent(run, event);
+		const QString trimmed = text.trimmed();
+		if (trimmed.isEmpty()) {
+			return;
 		}
+		// Queue steering text and inject it only at a safe step boundary so that an
+		// assistant tool-call message is always followed by its tool result messages.
+		run->PendingSteerMessages.append(trimmed);
 	}
 
 	/*!

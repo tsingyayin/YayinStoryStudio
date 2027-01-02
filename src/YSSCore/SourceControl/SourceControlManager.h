@@ -41,6 +41,8 @@ namespace YSSCore::SourceControl {
 		SourceControl* getSourceControlForUri(const YSSCore::General::YSSURI& uri) const;
 		QList<SourceControlResourceState> getResourceStatesForUri(const YSSCore::General::YSSURI& uri) const;
 		SourceControlDecoration getDecorationForUri(const YSSCore::General::YSSURI& uri) const;
+		// 汇总 uri 自身及其所有子项的装饰，供目录节点反映内部文件的更改。
+		SourceControlDecoration getAggregatedDecorationForUri(const YSSCore::General::YSSURI& uri) const;
 	public:
 		bool executeAction(SourceControl* sourceControl, const QString& actionID, const QList<SourceControlResourceState>& resources = QList<SourceControlResourceState>());
 		SourceControlContentReply* requestOriginalContent(const YSSCore::General::YSSURI& uri, const QString& revisionID = QString());

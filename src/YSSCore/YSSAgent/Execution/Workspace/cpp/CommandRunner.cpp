@@ -572,6 +572,7 @@ namespace YSSCore::YSSAgent {
 					result.getDurationMs() = state->Timer.elapsed();
 					const auto cb = state->Callback;
 					state->Callback = nullptr;
+					process->deleteLater();
 					if (cb) {
 						cb(result);
 					}

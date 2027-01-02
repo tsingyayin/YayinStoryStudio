@@ -475,6 +475,10 @@ namespace Visindigo::Network {
 			// 一律只进内存。否则会把跳转提示页或 0 字节文件当成下载结果交出去。
 			Mode = BodyMode::Buffer;
 		}
+		else if (Request.d->SinkKind == HttpRequest::BodySink::Discard) {
+			// 流式解码器仍会收到字节并切帧，但原始响应体不再保留在内存中。
+			Mode = BodyMode::Discard;
+		}
 		else if (Request.d->SinkKind == HttpRequest::BodySink::ToFile) {
 			Mode = BodyMode::ToFile;
 			const QString path = Request.d->DownloadFilePath;

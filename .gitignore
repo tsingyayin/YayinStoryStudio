@@ -51,7 +51,8 @@ third_party/libssh2/include
 third_party/libssh2/src
 # modules or projects that are not ready to publish
 src/VKCompute
-
+# Yayin Story Studio Project cache directory
+.yss/
 # Visual Studio 2017 auto generated files
 Generated\ Files/
 

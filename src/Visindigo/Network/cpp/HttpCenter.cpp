@@ -642,6 +642,7 @@ namespace Visindigo::Network {
 	SSEReply* HttpCenter::request(const SSERequest& request) {
 		HttpRequest prepared = request.getRequest();
 		prepared.setStreamDecoder(std::make_shared<SseDecoder>());
+		prepared.setBodySink(HttpRequest::BodySink::Discard);
 		if (!prepared.d->Headers.contains(QStringLiteral("Accept"))) {
 			prepared.setAccept(QStringLiteral("text/event-stream"));
 		}

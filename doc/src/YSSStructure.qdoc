@@ -82,6 +82,10 @@
 	至于打开文件，则需要实现类YSSCore::Editor::FileServer。如果不能使用
 	内置的代码编辑器，而需要自己重新实现一个编辑区域的话，就需要
 	额外实现类YSSCore::Editor::FileEditWidget。
+
+	FileEditWidget 会为每个打开的文件持有一份运行时配置（Visindigo::Utility::JsonConfig）。
+	派生类可以重写 onReadConfig() 与 onWriteConfig()，在文件打开成功后和项目保存前自动
+	读写这份配置。配置内容随项目保存一并写入项目文件，文件关闭后该文件的配置随之销毁。
     
     \section2 创建服务框架（CreateService）
 	要提供文件模板，则需要实现类YSSCore::Editor::FileTemplateProvider。
@@ -91,7 +95,7 @@
 	\section2 源代码管理框架（SourceControlService）
 	源代码管理由独立的 YSSCore::SourceControl 子模块提供，不依赖于 Editor，也不绑定 Git 等具体版本控制系统。
 	YSSCore::SourceControl::SourceControlManager 是前端与插件访问该框架的入口，负责登记提供者、跟踪当前工作区根，
-	并提供按 URI 查询源代码管理、资源状态和合并装饰的接口。提供者需实现 YSSCore::SourceControl::SourceControlProvider，
+	并提供按 URI 查询源代码管理、资源状态和合并装饰的接口；目录节点的装饰由该目录下所有子项的更改汇总而来。提供者需实现 YSSCore::SourceControl::SourceControlProvider，
 	并在工作区根变化时创建或移除其负责的 YSSCore::SourceControl::SourceControl 对象。
 
 	每个 SourceControl 通过 YSSCore::SourceControl::SourceControlResourceGroup 对文件分组，例如“已预备的更改”、
@@ -101,7 +105,7 @@
 	提交说明输入框和状态摘要；原始版本内容与历史记录通过 SourceControlContentReply、SourceControlHistoryReply
 	异步返回，修订标识对上层保持为不透明字符串。
 
-	在界面上，YSS 提供“源代码管理”工具窗口（SourceControlPanel），展示提供者与分支状态、提交说明输入框、按组排列的更改文件、装饰徽章、逐文件与整组的预备/取消预备按钮以及差异查看；资源浏览器与底部状态栏同步显示文件装饰、更改数量和分支摘要。
+	在界面上，YSS 提供“源代码管理”工具窗口（SourceControlPanel），展示提供者与分支状态、提交说明输入框、按组排列的更改文件、装饰徽章、逐文件与整组的预备/取消预备按钮以及差异查看；资源浏览器与底部状态栏同步显示文件及文件夹装饰、更改数量和分支摘要。
 	当前官方 Git 支持由独立插件 Plugin_YSSGit 实现，该插件通过 YSSCore::Editor::EditorPlugin::registerSourceControlProvider
 	注册自己的提供者，并提供“Git 分支图谱”工具窗口：绘制提交与分支拓扑图，列出本地和远端分支，支持切换分支、新建分支、合并到当前分支、删除分支以及获取、拉取、推送等图形化操作。
 	此处的 Staging Area 统一译为“预备提交区”，已进入其中的更改为“已预备的更改”。

@@ -326,8 +326,9 @@ namespace YSSCore::YSSAgent {
 			auto matched = std::make_shared<qint32>(0);
 			auto resultLines = std::make_shared<QStringList>();
 			auto step = std::make_shared<std::function<void()>>();
+			std::weak_ptr<std::function<void()>> weakStep = step;
 			*step = [context, callback, files, query, useRegex, caseSensitive, maxResults, globExpression,
-				queryExpression, state, index, matched, resultLines, step]() mutable {
+				queryExpression, state, index, matched, resultLines, weakStep]() mutable {
 				if (context.getCancellation().isCancelled()) {
 					callback(ToolResult::failure(QStringLiteral("cancelled"), QStringLiteral("Search cancelled")));
 					return;
@@ -340,21 +341,25 @@ namespace YSSCore::YSSAgent {
 						QStringLiteral("found %1 matches").arg(state->size())));
 					return;
 				}
+				const auto self = weakStep.lock();
+				if (!self) {
+					return;
+				}
 				const WorkspaceFile file = files.at(*index);
 				++(*index);
 				if (!globExpression.pattern().isEmpty() && !globExpression.match(file.getPath()).hasMatch()
 					&& !globExpression.match(QFileInfo(file.getPath()).fileName()).hasMatch()) {
-					(*step)();
+					(*self)();
 					return;
 				}
 				if (file.getSize() > 1024 * 1024) {
-					(*step)();
+					(*self)();
 					return;
 				}
 				context.getWorkspace()->readFile(file.getPath(), [callback, query, useRegex, caseSensitive, maxResults, queryExpression,
-					state, matched, resultLines, step, file](bool ok, const QByteArray& data, const AgentError&) {
+					state, matched, resultLines, self, file](bool ok, const QByteArray& data, const AgentError&) {
 					if (!ok || !Workspace::isProbablyText(data)) {
-						(*step)();
+						(*self)();
 						return;
 					}
 					const QString text = QString::fromUtf8(data);
@@ -375,7 +380,7 @@ namespace YSSCore::YSSAgent {
 							resultLines->append(QStringLiteral("%1:%2: %3").arg(file.getPath()).arg(lineIndex + 1).arg(lines.at(lineIndex).left(400)));
 						}
 					}
-					(*step)();
+					(*self)();
 				});
 			};
 			(*step)();

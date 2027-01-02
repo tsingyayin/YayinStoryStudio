@@ -182,6 +182,8 @@ namespace Visindigo::Network {
 			长度未知且累计超出上限时按错误中止，以防止内存被无上限的响应撑爆。
 		\value Buffer 强制全部缓存到内存，超出 setMaxBufferBytes() 设定的上限即中止。
 		\value ToFile 增量落盘，全程不经过内存缓存，适用于大文件下载。
+		\value Discard 不保留响应体，适合仅通过流式解码器消费帧的请求（如 SSE），
+			避免原始响应一直在内存中累积。
 	*/
 
 	HttpRequest::HttpRequest() {
@@ -864,6 +866,7 @@ namespace Visindigo::Network {
 			请求结束后可通过 getBody() 取得。
 		\li HttpRequest::BodySink::ToFile：getBody() 始终为空，消息体的载体是文件，
 			路径由 getDownloadFilePath() 给出。
+		\li HttpRequest::BodySink::Discard：getBody() 始终为空，响应体被直接丢弃。
 		\endlist
 		流式请求在结束前消息体也尚未收齐，应通过 HttpReply::bodyChunkReceived
 		或 HttpReply::frameReceived 增量消费。

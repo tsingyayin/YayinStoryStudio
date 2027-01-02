@@ -6,6 +6,72 @@
 #include <QtCore/qset.h>
 #include <algorithm>
 namespace YSSCore::SourceControl {
+	namespace {
+		struct DecorationMergeState {
+			bool HasBadge = false;
+			bool HasToolTip = false;
+			bool HasColor = false;
+			bool HasIcon = false;
+		};
+
+		void mergeDecoration(SourceControlDecoration& result, DecorationMergeState& state,
+			const SourceControlDecoration& decoration) {
+			if (!state.HasBadge && !decoration.getBadge().isEmpty()) {
+				result.setBadge(decoration.getBadge());
+				state.HasBadge = true;
+			}
+			if (!state.HasToolTip && !decoration.getToolTip().isEmpty()) {
+				result.setToolTip(decoration.getToolTip());
+				state.HasToolTip = true;
+			}
+			if (!state.HasColor && decoration.getColor().isValid()) {
+				result.setColor(decoration.getColor());
+				state.HasColor = true;
+			}
+			if (!state.HasIcon && !decoration.getIcon().isNull()) {
+				result.setIcon(decoration.getIcon());
+				state.HasIcon = true;
+			}
+			if (decoration.isFaded()) {
+				result.setFaded(true);
+			}
+			if (decoration.isStruckThrough()) {
+				result.setStruckThrough(true);
+			}
+		}
+
+		int changePriority(const SourceControlResourceState& state) {
+			using ChangeType = SourceControlResourceState::ChangeType;
+			if (state.isConflicted()) {
+				return 100;
+			}
+			switch (state.getChangeType()) {
+			case ChangeType::Deleted:
+				return 90;
+			case ChangeType::Modified:
+				return 80;
+			case ChangeType::TypeChanged:
+				return 70;
+			case ChangeType::Renamed:
+				return 60;
+			case ChangeType::Copied:
+				return 50;
+			case ChangeType::Added:
+				return 40;
+			case ChangeType::Untracked:
+				return 30;
+			case ChangeType::Unknown:
+			default:
+				return 10;
+			}
+		}
+
+		struct RankedDecoration {
+			int Priority = 0;
+			SourceControlDecoration Decoration;
+		};
+	}
+
 	class SourceControlManagerPrivate {
 		friend class SourceControlManager;
 		friend class SourceControlProvider;
@@ -210,34 +276,43 @@ namespace YSSCore::SourceControl {
 
 	SourceControlDecoration SourceControlManager::getDecorationForUri(const YSSCore::General::YSSURI& uri) const {
 		SourceControlDecoration result;
-		bool hasBadge = false;
-		bool hasToolTip = false;
-		bool hasColor = false;
-		bool hasIcon = false;
+		DecorationMergeState mergeState;
 		for (const SourceControlResourceState& state : getResourceStatesForUri(uri)) {
-			const SourceControlDecoration decoration = state.getDecoration();
-			if (!hasBadge && !decoration.getBadge().isEmpty()) {
-				result.setBadge(decoration.getBadge());
-				hasBadge = true;
+			mergeDecoration(result, mergeState, state.getDecoration());
+		}
+		return result;
+	}
+
+	SourceControlDecoration SourceControlManager::getAggregatedDecorationForUri(const YSSCore::General::YSSURI& uri) const {
+		SourceControlDecoration result;
+		if (!uri.isValid()) {
+			return result;
+		}
+		QList<RankedDecoration> decorations;
+		for (SourceControl* control : getSourceControls()) {
+			for (const SourceControlResourceGroup& group : control->getResourceGroups()) {
+				for (const SourceControlResourceState& state : group.getResourceStates()) {
+					if (!state.getUri().isUnder(uri)) {
+						continue;
+					}
+					const SourceControlDecoration decoration = state.getDecoration();
+					if (decoration.isEmpty()) {
+						continue;
+					}
+					RankedDecoration ranked;
+					ranked.Priority = changePriority(state);
+					ranked.Decoration = decoration;
+					decorations.append(ranked);
+				}
 			}
-			if (!hasToolTip && !decoration.getToolTip().isEmpty()) {
-				result.setToolTip(decoration.getToolTip());
-				hasToolTip = true;
-			}
-			if (!hasColor && decoration.getColor().isValid()) {
-				result.setColor(decoration.getColor());
-				hasColor = true;
-			}
-			if (!hasIcon && !decoration.getIcon().isNull()) {
-				result.setIcon(decoration.getIcon());
-				hasIcon = true;
-			}
-			if (decoration.isFaded()) {
-				result.setFaded(true);
-			}
-			if (decoration.isStruckThrough()) {
-				result.setStruckThrough(true);
-			}
+		}
+		std::stable_sort(decorations.begin(), decorations.end(),
+			[](const RankedDecoration& left, const RankedDecoration& right) {
+				return left.Priority > right.Priority;
+			});
+		DecorationMergeState mergeState;
+		for (const RankedDecoration& ranked : decorations) {
+			mergeDecoration(result, mergeState, ranked.Decoration);
 		}
 		return result;
 	}
