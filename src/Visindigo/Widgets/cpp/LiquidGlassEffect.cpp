@@ -120,9 +120,10 @@ namespace Visindigo::Widgets {
 		QColor globalRimShadowColor = QColor(0, 0, 0, 60);
 		int globalRimShadowThickness = 2;
 	protected:
-		// 鼠标一动边缘光就要重绘，而除了边缘光以外的东西全都不变，边缘光又只影响边界附近的一小块。
-		// 所以把“扭曲+全局光之后、边缘光之前”的图像和它的模糊结果缓存下来，
-		// 鼠标移动时只重算被边缘光影响到的那一条带，不必把整张图重新模糊一遍。
+		// 透明浮层的前景刷新也会触发下层的 Paint。保留上次采样，只有背景像素真正改变时
+		// 才重新计算模糊、扭曲和全局光。随鼠标变化的边缘光单独叠加。
+		QPoint frameSamplePosition;
+		QImage frameSampleCache;
 		QImage frameBaseCache;
 		// 先模糊后扭曲之后，边缘光不再需要“带内重模糊”，这两项保留给 blurImageBand() 使用
 		QImage frameBlurredCache;
@@ -131,7 +132,7 @@ namespace Visindigo::Widgets {
 		quint64 frameCacheKey = 0;
 		bool frameCacheValid = false;
 		// Render策略下被模糊源是每次从父控件现渲染出来的，随时可能因为别人重绘而变，
-		// 所以把采样矩形内所有控件都监听上：有人重绘就把帧缓存作废，没人重绘就一直用缓存。
+		// 所以把采样矩形内所有控件都监听上：有人重绘就重新采样核对，没人重绘就一直用缓存。
 		QPointer<QWidget> renderSource;
 		QVector<QPointer<QWidget>> renderWatched;
 		QSet<QWidget*> renderWatchedSet;
@@ -151,8 +152,6 @@ namespace Visindigo::Widgets {
 		static void modulateByLightMap(QImage& target, const QImage& lightMap, const QRect& area, bool brighten,
 			qreal strength = 1.0, bool additive = false, const QPoint& lightMapOrigin = QPoint());
 		static void buildGaussKernel(int radius, QVector<int>& kernel);
-		static void blurAccumulate(const quint32* sourceRow, int x, int width, int halfRadius, const int* kernel, int* sums);
-		static void blurAccumulateInner(const quint32* sourceRow, int x, int halfRadius, const int* kernel, int* sums);
 		static void blurPass1D(const quint32* source, quint32* target, int width, int height, const int* kernel, int halfRadius, const QRect& area, bool horizontal);
 		static QImage blurImageFull(const QImage& image, int radius);
 		static QImage blurImageBand(const QImage& image, int radius, const QImage& blurredBase, const QRect& changedRect, QImage& scratch);
@@ -1211,19 +1210,29 @@ namespace Visindigo::Widgets {
 		}
 		const QSize areaSize = d->parentWidget->size();
 		const quint64 frameKey = d->frameKey(areaSize);
-		if (d->frameCacheValid && (d->frameCacheSize != areaSize || d->frameCacheKey != frameKey || d->frameCacheDirty)) {
+		if (d->frameCacheValid && (d->frameCacheSize != areaSize || d->frameCacheKey != frameKey)) {
 			d->clearFrameCache();
+		}
+		// 浮层跟随光标移动时重新采样。若移到的是相同的空白背景，仍可复用整帧。
+		if (d->backgroundPolicy == BackgroundPolicy::Render
+			&& (!d->frameCacheValid || d->frameCacheDirty || d->frameSamplePosition != d->parentWidget->pos())) {
+			d->frameCacheDirty = false;
+			d->frameSamplePosition = d->parentWidget->pos();
+			QImage sampled(areaSize, QImage::Format_ARGB32);
+			sampled.fill(Qt::transparent);
+			d->renderParentBackground(sampled);
+			if (sampled != d->frameSampleCache) {
+				d->frameSampleCache = sampled;
+				d->frameCacheValid = false;
+			}
 		}
 		QImage base;
 		if (d->frameCacheValid) {
 			base = d->frameBaseCache;
 		}
 		else {
-			QImage sampled(areaSize, QImage::Format_ARGB32);
-			if (d->backgroundPolicy == BackgroundPolicy::Render) {
-				d->renderParentBackground(sampled);
-			}
-			else {
+			QImage sampled = d->frameSampleCache;
+			if (d->backgroundPolicy == BackgroundPolicy::CustomImage) {
 				switch (d->positionPolicy) {
 				case PositionPolicy::ParentLocalGeometry:
 					sampled = d->backgroundImage.copy(d->parentWidget->geometry());
@@ -1815,8 +1824,19 @@ namespace Visindigo::Widgets {
 			};
 			for (const auto& span : spans) {
 				for (int x = span[0]; x < span[1]; x++) {
-					const quint32 alpha = globalRimCoverage(size, radius, thicknessValue, directionX, directionY,
-						polarity, baseAlpha, x, y);
+					// 直边上沿切线方向的距离和法线都不变。同一行或列只需做一次子像素采样，
+					// 四角仍逐像素计算，以保留圆弧和明暗过渡。
+					quint32 alpha;
+					if (x > band && x < width - band) {
+						alpha = imageBits[qsizetype(y) * rowStep + band] >> 24;
+					}
+					else if (y > band && y < height - band) {
+						alpha = imageBits[qsizetype(band) * rowStep + x] >> 24;
+					}
+					else {
+						alpha = globalRimCoverage(size, radius, thicknessValue, directionX, directionY,
+							polarity, baseAlpha, x, y);
+					}
 					if (alpha == 0) {
 						continue;
 					}
@@ -1861,81 +1881,50 @@ namespace Visindigo::Widgets {
 		kernel[radius / 2] += 65536 - kernelSum;
 	}
 
-	// 贴着图像边界的那几个像素要夹住采样坐标（相当于把边界外的像素按边界像素处理）
-	void LiquidGlassEffectPrivate::blurAccumulate(const quint32* sourceRow, int x, int width, int halfRadius, const int* kernel, int* sums) {
-		int r = 0, g = 0, b = 0, a = 0;
-		for (int k = -halfRadius; k <= halfRadius; k++) {
-			const int sampleX = std::clamp(x + k, 0, width - 1);
-			const quint32 pixel = sourceRow[sampleX];
-			const int weight = kernel[k + halfRadius];
-			r += int((pixel >> 16) & 0xFF) * weight;
-			g += int((pixel >> 8) & 0xFF) * weight;
-			b += int(pixel & 0xFF) * weight;
-			a += int((pixel >> 24) & 0xFF) * weight;
-		}
-		sums[0] = r;
-		sums[1] = g;
-		sums[2] = b;
-		sums[3] = a;
-	}
-
-	// 中间那一段采样不会越界，直接顺序取核，省掉逐像素的边界判断
-	void LiquidGlassEffectPrivate::blurAccumulateInner(const quint32* sourceRow, int x, int halfRadius, const int* kernel, int* sums) {
-		const quint32* pixel = sourceRow + (x - halfRadius);
-		int r = 0, g = 0, b = 0, a = 0;
-		for (int k = 0; k <= 2 * halfRadius; k++, pixel++) {
-			const quint32 value = *pixel;
-			const int weight = kernel[k];
-			r += int((value >> 16) & 0xFF) * weight;
-			g += int((value >> 8) & 0xFF) * weight;
-			b += int(value & 0xFF) * weight;
-			a += int((value >> 24) & 0xFF) * weight;
-		}
-		sums[0] = r;
-		sums[1] = g;
-		sums[2] = b;
-		sums[3] = a;
-	}
-
 	/*
 		一维卷积。卷积是逐点独立的：某个输出像素只依赖它周围 halfRadius 个源像素，
 		因此对任意一块区域单独调用这个函数，得到的结果都与整张一起算时完全一致。
 	*/
 	void LiquidGlassEffectPrivate::blurPass1D(const quint32* source, quint32* target, int width, int height, const int* kernel, int halfRadius, const QRect& area, bool horizontal) {
 		const QRect rect = area.intersected(QRect(0, 0, width, height));
-		int sums[4] = { 0, 0, 0, 0 };
+		if (rect.isEmpty()) {
+			return;
+		}
+		// 同一行的相邻像素共用一组权重。按权重遍历连续像素，让编译器能向量化内层累加。
+		// 横向先补齐行首尾，纵向对整行共用钳制后的采样坐标。
+		const qsizetype channelCount = qsizetype(rect.width()) * 4;
+		QVector<int> sums(channelCount);
+		QVector<quint32> padded(horizontal ? qsizetype(width) + 2 * halfRadius : 0);
 		for (int y = rect.top(); y <= rect.bottom(); y++) {
-			const quint32* sourceRow = source + qsizetype(y) * width;
-			quint32* targetRow = target + qsizetype(y) * width;
-			for (int x = rect.left(); x <= rect.right(); x++) {
-				if (horizontal) {
-					if (x >= halfRadius && x + halfRadius < width) {
-						blurAccumulateInner(sourceRow, x, halfRadius, kernel, sums);
-					}
-					else {
-						blurAccumulate(sourceRow, x, width, halfRadius, kernel, sums);
-					}
+			if (horizontal) {
+				const quint32* row = source + qsizetype(y) * width;
+				std::fill_n(padded.data(), halfRadius, row[0]);
+				std::copy_n(row, width, padded.data() + halfRadius);
+				std::fill_n(padded.data() + halfRadius + width, halfRadius, row[width - 1]);
+			}
+			// 以原图的字节顺序独立处理每个通道。高斯核对称，两侧像素可先相加再乘权重。
+			int* line = sums.data();
+			const quint8* center = reinterpret_cast<const quint8*>(source + qsizetype(y) * width + rect.left());
+			for (qsizetype i = 0; i < channelCount; i++) {
+				line[i] = center[i] * kernel[halfRadius] + 32768;
+			}
+			for (int k = 1; k <= halfRadius; k++) {
+				const int weight = kernel[halfRadius + k];
+				const quint32* before = horizontal
+					? padded.constData() + halfRadius - k
+					: source + qsizetype(std::max(y - k, 0)) * width;
+				const quint32* after = horizontal
+					? padded.constData() + halfRadius + k
+					: source + qsizetype(std::min(y + k, height - 1)) * width;
+				const quint8* beforeChannels = reinterpret_cast<const quint8*>(before + rect.left());
+				const quint8* afterChannels = reinterpret_cast<const quint8*>(after + rect.left());
+				for (qsizetype i = 0; i < channelCount; i++) {
+					line[i] += (beforeChannels[i] + afterChannels[i]) * weight;
 				}
-				else {
-					int r = 0, g = 0, b = 0, a = 0;
-					for (int k = -halfRadius; k <= halfRadius; k++) {
-						const int sampleY = std::clamp(y + k, 0, height - 1);
-						const quint32 pixel = source[qsizetype(sampleY) * width + x];
-						const int weight = kernel[k + halfRadius];
-						r += int((pixel >> 16) & 0xFF) * weight;
-						g += int((pixel >> 8) & 0xFF) * weight;
-						b += int(pixel & 0xFF) * weight;
-						a += int((pixel >> 24) & 0xFF) * weight;
-					}
-					sums[0] = r;
-					sums[1] = g;
-					sums[2] = b;
-					sums[3] = a;
-				}
-				targetRow[x] = (quint32(std::clamp((sums[3] + 32768) >> 16, 0, 255)) << 24)
-					| (quint32(std::clamp((sums[0] + 32768) >> 16, 0, 255)) << 16)
-					| (quint32(std::clamp((sums[1] + 32768) >> 16, 0, 255)) << 8)
-					| quint32(std::clamp((sums[2] + 32768) >> 16, 0, 255));
+			}
+			quint8* output = reinterpret_cast<quint8*>(target + qsizetype(y) * width + rect.left());
+			for (qsizetype i = 0; i < channelCount; i++) {
+				output[i] = quint8(std::clamp(line[i] >> 16, 0, 255));
 			}
 		}
 	}
@@ -2011,7 +2000,9 @@ namespace Visindigo::Widgets {
 		边缘光在这张图之后才叠加（它跟着鼠标走，不能进缓存），所以这里不含鼠标状态。
 	*/
 	quint64 LiquidGlassEffectPrivate::frameKey(const QSize& size) const {
-		const QRect widgetGeometry = parentWidget ? parentWidget->geometry() : QRect();
+		// Render 的位置变化在 draw() 中通过实际采样结果判断，CustomImage 则依赖裁剪位置。
+		const QRect widgetGeometry = parentWidget && backgroundPolicy == LiquidGlassEffect::BackgroundPolicy::CustomImage
+			? parentWidget->geometry() : QRect();
 		return quint64(qHashMulti(size_t(0),
 			quint32(effectTypes),
 			quint32(positionPolicy),
@@ -2040,6 +2031,7 @@ namespace Visindigo::Widgets {
 	}
 
 	void LiquidGlassEffectPrivate::clearFrameCache() {
+		frameSampleCache = QImage();
 		frameBaseCache = QImage();
 		frameBlurredCache = QImage();
 		frameScratch = QImage();
